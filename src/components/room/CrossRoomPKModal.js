@@ -263,9 +263,7 @@ export default function CrossRoomPKModal({
 
   const prevLiveRef = useRef(false);
   useEffect(() => {
-    if (isPKLive && !prevLiveRef.current) {
-      setShowLiveBattleModal(true);
-    } else if (!isPKLive && prevLiveRef.current) {
+    if (!isPKLive) {
       setShowLiveBattleModal(false);
     }
     prevLiveRef.current = isPKLive;
@@ -448,35 +446,91 @@ export default function CrossRoomPKModal({
           {...panResponder.panHandlers}
         >
           <TouchableOpacity
-            style={styles.floatingWidgetTouch}
+            style={styles.floatingWidgetCard}
             onPress={() => setShowLiveBattleModal(true)}
-            activeOpacity={0.85}
+            activeOpacity={0.9}
           >
             <LinearGradient
-              colors={['#1E1B4B', '#0F172A']}
+              colors={['#2E1C07', '#1E1205', '#081324', '#071833']}
               start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
+              end={{ x: 1, y: 0 }}
               style={styles.floatingWidgetGrad}
             >
-              {/* Mini Hexagon Ribbon */}
-              <View style={styles.floatingMiniBadge}>
+              {/* Top Hexagonal Split Ribbon */}
+              <View style={styles.floatingHexRibbon}>
                 <LinearGradient
-                  colors={['#F59E0B', '#38BDF8']}
+                  colors={['#F59E0B', '#D97706']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
-                  style={styles.floatingMiniBadgeGrad}
-                >
-                  <Text style={styles.floatingMiniBadgeText}>Gift PK</Text>
-                </LinearGradient>
+                  style={styles.floatingRibbonHalfLeft}
+                />
+                <LinearGradient
+                  colors={['#0284C7', '#0369A1']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.floatingRibbonHalfRight}
+                />
+                <View style={styles.floatingRibbonTextWrapper}>
+                  <Text style={styles.floatingRibbonTitle}>Gift PK</Text>
+                </View>
               </View>
 
-              {/* Countdown & Scores */}
-              <View style={styles.floatingScoreRow}>
-                <Text style={styles.floatingScoreA}>{scoreA}</Text>
-                <Text style={styles.floatingVs}>VS</Text>
-                <Text style={styles.floatingScoreB}>{scoreB}</Text>
+              {/* 1v1 Room PK Arena Card */}
+              <View style={styles.floatingInnerDarkBox}>
+                {/* Top: Room Avatars + VS */}
+                <View style={styles.floatingAvatarsRow}>
+                  <Image
+                    source={
+                      roomCover
+                        ? { uri: roomCover }
+                        : require('../../assets/avtar.webp')
+                    }
+                    style={styles.floatingAvatarLeft}
+                  />
+                  <View style={styles.floatingVsContainer}>
+                    <Text style={styles.floatingVsLightning}>⚡</Text>
+                    <Text style={styles.floatingVsText}>VS</Text>
+                  </View>
+                  <Image
+                    source={
+                      match?.rooms?.[1]?.coverImage
+                        ? { uri: match.rooms[1].coverImage }
+                        : require('../../assets/avtar.webp')
+                    }
+                    style={styles.floatingAvatarRight}
+                  />
+                </View>
+
+                {/* Middle: Split Progress Bar with center star sparkle */}
+                <View style={styles.floatingBarOuter}>
+                  <View style={[styles.floatingBarFillLeft, { width: `${leftPct}%` }]} />
+                  <View style={[styles.floatingBarFillRight, { width: `${100 - leftPct}%` }]} />
+                  <View style={[styles.floatingBarSparkle, { left: `${leftPct}%` }]}>
+                    <Text style={styles.sparkleStarText}>✦</Text>
+                  </View>
+                </View>
+
+                {/* Bottom: Scores with PK Coin Badges */}
+                <View style={styles.floatingScoresRow}>
+                  <View style={styles.scoreWithBadgeRow}>
+                    <View style={styles.miniPkCoin}>
+                      <Text style={styles.miniPkCoinText}>PK</Text>
+                    </View>
+                    <Text style={styles.floatingScoreText}>{scoreA}</Text>
+                  </View>
+                  <View style={styles.scoreWithBadgeRow}>
+                    <Text style={styles.floatingScoreText}>{scoreB}</Text>
+                    <View style={styles.miniPkCoin}>
+                      <Text style={styles.miniPkCoinText}>PK</Text>
+                    </View>
+                  </View>
+                </View>
               </View>
-              <Text style={styles.floatingTimerText}>⏱ {secondsLeft}s</Text>
+
+              {/* Bottom Countdown Timer (e.g. 26s) */}
+              <Text style={styles.floatingCountdownText}>
+                {secondsLeft}s
+              </Text>
             </LinearGradient>
           </TouchableOpacity>
         </Animated.View>
@@ -989,66 +1043,185 @@ const styles = StyleSheet.create({
   // Floating Battle Widget (In-Room when PK is live and minimized)
   floatingBattleWidget: {
     position: 'absolute',
-    left: 12,
-    zIndex: 9999,
-    shadowColor: '#F59E0B',
-    shadowOffset: { width: 0, height: 4 },
+    top: 0,
+    left: 0,
+    zIndex: 99999,
+    elevation: 20,
+  },
+  floatingWidgetCard: {
+    width: 172,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    elevation: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.6,
     shadowRadius: 8,
-    elevation: 10,
   },
-  floatingWidgetTouch: {
-    borderRadius: 22,
+  floatingWidgetGrad: {
+    paddingTop: 16,
+    paddingBottom: 6,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+  },
+  floatingHexRibbon: {
+    position: 'absolute',
+    top: 0,
+    flexDirection: 'row',
+    height: 20,
+    borderRadius: 10,
     overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 100,
+    zIndex: 10,
+  },
+  floatingRibbonHalfLeft: {
+    flex: 1,
+    height: '100%',
+  },
+  floatingRibbonHalfRight: {
+    flex: 1,
+    height: '100%',
+  },
+  floatingRibbonTextWrapper: {
+    position: 'absolute',
+    paddingHorizontal: 10,
+  },
+  floatingRibbonTitle: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '900',
+    fontStyle: 'italic',
+    letterSpacing: 0.2,
+  },
+  floatingInnerDarkBox: {
+    width: '100%',
+    backgroundColor: '#090D1A',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  floatingAvatarsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    marginBottom: 6,
+  },
+  floatingAvatarLeft: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1.5,
     borderColor: '#F59E0B',
   },
-  floatingWidgetGrad: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+  floatingAvatarRight: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: '#00B0FF',
+  },
+  floatingVsContainer: {
     alignItems: 'center',
-    minWidth: 110,
+    justifyContent: 'center',
   },
-  floatingMiniBadge: {
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginBottom: 4,
+  floatingVsLightning: {
+    fontSize: 13,
+    color: '#FDE047',
+    marginBottom: -4,
   },
-  floatingMiniBadgeGrad: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  floatingMiniBadgeText: {
-    color: '#FFF',
-    fontSize: 10,
+  floatingVsText: {
+    color: '#FDE047',
+    fontSize: 14,
     fontWeight: '900',
     fontStyle: 'italic',
   },
-  floatingScoreRow: {
+  floatingBarOuter: {
+    width: '100%',
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#1E293B',
+    flexDirection: 'row',
+    position: 'relative',
+    marginVertical: 4,
+  },
+  floatingBarFillLeft: {
+    height: '100%',
+    backgroundColor: '#F59E0B',
+    borderTopLeftRadius: 4,
+    borderBottomLeftRadius: 4,
+  },
+  floatingBarFillRight: {
+    height: '100%',
+    backgroundColor: '#00B0FF',
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
+  },
+  floatingBarSparkle: {
+    position: 'absolute',
+    top: -6,
+    marginLeft: -8,
+    width: 16,
+    height: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+  },
+  sparkleStarText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '900',
+    textShadowColor: '#FFFFFF',
+    textShadowRadius: 6,
+  },
+  floatingScoresRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 2,
+    marginTop: 2,
+  },
+  scoreWithBadgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginBottom: 2,
+    gap: 3,
   },
-  floatingScoreA: {
-    color: '#FBBF24',
+  miniPkCoin: {
+    width: 17,
+    height: 17,
+    borderRadius: 9,
+    backgroundColor: '#0F172A',
+    borderWidth: 1.5,
+    borderColor: '#F59E0B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  miniPkCoinText: {
+    color: '#FDE047',
+    fontSize: 7.5,
+    fontWeight: '900',
+    fontStyle: 'italic',
+  },
+  floatingScoreText: {
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '900',
+    fontStyle: 'italic',
   },
-  floatingVs: {
-    color: '#CBD5E1',
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  floatingScoreB: {
-    color: '#38BDF8',
-    fontSize: 13,
-    fontWeight: '900',
-  },
-  floatingTimerText: {
-    color: 'rgba(255, 255, 255, 0.75)',
-    fontSize: 10,
-    fontWeight: '700',
+  floatingCountdownText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginTop: 4,
+    letterSpacing: 0.5,
   },
 
   // Full Live Gift PK Modal (Matching media_1795897716696_2dc1f586.jpg)

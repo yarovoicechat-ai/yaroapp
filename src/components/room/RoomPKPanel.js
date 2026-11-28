@@ -445,9 +445,7 @@ export default function RoomPKPanel({
   const isPKLive = match && ['invited', 'active'].includes(match.status);
 
   useEffect(() => {
-    if (isPKLive && !prevLiveRef.current) {
-      setShowLiveBattleModal(true);
-    } else if (!isPKLive && prevLiveRef.current) {
+    if (!isPKLive) {
       setShowLiveBattleModal(false);
     }
     prevLiveRef.current = Boolean(isPKLive);
@@ -464,7 +462,7 @@ export default function RoomPKPanel({
 
   return (
     <>
-      {/* 1. FLOATING PK WIDGET (ONLY during live PK, floating and draggable) */}
+      {/* 1. FLOATING PK WIDGET (MATCHING USER SCREENSHOTS EXACTLY) */}
       {isPKLive && !showLiveBattleModal && (
         <Animated.View
           style={[
@@ -474,35 +472,191 @@ export default function RoomPKPanel({
           {...panResponder.panHandlers}
         >
           <TouchableOpacity
-            style={styles.floatingWidgetTouch}
+            style={styles.floatingWidgetCard}
             onPress={() => setShowLiveBattleModal(true)}
-            activeOpacity={0.85}
+            activeOpacity={0.9}
           >
             <LinearGradient
-              colors={['#1E1B4B', '#0F172A']}
+              colors={['#2E1C07', '#1E1205', '#081324', '#071833']}
               start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
+              end={{ x: 1, y: 0 }}
               style={styles.floatingWidgetGrad}
             >
-              {/* Mini Hexagon Ribbon */}
-              <View style={styles.floatingMiniBadge}>
+              {/* Top Hexagonal Split Ribbon */}
+              <View style={styles.floatingHexRibbon}>
                 <LinearGradient
-                  colors={['#F59E0B', '#38BDF8']}
+                  colors={['#F59E0B', '#D97706']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
-                  style={styles.floatingMiniBadgeGrad}
-                >
-                  <Text style={styles.floatingMiniBadgeText}>Gift PK</Text>
-                </LinearGradient>
+                  style={styles.floatingRibbonHalfLeft}
+                />
+                <LinearGradient
+                  colors={['#0284C7', '#0369A1']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.floatingRibbonHalfRight}
+                />
+                <View style={styles.floatingRibbonTextWrapper}>
+                  <Text style={styles.floatingRibbonTitle}>
+                    {match?.pkMode === 'team'
+                      ? 'Team gift pk'
+                      : match?.pkMode === 'vote'
+                      ? 'Vote PK'
+                      : 'Gift PK'}
+                  </Text>
+                </View>
               </View>
 
-              {/* Avatars / Scores */}
-              <View style={styles.floatingScoreRow}>
-                <Text style={styles.floatingScoreA}>{scoreA}</Text>
-                <Text style={styles.floatingVs}>VS</Text>
-                <Text style={styles.floatingScoreB}>{scoreB}</Text>
-              </View>
-              <Text style={styles.floatingTimerText}>⏱ {view.timer}</Text>
+              {/* Mode-specific content */}
+              {match?.pkMode === 'team' ? (
+                // TEAM GIFT PK (IMAGE 1)
+                <View style={styles.floatingTeamContainer}>
+                  {/* Progress bar with center star sparkle */}
+                  <View style={styles.floatingBarOuter}>
+                    <View style={[styles.floatingBarFillLeft, { width: `${leftPct}%` }]} />
+                    <View style={[styles.floatingBarFillRight, { width: `${100 - leftPct}%` }]} />
+                    <View style={[styles.floatingBarSparkle, { left: `${leftPct}%` }]}>
+                      <Text style={styles.sparkleStarText}>✦</Text>
+                    </View>
+                  </View>
+
+                  {/* Team Scores row */}
+                  <View style={styles.floatingTeamScoreRow}>
+                    <View style={styles.scoreWithBadgeRow}>
+                      <View style={styles.miniPkCoin}>
+                        <Text style={styles.miniPkCoinText}>PK</Text>
+                      </View>
+                      <Text style={styles.teamScoreValue}>{scoreA}</Text>
+                    </View>
+                    <View style={styles.scoreWithBadgeRow}>
+                      <Text style={styles.teamScoreValue}>{scoreB}</Text>
+                      <View style={styles.miniPkCoin}>
+                        <Text style={styles.miniPkCoinText}>PK</Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* Team Members Dark Box */}
+                  <View style={styles.floatingInnerDarkBox}>
+                    {/* Team Tabs */}
+                    <View style={styles.floatingTeamTabsRow}>
+                      <TouchableOpacity
+                        onPress={() => setTeamSubTab('yellow')}
+                        style={[styles.floatingTeamTabBtn, teamSubTab === 'yellow' && styles.floatingTeamTabActiveYellow]}
+                      >
+                        <Text style={[styles.floatingTeamTabText, teamSubTab === 'yellow' && styles.floatingTeamTabTextYellow]}>
+                          Yellow team
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => setTeamSubTab('blue')}
+                        style={[styles.floatingTeamTabBtn, teamSubTab === 'blue' && styles.floatingTeamTabActiveBlue]}
+                      >
+                        <Text style={[styles.floatingTeamTabText, teamSubTab === 'blue' && styles.floatingTeamTabTextBlue]}>
+                          Blue team
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {/* Member display */}
+                    <View style={styles.floatingTeamMemberRow}>
+                      <Text style={styles.floatingTeamRank}>1</Text>
+                      <Image
+                        source={
+                          (teamSubTab === 'yellow' ? match?.teamA?.[0]?.avatar : match?.teamB?.[0]?.avatar)
+                            ? { uri: teamSubTab === 'yellow' ? match?.teamA?.[0]?.avatar : match?.teamB?.[0]?.avatar }
+                            : require('../../assets/avtar.webp')
+                        }
+                        style={styles.floatingTeamMemberAvatar}
+                      />
+                      <View style={styles.floatingTeamMemberScorePill}>
+                        <View style={styles.miniPkCoinSmall}>
+                          <Text style={styles.miniPkCoinSmallText}>PK</Text>
+                        </View>
+                        <Text style={styles.floatingTeamMemberScoreText}>
+                          {teamSubTab === 'yellow' ? (match?.teamA?.[0]?.score || 0) : (match?.teamB?.[0]?.score || 0)}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                </View>
+              ) : (
+                // 1v1 GIFT PK (IMAGE 2) or VOTE PK (IMAGE 3)
+                <View style={styles.floatingInnerDarkBox}>
+                  {/* Top: Avatars + VS */}
+                  <View style={styles.floatingAvatarsRow}>
+                    <Image
+                      source={
+                        participantAAvatar
+                          ? { uri: participantAAvatar }
+                          : require('../../assets/avtar.webp')
+                      }
+                      style={styles.floatingAvatarLeft}
+                    />
+                    <View style={styles.floatingVsContainer}>
+                      <Text style={styles.floatingVsLightning}>⚡</Text>
+                      <Text style={styles.floatingVsText}>VS</Text>
+                    </View>
+                    <Image
+                      source={
+                        participantBAvatar
+                          ? { uri: participantBAvatar }
+                          : require('../../assets/avtar.webp')
+                      }
+                      style={styles.floatingAvatarRight}
+                    />
+                  </View>
+
+                  {/* Middle: Split Progress Bar with center star sparkle */}
+                  <View style={styles.floatingBarOuter}>
+                    <View style={[styles.floatingBarFillLeft, { width: `${leftPct}%` }]} />
+                    <View style={[styles.floatingBarFillRight, { width: `${100 - leftPct}%` }]} />
+                    <View style={[styles.floatingBarSparkle, { left: `${leftPct}%` }]}>
+                      <Text style={styles.sparkleStarText}>✦</Text>
+                    </View>
+                  </View>
+
+                  {/* Bottom: Scores */}
+                  <View style={styles.floatingScoresRow}>
+                    {match?.pkMode === 'vote' ? (
+                      <>
+                        <View style={styles.voteScoreSide}>
+                          <View style={styles.voteTicketIcon}>
+                            <Text style={styles.voteTicketIconText}>🎟️</Text>
+                          </View>
+                          <Text style={styles.voteScoreText}>{scoreA}</Text>
+                        </View>
+                        <View style={styles.voteScoreSide}>
+                          <Text style={styles.voteScoreText}>{scoreB}</Text>
+                          <View style={styles.voteTicketIcon}>
+                            <Text style={styles.voteTicketIconText}>🎟️</Text>
+                          </View>
+                        </View>
+                      </>
+                    ) : (
+                      <>
+                        <View style={styles.scoreWithBadgeRow}>
+                          <View style={styles.miniPkCoin}>
+                            <Text style={styles.miniPkCoinText}>PK</Text>
+                          </View>
+                          <Text style={styles.floatingScoreText}>{scoreA}</Text>
+                        </View>
+                        <View style={styles.scoreWithBadgeRow}>
+                          <Text style={styles.floatingScoreText}>{scoreB}</Text>
+                          <View style={styles.miniPkCoin}>
+                            <Text style={styles.miniPkCoinText}>PK</Text>
+                          </View>
+                        </View>
+                      </>
+                    )}
+                  </View>
+                </View>
+              )}
+
+              {/* Bottom Countdown Timer (e.g. 26s, 55s, 25s) */}
+              <Text style={styles.floatingCountdownText}>
+                {view.remaining !== undefined ? `${view.remaining}s` : (view.timer || '00s')}
+              </Text>
             </LinearGradient>
           </TouchableOpacity>
         </Animated.View>
@@ -1273,66 +1427,305 @@ const styles = StyleSheet.create({
   // Floating Battle Widget (In-Room when PK is live and minimized)
   floatingBattleWidget: {
     position: 'absolute',
-    left: 14,
-    zIndex: 9999,
-    shadowColor: '#F59E0B',
-    shadowOffset: { width: 0, height: 4 },
+    top: 0,
+    left: 0,
+    zIndex: 99999,
+    elevation: 20,
+  },
+  floatingWidgetCard: {
+    width: 172,
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    elevation: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.6,
     shadowRadius: 8,
-    elevation: 10,
   },
-  floatingWidgetTouch: {
-    borderRadius: 22,
+  floatingWidgetGrad: {
+    paddingTop: 16,
+    paddingBottom: 6,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+  },
+  floatingHexRibbon: {
+    position: 'absolute',
+    top: 0,
+    flexDirection: 'row',
+    height: 20,
+    borderRadius: 10,
     overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 100,
+    zIndex: 10,
+  },
+  floatingRibbonHalfLeft: {
+    flex: 1,
+    height: '100%',
+  },
+  floatingRibbonHalfRight: {
+    flex: 1,
+    height: '100%',
+  },
+  floatingRibbonTextWrapper: {
+    position: 'absolute',
+    paddingHorizontal: 10,
+  },
+  floatingRibbonTitle: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '900',
+    fontStyle: 'italic',
+    letterSpacing: 0.2,
+  },
+  floatingInnerDarkBox: {
+    width: '100%',
+    backgroundColor: '#090D1A',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  floatingAvatarsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    marginBottom: 6,
+  },
+  floatingAvatarLeft: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1.5,
     borderColor: '#F59E0B',
   },
-  floatingWidgetGrad: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+  floatingAvatarRight: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: '#00B0FF',
+  },
+  floatingVsContainer: {
     alignItems: 'center',
-    minWidth: 110,
+    justifyContent: 'center',
   },
-  floatingMiniBadge: {
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginBottom: 4,
+  floatingVsLightning: {
+    fontSize: 13,
+    color: '#FDE047',
+    marginBottom: -4,
   },
-  floatingMiniBadgeGrad: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  floatingMiniBadgeText: {
-    color: '#FFF',
-    fontSize: 10,
+  floatingVsText: {
+    color: '#FDE047',
+    fontSize: 14,
     fontWeight: '900',
     fontStyle: 'italic',
   },
-  floatingScoreRow: {
+  floatingBarOuter: {
+    width: '100%',
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#1E293B',
+    flexDirection: 'row',
+    position: 'relative',
+    marginVertical: 4,
+  },
+  floatingBarFillLeft: {
+    height: '100%',
+    backgroundColor: '#F59E0B',
+    borderTopLeftRadius: 4,
+    borderBottomLeftRadius: 4,
+  },
+  floatingBarFillRight: {
+    height: '100%',
+    backgroundColor: '#00B0FF',
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
+  },
+  floatingBarSparkle: {
+    position: 'absolute',
+    top: -6,
+    marginLeft: -8,
+    width: 16,
+    height: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+  },
+  sparkleStarText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '900',
+    textShadowColor: '#FFFFFF',
+    textShadowRadius: 6,
+  },
+  floatingScoresRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 2,
+    marginTop: 2,
+  },
+  scoreWithBadgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginBottom: 2,
+    gap: 3,
   },
-  floatingScoreA: {
-    color: '#FBBF24',
+  miniPkCoin: {
+    width: 17,
+    height: 17,
+    borderRadius: 9,
+    backgroundColor: '#0F172A',
+    borderWidth: 1.5,
+    borderColor: '#F59E0B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  miniPkCoinText: {
+    color: '#FDE047',
+    fontSize: 7.5,
+    fontWeight: '900',
+    fontStyle: 'italic',
+  },
+  miniPkCoinSmall: {
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    backgroundColor: '#0F172A',
+    borderWidth: 1.2,
+    borderColor: '#F59E0B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  miniPkCoinSmallText: {
+    color: '#FDE047',
+    fontSize: 6.5,
+    fontWeight: '900',
+    fontStyle: 'italic',
+  },
+  floatingScoreText: {
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '900',
+    fontStyle: 'italic',
   },
-  floatingVs: {
-    color: '#CBD5E1',
-    fontSize: 10,
-    fontWeight: '800',
+  voteScoreSide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
   },
-  floatingScoreB: {
-    color: '#38BDF8',
+  voteTicketIcon: {
+    paddingHorizontal: 2,
+    paddingVertical: 1,
+  },
+  voteTicketIconText: {
+    fontSize: 11,
+  },
+  voteScoreText: {
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '900',
+    fontStyle: 'italic',
   },
-  floatingTimerText: {
-    color: 'rgba(255, 255, 255, 0.75)',
+  floatingCountdownText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginTop: 4,
+    letterSpacing: 0.5,
+  },
+  // Team Gift PK specific styles
+  floatingTeamContainer: {
+    width: '100%',
+    marginTop: 4,
+  },
+  floatingTeamScoreRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+    marginVertical: 3,
+  },
+  teamScoreValue: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '900',
+    fontStyle: 'italic',
+  },
+  floatingTeamTabsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+    paddingBottom: 4,
+    marginBottom: 6,
+  },
+  floatingTeamTabBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  floatingTeamTabActiveYellow: {
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#FBBF24',
+  },
+  floatingTeamTabActiveBlue: {
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#00B0FF',
+  },
+  floatingTeamTabText: {
+    color: '#94A3B8',
     fontSize: 10,
     fontWeight: '700',
+    fontStyle: 'italic',
+  },
+  floatingTeamTabTextYellow: {
+    color: '#FBBF24',
+    fontWeight: '900',
+  },
+  floatingTeamTabTextBlue: {
+    color: '#00B0FF',
+    fontWeight: '900',
+  },
+  floatingTeamMemberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
+  },
+  floatingTeamRank: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '900',
+    fontStyle: 'italic',
+  },
+  floatingTeamMemberAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.2,
+    borderColor: '#F59E0B',
+  },
+  floatingTeamMemberScorePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#1E293B',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  floatingTeamMemberScoreText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '900',
+    fontStyle: 'italic',
   },
 
   // Full Live Gift PK Modal (Matching media_1795897716696_2dc1f586.jpg)

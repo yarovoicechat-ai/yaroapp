@@ -21,7 +21,11 @@ export default function FloatingCalculatorWidget({
   onPress,
 }) {
   // Positioned on the right side by default matching video
-  const pan = useRef(new Animated.ValueXY({ x: SCREEN_WIDTH - 176, y: SCREEN_HEIGHT * 0.52 })).current;
+  // Keep the widget fully inside the usable display. The former hard-coded
+  // vertical offset placed it under the composer/tab bar on compact phones.
+  const initialX = Math.max(8, SCREEN_WIDTH - 164);
+  const initialY = Math.max(96, Math.min(SCREEN_HEIGHT * 0.44, SCREEN_HEIGHT - 226));
+  const pan = useRef(new Animated.ValueXY({ x: initialX, y: initialY })).current;
   const [secondsLeft, setSecondsLeft] = useState(0);
 
   useEffect(() => {
@@ -98,7 +102,7 @@ export default function FloatingCalculatorWidget({
 
         {/* Floating Card Body */}
         <LinearGradient
-          colors={['#1E224F', '#141838', '#0C0E28']}
+          colors={['#3E3465', '#2A2149', '#1C1535']}
           style={styles.cardGradient}
         >
           {activeSession.topCharming ? (
@@ -179,14 +183,14 @@ const styles = StyleSheet.create({
   cardGradient: {
     borderRadius: 20,
     borderWidth: 1.8,
-    borderColor: '#38BDF8',
+    borderColor: '#7C67B8',
     paddingTop: 26,
     paddingHorizontal: 8,
     paddingBottom: 8,
     minHeight: 156,
     alignItems: 'center',
     justifyContent: 'space-between',
-    shadowColor: '#38BDF8',
+    shadowColor: '#8B5CF6',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.55,
     shadowRadius: 10,

@@ -12,9 +12,12 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  Animated,
+  PanResponder,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { apiUtil } from '../../utils/apiUtil';
 import { getSocket } from '../../sockets';
 import { normalizePKRoomId, roomPKView } from '../../utils/roomPkState';
@@ -34,6 +37,29 @@ export default function RoomPKPanel({
   const [visible, setVisible] = useState(false);
   const [rulesVisible, setRulesVisible] = useState(false);
   const [giftPickerVisible, setGiftPickerVisible] = useState(false);
+  const [showLiveBattleModal, setShowLiveBattleModal] = useState(false);
+  const prevLiveRef = useRef(false);
+
+  const pan = useRef(new Animated.ValueXY({ x: 14, y: 320 })).current;
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gestureState) =>
+        Math.abs(gestureState.dx) > 6 || Math.abs(gestureState.dy) > 6,
+      onPanResponderGrant: () => {
+        pan.setOffset({
+          x: pan.x._value,
+          y: pan.y._value,
+        });
+        pan.setValue({ x: 0, y: 0 });
+      },
+      onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], {
+        useNativeDriver: false,
+      }),
+      onPanResponderRelease: () => {
+        pan.flattenOffset();
+      },
+    })
+  ).current;
 
   useEffect(() => {
     if (openTrigger > 0) setVisible(true);
@@ -418,29 +444,233 @@ export default function RoomPKPanel({
 
   const isPKLive = match && ['invited', 'active'].includes(match.status);
 
+  useEffect(() => {
+    if (isPKLive && !prevLiveRef.current) {
+      setShowLiveBattleModal(true);
+    } else if (!isPKLive && prevLiveRef.current) {
+      setShowLiveBattleModal(false);
+    }
+    prevLiveRef.current = Boolean(isPKLive);
+  }, [isPKLive]);
+
+  const scoreA = Number(match?.scores?.[0] || 0);
+  const scoreB = Number(match?.scores?.[1] || 0);
+  const totalScore = scoreA + scoreB;
+  const leftPct = totalScore === 0 ? 50 : Math.max(15, Math.min(85, Math.round((scoreA / totalScore) * 100)));
+  const participantAName = match?.participantA?.name || match?.rooms?.[0]?.title || 'Side A';
+  const participantBName = match?.participantB?.name || match?.rooms?.[1]?.title || 'Side B';
+  const participantAAvatar = match?.participantA?.avatar || match?.rooms?.[0]?.coverImage || currentUser?.avatar || '';
+  const participantBAvatar = match?.participantB?.avatar || match?.rooms?.[1]?.coverImage || '';
+
   return (
     <>
-      {/* Floating PK Button on Voice Room Screen */}
-      <TouchableOpacity
-        testID="pk-toggle-panel"
-        style={[
-          styles.floatingTrigger,
-          (!isPKLive && !isOwner) && { height: 0, width: 0, opacity: 0, marginVertical: 0, display: 'none' }
-        ]}
-        onPress={() => setVisible(true)}
-        activeOpacity={0.85}
-      >
-        <LinearGradient
-          colors={isPKLive ? ['#F59E0B', '#EF4444'] : ['#8B5CF6', '#EC4899']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={styles.floatingGradient}
+      {/* 1. FLOATING PK WIDGET (ONLY during live PK, floating and draggable) */}
+      {isPKLive && !showLiveBattleModal && (
+        <Animated.View
+          style={[
+            styles.floatingBattleWidget,
+            { transform: [{ translateX: pan.x }, { translateY: pan.y }] },
+          ]}
+          {...panResponder.panHandlers}
         >
-          <Text style={styles.floatingText}>
-            {isPKLive ? `PK • ${view.timer}` : '⚔️ PK BATTLE'}
-          </Text>
-        </LinearGradient>
-      </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.floatingWidgetTouch}
+            onPress={() => setShowLiveBattleModal(true)}
+            activeOpacity={0.85}
+          >
+            <LinearGradient
+              colors={['#1E1B4B', '#0F172A']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.floatingWidgetGrad}
+            >
+              {/* Mini Hexagon Ribbon */}
+              <View style={styles.floatingMiniBadge}>
+                <LinearGradient
+                  colors={['#F59E0B', '#38BDF8']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.floatingMiniBadgeGrad}
+                >
+                  <Text style={styles.floatingMiniBadgeText}>Gift PK</Text>
+                </LinearGradient>
+              </View>
+
+              {/* Avatars / Scores */}
+              <View style={styles.floatingScoreRow}>
+                <Text style={styles.floatingScoreA}>{scoreA}</Text>
+                <Text style={styles.floatingVs}>VS</Text>
+                <Text style={styles.floatingScoreB}>{scoreB}</Text>
+              </View>
+              <Text style={styles.floatingTimerText}>⏱ {view.timer}</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        </Animated.View>
+      )}
+
+      {/* 2. FULL LIVE GIFT PK MODAL (Matching media_1795897716696_2dc1f586.jpg) */}
+      <Modal
+        visible={Boolean(isPKLive && showLiveBattleModal)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowLiveBattleModal(false)}
+      >
+        <View style={styles.liveModalOverlay}>
+          <TouchableOpacity
+            style={styles.liveModalBackdropDismiss}
+            activeOpacity={1}
+            onPress={() => setShowLiveBattleModal(false)}
+          />
+
+          <View style={styles.giftPkCardContainer}>
+            {/* Top Hexagonal Split Ribbon: Gift PK */}
+            <View style={styles.giftPkRibbonWrapper}>
+              <View style={styles.giftPkRibbonSplit}>
+                <LinearGradient
+                  colors={['#FBBF24', '#F59E0B', '#D97706']}
+                  style={styles.ribbonHalfLeft}
+                >
+                  <Text style={styles.ribbonTitleText}>Gift </Text>
+                </LinearGradient>
+                <LinearGradient
+                  colors={['#38BDF8', '#0284C7', '#0369A1']}
+                  style={styles.ribbonHalfRight}
+                >
+                  <Text style={styles.ribbonTitleText}>PK</Text>
+                </LinearGradient>
+              </View>
+            </View>
+
+            {/* Top Left ? Help Button */}
+            <TouchableOpacity
+              style={styles.modalTopLeftBtn}
+              onPress={() => setRulesVisible(true)}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            >
+              <Icon name="help-circle-outline" size={24} color="#CBD5E1" />
+            </TouchableOpacity>
+
+            {/* Top Right Minimize Button (arrow-collapse) */}
+            <TouchableOpacity
+              style={styles.modalTopRightBtn}
+              onPress={() => setShowLiveBattleModal(false)}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            >
+              <MaterialCommunityIcons name="arrow-collapse" size={24} color="#CBD5E1" />
+            </TouchableOpacity>
+
+            {/* Subtitle */}
+            <Text style={styles.giftPkSubtitleText}>Calculated by the gifts received</Text>
+
+            {/* Dark Inner Arena Card */}
+            <View style={styles.arenaCard}>
+              <View style={styles.arenaTeamsRow}>
+                {/* Left Team (Side A) */}
+                <View style={styles.arenaColLeft}>
+                  <View style={styles.avatarBorderLeft}>
+                    <Image
+                      source={
+                        participantAAvatar
+                          ? { uri: participantAAvatar }
+                          : require('../../assets/avtar.webp')
+                      }
+                      style={styles.arenaAvatar}
+                    />
+                  </View>
+                  <Text style={styles.arenaUserName} numberOfLines={1}>
+                    👑 {participantAName}
+                  </Text>
+                  {/* Support Button */}
+                  <TouchableOpacity
+                    style={styles.supportButton}
+                    onPress={() => {
+                      setShowLiveBattleModal(false);
+                      setVisible(true);
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <LinearGradient
+                      colors={['#60A5FA', '#3B82F6', '#2563EB']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.supportGradient}
+                    >
+                      <Text style={styles.supportButtonText}>Support</Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                </View>
+
+                {/* Center VS Lightning */}
+                <View style={styles.arenaVsCol}>
+                  <Text style={styles.arenaVsText}>VS</Text>
+                  <Icon name="flash" size={22} color="#FDE047" style={styles.vsFlashIcon} />
+                </View>
+
+                {/* Right Team (Side B) */}
+                <View style={styles.arenaColRight}>
+                  <View style={styles.avatarBorderRight}>
+                    <Image
+                      source={
+                        participantBAvatar
+                          ? { uri: participantBAvatar }
+                          : require('../../assets/avtar.webp')
+                      }
+                      style={styles.arenaAvatar}
+                    />
+                  </View>
+                  <Text style={styles.arenaUserName} numberOfLines={1}>
+                    {participantBName}
+                  </Text>
+                  <View style={styles.supportPlaceholder} />
+                </View>
+              </View>
+
+              {/* Split Progress Bar with Scores */}
+              <View style={styles.arenaScoreRow}>
+                <View style={styles.pkBadgeWrapper}>
+                  <View style={styles.goldCoinBadge}>
+                    <Text style={styles.goldCoinText}>PK</Text>
+                  </View>
+                  <Text style={styles.scoreNumberText}>{scoreA}</Text>
+                </View>
+
+                <View style={styles.pkBadgeWrapper}>
+                  <Text style={styles.scoreNumberText}>{scoreB}</Text>
+                  <View style={styles.goldCoinBadge}>
+                    <Text style={styles.goldCoinText}>PK</Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* Progress Bar Container */}
+              <View style={styles.barContainer}>
+                <View style={[styles.barFillYellow, { width: `${leftPct}%` }]} />
+                <View style={[styles.barFillBlue, { width: `${100 - leftPct}%` }]} />
+                <View style={[styles.sparklePoint, { left: `${leftPct - 2}%` }]}>
+                  <Icon name="star" size={14} color="#FFF" />
+                </View>
+              </View>
+            </View>
+
+            {/* Bottom Timer Capsule: e.g. 32s */}
+            <View style={styles.bottomTimerCapsule}>
+              <Text style={styles.bottomTimerDigits}>{view.timer}</Text>
+            </View>
+
+            {/* Cancel PK for Room Owner */}
+            {isOwner && (
+              <TouchableOpacity
+                style={styles.miniSettingsRow}
+                onPress={() => handleCancelPK()}
+                activeOpacity={0.8}
+              >
+                <Icon name="power" size={16} color="#EF4444" />
+                <Text style={[styles.miniSettingsText, { color: '#EF4444' }]}>End PK Battle</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      </Modal>
 
       {/* Main Bottom Sheet Modal */}
       <Modal visible={visible} transparent animationType="slide" onRequestClose={() => setVisible(false)}>
@@ -1040,6 +1270,355 @@ export default function RoomPKPanel({
 }
 
 const styles = StyleSheet.create({
+  // Floating Battle Widget (In-Room when PK is live and minimized)
+  floatingBattleWidget: {
+    position: 'absolute',
+    left: 14,
+    zIndex: 9999,
+    shadowColor: '#F59E0B',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.6,
+    shadowRadius: 8,
+    elevation: 10,
+  },
+  floatingWidgetTouch: {
+    borderRadius: 22,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: '#F59E0B',
+  },
+  floatingWidgetGrad: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    alignItems: 'center',
+    minWidth: 110,
+  },
+  floatingMiniBadge: {
+    borderRadius: 8,
+    overflow: 'hidden',
+    marginBottom: 4,
+  },
+  floatingMiniBadgeGrad: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  floatingMiniBadgeText: {
+    color: '#FFF',
+    fontSize: 10,
+    fontWeight: '900',
+    fontStyle: 'italic',
+  },
+  floatingScoreRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 2,
+  },
+  floatingScoreA: {
+    color: '#FBBF24',
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  floatingVs: {
+    color: '#CBD5E1',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  floatingScoreB: {
+    color: '#38BDF8',
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  floatingTimerText: {
+    color: 'rgba(255, 255, 255, 0.75)',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+
+  // Full Live Gift PK Modal (Matching media_1795897716696_2dc1f586.jpg)
+  liveModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+  },
+  liveModalBackdropDismiss: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  giftPkCardContainer: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#1E1B4B',
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: '#6366F1',
+    paddingTop: 18,
+    paddingHorizontal: 16,
+    paddingBottom: 20,
+    alignItems: 'center',
+    shadowColor: '#4F46E5',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.6,
+    shadowRadius: 12,
+    elevation: 16,
+  },
+  giftPkRibbonWrapper: {
+    marginBottom: 6,
+    shadowColor: '#F59E0B',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.5,
+    shadowRadius: 6,
+    elevation: 6,
+  },
+  giftPkRibbonSplit: {
+    flexDirection: 'row',
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.4)',
+  },
+  ribbonHalfLeft: {
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ribbonHalfRight: {
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ribbonTitleText: {
+    color: '#FFF',
+    fontSize: 18,
+    fontWeight: '900',
+    fontStyle: 'italic',
+    letterSpacing: 0.5,
+  },
+  modalTopLeftBtn: {
+    position: 'absolute',
+    top: 16,
+    left: 16,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalTopRightBtn: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  giftPkSubtitleText: {
+    color: 'rgba(255, 255, 255, 0.8)',
+    fontSize: 12,
+    fontWeight: '500',
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+
+  // Dark Inner Arena Card
+  arenaCard: {
+    width: '100%',
+    backgroundColor: '#0F1026',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    paddingVertical: 16,
+    paddingHorizontal: 14,
+    marginBottom: 14,
+  },
+  arenaTeamsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  arenaColLeft: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  arenaColRight: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  avatarBorderLeft: {
+    width: 66,
+    height: 66,
+    borderRadius: 33,
+    borderWidth: 2.5,
+    borderColor: '#F59E0B',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+    shadowColor: '#F59E0B',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.5,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  avatarBorderRight: {
+    width: 66,
+    height: 66,
+    borderRadius: 33,
+    borderWidth: 2.5,
+    borderColor: '#38BDF8',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+    shadowColor: '#38BDF8',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.5,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  arenaAvatar: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+  },
+  arenaUserName: {
+    color: '#FFF',
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 8,
+    maxWidth: 90,
+    textAlign: 'center',
+  },
+  supportButton: {
+    width: 84,
+    height: 28,
+    borderRadius: 14,
+    overflow: 'hidden',
+    shadowColor: '#3B82F6',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.5,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  supportGradient: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  supportButtonText: {
+    color: '#FFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  supportPlaceholder: {
+    height: 28,
+  },
+  arenaVsCol: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  arenaVsText: {
+    color: '#FDE047',
+    fontSize: 24,
+    fontWeight: '900',
+    fontStyle: 'italic',
+    textShadowColor: 'rgba(245, 158, 11, 0.7)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 6,
+  },
+  vsFlashIcon: {
+    marginTop: -4,
+  },
+
+  // Scores Row & Split Progress Bar
+  arenaScoreRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  pkBadgeWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  goldCoinBadge: {
+    backgroundColor: '#F59E0B',
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderWidth: 1,
+    borderColor: '#FDE047',
+  },
+  goldCoinText: {
+    color: '#78350F',
+    fontSize: 10,
+    fontWeight: '900',
+  },
+  scoreNumberText: {
+    color: '#FFF',
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  barContainer: {
+    width: '100%',
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#334155',
+    flexDirection: 'row',
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  barFillYellow: {
+    height: '100%',
+    backgroundColor: '#F59E0B',
+  },
+  barFillBlue: {
+    height: '100%',
+    backgroundColor: '#38BDF8',
+  },
+  sparklePoint: {
+    position: 'absolute',
+    top: -3,
+    zIndex: 10,
+  },
+
+  // Bottom Timer Capsule (e.g. 32s)
+  bottomTimerCapsule: {
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 22,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#60A5FA',
+    marginBottom: 6,
+  },
+  bottomTimerDigits: {
+    color: '#FFF',
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  miniSettingsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+    paddingVertical: 4,
+  },
+  miniSettingsText: {
+    color: '#94A3B8',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+
   floatingTrigger: {
     alignSelf: 'center',
     borderRadius: 20,

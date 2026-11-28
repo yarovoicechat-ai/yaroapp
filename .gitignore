@@ -51,3 +51,9 @@ test_assets/
 /yaro-before-migration-status.txt
 /nul
 
+
+# Local Gradle build cache
+.gradle-build/
+/.gradle-build/
+android/YaroAppLatest/.gradle-build/
+

@@ -55,6 +55,19 @@ export default function RoomCalculatorModal({
   // Remaining seconds calculation
   const [secondsLeft, setSecondsLeft] = useState(0);
 
+  // Reset state when modal is opened fresh (not active)
+  useEffect(() => {
+    if (visible) {
+      if (!activeSession || activeSession.status !== 'active') {
+        setTheme('');
+        setDurationMins(10);
+        setForceSetup(true);
+      } else {
+        setForceSetup(false);
+      }
+    }
+  }, [visible, activeSession]);
+
   useEffect(() => {
     if (!activeSession || activeSession.status !== 'active') {
       setSecondsLeft(0);
@@ -191,12 +204,13 @@ export default function RoomCalculatorModal({
           </View>
         ) : (
           // ==================== MAIN CALCULATOR POPUP ====================
-          <ImageBackground
-            source={calcFrameDecoratedImg}
-            style={styles.popupCard}
-            imageStyle={styles.popupCardImg}
-            resizeMode="stretch"
-          >
+          <View style={styles.popupCard}>
+            {/* Top Stars & Hearts floating decor matching reference */}
+            <Image source={calcStarImg} style={styles.decorStarLeft} />
+            <Image source={calcStarImg} style={styles.decorStarRight} />
+            <Image source={calcHeartImg} style={styles.decorHeartLeft} />
+            <Image source={calcHeartImg} style={styles.decorHeartRight} />
+
             {/* Top Hexagonal Header Ribbon Asset */}
             <View style={styles.headerRibbonContainer}>
               <ImageBackground
@@ -234,7 +248,7 @@ export default function RoomCalculatorModal({
             </TouchableOpacity>
 
             {/* Content body based on session state */}
-            {forceSetup || !activeSession || (activeSession.status !== 'active' && activeSession.status !== 'ended') ? (
+            {forceSetup || !activeSession || activeSession.status !== 'active' ? (
               // ----------------- SETUP STATE -----------------
               <View style={styles.setupBody}>
                 {/* Theme Text Input */}
@@ -278,8 +292,8 @@ export default function RoomCalculatorModal({
                   {isFormValid ? (
                     <ImageBackground
                       source={calcConfirmBtnImg}
-                      style={styles.confirmBtnImgBg}
-                      resizeMode="stretch"
+                      style={styles.confirmGradient}
+                      resizeMode="contain"
                     >
                       {submitting ? (
                         <ActivityIndicator color="#FFF" size="small" />
@@ -506,7 +520,7 @@ export default function RoomCalculatorModal({
                 </View>
               </View>
             )}
-          </ImageBackground>
+          </View>
         )}
 
         {/* ==================== DURATION SCROLL PICKER BOTTOM SHEET ==================== */}
@@ -585,29 +599,26 @@ const styles = StyleSheet.create({
   },
   // Popup card
   popupCard: {
-    width: SCREEN_WIDTH * 0.92,
-    maxWidth: 395,
-    minHeight: 440,
-    backgroundColor: 'transparent',
-    paddingTop: 54,
-    paddingHorizontal: 28,
-    paddingBottom: 28,
+    width: Math.min(SCREEN_WIDTH * 0.9, 385),
+    backgroundColor: '#3E3465',
+    borderRadius: 24,
+    borderWidth: 1.8,
+    borderColor: '#7C67B8',
+    paddingTop: 36,
+    paddingHorizontal: 20,
+    paddingBottom: 24,
     alignItems: 'center',
     position: 'relative',
-    justifyContent: 'center',
-    shadowColor: '#38BDF8',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-    elevation: 20,
-  },
-  popupCardImg: {
-    resizeMode: 'stretch',
+    shadowColor: '#8B5CF6',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.45,
+    shadowRadius: 18,
+    elevation: 15,
   },
   // Top Header Ribbon
   headerRibbonContainer: {
     position: 'absolute',
-    top: -16,
+    top: -18,
     alignSelf: 'center',
     zIndex: 10,
   },
@@ -630,20 +641,57 @@ const styles = StyleSheet.create({
   },
   helpBtn: {
     position: 'absolute',
-    top: 20,
-    left: 20,
+    top: 12,
+    left: 14,
     zIndex: 15,
   },
   closeBtn: {
     position: 'absolute',
-    top: 20,
-    right: 20,
+    top: 12,
+    right: 14,
     zIndex: 15,
   },
   iconBtnImg: {
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     resizeMode: 'contain',
+  },
+  // Decorations floating above top edge
+  decorStarLeft: {
+    position: 'absolute',
+    top: -28,
+    left: 36,
+    width: 30,
+    height: 30,
+    resizeMode: 'contain',
+    zIndex: 4,
+  },
+  decorStarRight: {
+    position: 'absolute',
+    top: -28,
+    right: 36,
+    width: 28,
+    height: 28,
+    resizeMode: 'contain',
+    zIndex: 4,
+  },
+  decorHeartLeft: {
+    position: 'absolute',
+    top: -22,
+    left: 10,
+    width: 24,
+    height: 24,
+    resizeMode: 'contain',
+    zIndex: 4,
+  },
+  decorHeartRight: {
+    position: 'absolute',
+    top: -22,
+    right: 10,
+    width: 24,
+    height: 24,
+    resizeMode: 'contain',
+    zIndex: 4,
   },
   // Setup State
   setupBody: {
@@ -651,10 +699,10 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   themeInputContainer: {
-    backgroundColor: 'rgba(10, 16, 46, 0.75)',
+    backgroundColor: '#2F2753',
     borderRadius: 14,
-    borderWidth: 1.2,
-    borderColor: 'rgba(56, 189, 248, 0.45)',
+    borderWidth: 1,
+    borderColor: '#4E4280',
     padding: 14,
     minHeight: 110,
     position: 'relative',
@@ -672,7 +720,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 10,
     right: 14,
-    color: '#2DD4BF',
+    color: '#A594F9',
     fontSize: 12,
     fontWeight: '600',
   },
@@ -683,10 +731,10 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   durationSelectorBox: {
-    backgroundColor: 'rgba(10, 16, 46, 0.75)',
+    backgroundColor: '#2F2753',
     borderRadius: 12,
-    borderWidth: 1.2,
-    borderColor: 'rgba(56, 189, 248, 0.45)',
+    borderWidth: 1,
+    borderColor: '#4E4280',
     paddingHorizontal: 16,
     paddingVertical: 14,
     flexDirection: 'row',
@@ -709,21 +757,21 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     overflow: 'hidden',
   },
-  confirmBtnImgBg: {
+  confirmGradient: {
     width: '100%',
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
   },
   confirmButtonDisabled: {
-    backgroundColor: '#C4C4C4',
+    backgroundColor: '#C5C3D6',
   },
   confirmDisabledInner: {
     width: '100%',
     height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#C4C4C4',
+    backgroundColor: '#C5C3D6',
   },
   confirmTextActive: {
     color: '#FFF',
@@ -735,7 +783,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 2,
   },
   confirmTextDisabled: {
-    color: '#6B7280',
+    color: '#FFF',
     fontSize: 16,
     fontWeight: '700',
   },
@@ -770,10 +818,10 @@ const styles = StyleSheet.create({
     minHeight: 180,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(10, 16, 46, 0.75)',
+    backgroundColor: '#2F2753',
     borderRadius: 16,
-    borderWidth: 1.2,
-    borderColor: 'rgba(56, 189, 248, 0.35)',
+    borderWidth: 1,
+    borderColor: '#4E4280',
     padding: 16,
     marginBottom: 16,
   },

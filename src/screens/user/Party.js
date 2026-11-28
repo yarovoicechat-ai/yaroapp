@@ -39,6 +39,42 @@ const cardWidth = (width - 44) / 2;
 
 const TOP_NAV_TABS = ['Follow', 'Explore', 'Nearby', 'Beauty', 'New'];
 
+// A room can be reached with an old user-ID alias as well as its canonical
+// channel ID.  Keep the list canonical here so an owner can never appear as
+// two room cards while old data is being migrated on the server.
+const getRoomOwnerKey = (room) => String(
+  room?.ownerId?._id || room?.ownerId || room?.hostId || room?.hostUserId || ''
+).trim();
+
+const getRoomCanonicalKey = (room) => String(
+  room?.channelName || room?.roomId || room?.id || room?._id || ''
+).trim();
+
+const isLegacyUserIdRoom = (room) => {
+  const roomKey = getRoomCanonicalKey(room);
+  const ownerUserId = String(room?.owner?.userId || room?.hostId || '').trim();
+  return Boolean(roomKey && ownerUserId && roomKey === ownerUserId);
+};
+
+const dedupeRooms = (list) => {
+  const byOwner = new Map();
+  const byRoom = new Set();
+  const ordered = [...(Array.isArray(list) ? list : [])].sort((a, b) => {
+    const aLegacy = isLegacyUserIdRoom(a);
+    const bLegacy = isLegacyUserIdRoom(b);
+    return Number(aLegacy) - Number(bLegacy);
+  });
+  return ordered.filter((room) => {
+    const roomKey = getRoomCanonicalKey(room);
+    const ownerKey = getRoomOwnerKey(room);
+    if (!roomKey || byRoom.has(roomKey)) return false;
+    if (ownerKey && byOwner.has(ownerKey)) return false;
+    byRoom.add(roomKey);
+    if (ownerKey) byOwner.set(ownerKey, room);
+    return true;
+  });
+};
+
 const POPULAR_COUNTRY_CHIPS = [
   { id: 'all', name: '', label: 'All', flag: '' },
   { id: 'in', name: 'India', label: 'India', flag: '🇮🇳' },
@@ -97,7 +133,7 @@ export default function PartyScreen() {
       if (requestId !== roomFetchSeq.current) return;
       const list = res.data?.data?.rooms || res.data?.data || [];
       if (Array.isArray(list)) {
-        setRooms(list);
+        setRooms(dedupeRooms([...list]));
       } else {
         setRooms([]);
       }
@@ -208,16 +244,14 @@ export default function PartyScreen() {
     // Save locally with canonical 9-digit room ID
     AsyncStorage.setItem(`@yaro_room_created_${myUserId}`, JSON.stringify(newRoom)).catch(() => null);
 
-    setRooms((prev) => [
+    setRooms((prev) => dedupeRooms([
       newRoom,
-      ...prev.filter(
-        (r) =>
-          r.id !== canonicalRoomId &&
-          r.channelName !== canonicalRoomId &&
-          r.id !== myUserId &&
-          r.channelName !== myUserId,
-      ),
-    ]);
+      ...prev.filter((r) => {
+        const roomKey = getRoomCanonicalKey(r);
+        const ownerKey = getRoomOwnerKey(r);
+        return roomKey !== canonicalRoomId && roomKey !== myUserId && ownerKey !== myUserId;
+      }),
+    ]));
     enterRoom(newRoom, true, newRoom.seatCount, user);
     navigation.navigate('VoiceRoom', { room: newRoom });
   };

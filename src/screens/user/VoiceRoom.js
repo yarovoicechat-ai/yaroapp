@@ -76,6 +76,7 @@ import RoomThreeDotModal from '../../components/room/RoomThreeDotModal';
 import RoomExitModal from '../../components/room/RoomExitModal';
 import RoomCalculatorModal from '../../components/room/RoomCalculatorModal';
 import FloatingCalculatorWidget from '../../components/room/FloatingCalculatorWidget';
+import FloatingMusicWidget from '../../components/room/FloatingMusicWidget';
 import RoomEmojiModal from '../../components/room/RoomEmojiModal';
 import RoomWealthModal from '../../components/room/RoomWealthModal';
 import RoomOnlineUsersModal from '../../components/room/RoomOnlineUsersModal';
@@ -1218,6 +1219,31 @@ export default function VoiceRoomScreen() {
     AlertService.show('Shared', 'Shared to room chat!', 'success');
   };
 
+  const handleOpenCalculator = useCallback(() => {
+    if (calculatorSession?.status !== 'active') {
+      setCalculatorSession(null);
+    }
+    setCalculatorModalVisible(true);
+  }, [calculatorSession]);
+
+  const handleNextMusicTrack = useCallback(() => {
+    const list = [
+      { id: 's1', title: 'Club Party Beats 2026 🎧', artist: 'DJ Yaro Live', uri: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3' },
+      { id: 's2', title: 'Lofi Chill Vibes ☕', artist: 'Night Owl Club', uri: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3' },
+      { id: 's3', title: 'Bollywood Party Remix 💃', artist: 'Desi Club Mix', uri: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3' },
+      { id: 's4', title: 'Deep Bass EDM Blast 🔊', artist: 'Electro Wave', uri: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3' },
+    ];
+    let nextIdx = 0;
+    if (currentTrack) {
+      const idx = list.findIndex(t => t.uri === currentTrack.uri || t.id === currentTrack.id);
+      if (idx >= 0) nextIdx = (idx + 1) % list.length;
+    }
+    const nextSong = list[nextIdx];
+    if (startMusicMixing) {
+      startMusicMixing(nextSong.uri, nextSong.title, nextSong.artist);
+    }
+  }, [currentTrack, startMusicMixing]);
+
   const hasVideoAccess = Boolean(user?.hasVideoAccess || user?.canWatchTogether);
 
   useEffect(() => {
@@ -2313,6 +2339,7 @@ export default function VoiceRoomScreen() {
             },
           ]);
         }}
+        onSupport={() => setGiftPanelVisible(true)}
       />
 
       {/* Notice & Announcement & Event Row (Image 2 Model) */}
@@ -2818,6 +2845,29 @@ export default function VoiceRoomScreen() {
         onPress={() => setCalculatorModalVisible(true)}
       />
 
+      {/* Floating Music Widget */}
+      <FloatingMusicWidget
+        visible={Boolean(isMusicPlaying || currentTrack)}
+        isPlaying={Boolean(isMusicPlaying)}
+        currentTrack={currentTrack}
+        onNextTrack={handleNextMusicTrack}
+        onStopTrack={() => {
+          if (stopMusicMixing) stopMusicMixing();
+        }}
+        onTogglePlay={() => {
+          if (isMusicPlaying) {
+            if (pauseMusicMixing) pauseMusicMixing();
+          } else {
+            if (resumeMusicMixing) resumeMusicMixing();
+          }
+        }}
+        onPress={() => {
+          if (isCurrentUserAdmin) {
+            setMusicModalVisible(true);
+          }
+        }}
+      />
+
       {/* Room Calculator Modal */}
       <RoomCalculatorModal
         visible={calculatorModalVisible}
@@ -2881,7 +2931,7 @@ export default function VoiceRoomScreen() {
             'info'
           );
         }}
-        onOpenCalculator={() => setCalculatorModalVisible(true)}
+        onOpenCalculator={handleOpenCalculator}
         seatCount={seatCount}
         isHost={isRoomOwner || isContextOwnerMatch || isCurrentUserAdmin || isEffectiveGlobalRoomManager}
         isGlobalRoomManager={isEffectiveGlobalRoomManager}
@@ -2967,7 +3017,7 @@ export default function VoiceRoomScreen() {
         isRoomOwner={isRoomOwner}
         onOpenPK={() => setPkPanelTrigger(prev => prev + 1)}
         onOpenCrossRoomPK={() => setCrossRoomPkModalVisible(true)}
-        onOpenCalculator={() => setCalculatorModalVisible(true)}
+        onOpenCalculator={handleOpenCalculator}
         onKickUser={() => {
           setToolsModalVisible(false);
           setOnlineUsersModalVisible(true);

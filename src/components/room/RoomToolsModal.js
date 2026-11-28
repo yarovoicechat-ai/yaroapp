@@ -256,7 +256,7 @@ export default function RoomToolsModal({
               </TouchableOpacity>
             )}
 
-            {/* Charm / Calculator Activity */}
+            {/* Calculator Activity */}
             <TouchableOpacity
               testID="room-tools-charm-calc-btn"
               style={styles.toolCol}
@@ -271,19 +271,19 @@ export default function RoomToolsModal({
               <View
                 style={[
                   styles.toolCircle,
-                  { borderColor: '#F59E0B', backgroundColor: 'rgba(245, 158, 11, 0.15)' },
+                  { borderColor: '#8B5CF6', backgroundColor: 'rgba(139, 92, 246, 0.2)' },
                 ]}
               >
-                <Text style={{ fontSize: 22 }}>🌟</Text>
+                <MaterialCommunityIcons name="calculator" size={24} color="#C084FC" />
               </View>
               <Text
                 style={[
                   styles.toolLabel,
-                  { color: '#FCD34D', fontWeight: 'bold' },
+                  { color: '#E0E7FF', fontWeight: 'bold' },
                 ]}
                 numberOfLines={1}
               >
-                Charm
+                Calculator
               </Text>
             </TouchableOpacity>
 

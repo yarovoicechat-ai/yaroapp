@@ -8,7 +8,7 @@ const defaultConfig = getDefaultConfig(__dirname);
 // so we add the real path as an extra watchFolders and nodeModulesPaths so the
 // resolver can find @babel/runtime and other packages that are not physically
 // inside this project directory.
-const junctionTarget = 'D:\\meethichaatapp\\node_modules';
+const junctionTarget = path.resolve(__dirname, '..', 'YaroApp', 'node_modules');
 
 module.exports = mergeConfig(defaultConfig, {
   // Keep release bundling within CI/Windows memory limits.

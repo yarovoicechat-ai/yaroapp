@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useContext } from 'react';
 import {
   View,
   Text,
@@ -15,43 +15,18 @@ import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
+import { AuthContext } from '../../context/AuthProvider';
 
 export default function TeamBlackScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const topSafeInset = getAppTopSafeInset(insets.top);
   const bottomPadding = getStackScreenBottomPadding(insets.bottom, 12);
+  const { user } = useContext(AuthContext);
+  const familyName = user?.family?.name || user?.familyName || 'Family';
 
   const [messageInput, setMessageInput] = useState('');
-  const [messages, setMessages] = useState([
-    {
-      id: '1',
-      sender: 'Family Assistant',
-      level: 'Lv.0',
-      diamonds: 0,
-      coins: 15,
-      text: 'You have rewards waiting to be claimed! Complete the family tasks to receive generous gifts!',
-      time: '11/15/2026 3:49 PM',
-    },
-    {
-      id: '2',
-      sender: 'Family Assistant',
-      level: 'Lv.0',
-      diamonds: 0,
-      coins: 15,
-      text: 'You have rewards waiting to be claimed! Complete the family tasks to receive generous gifts!',
-      time: '11/15/2026 9:49 PM',
-    },
-    {
-      id: '3',
-      sender: 'Family Assistant',
-      level: 'Lv.0',
-      diamonds: 0,
-      coins: 15,
-      text: 'You have rewards waiting to be claimed! Complete the family tasks to receive generous gifts!',
-      time: '11/16/2026 3:48 PM',
-    },
-  ]);
+  const [messages, setMessages] = useState([]);
 
   const handleSend = () => {
     if (!messageInput.trim()) return;
@@ -87,7 +62,7 @@ export default function TeamBlackScreen() {
           <Icon name="arrow-back" size={24} color="#1E293B" />
         </TouchableOpacity>
         <View style={styles.headerTitleRow}>
-          <Text style={styles.headerTitle}>Team Black 🏠</Text>
+          <Text style={styles.headerTitle}>{familyName} 🏠</Text>
         </View>
         <TouchableOpacity
           style={styles.settingsBtn}
@@ -102,47 +77,55 @@ export default function TeamBlackScreen() {
         contentContainerStyle={[styles.scrollContent, { paddingBottom: 20 }]}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.bannerSubtitle}>Welcome to Team Black group chat!</Text>
+        <Text style={styles.bannerSubtitle}>Welcome to {familyName} group chat!</Text>
 
-        {messages.map((msg) => (
-          <View key={msg.id} style={styles.msgBlock}>
-            <Text style={styles.timestampCenter}>{msg.time}</Text>
-
-            {msg.isMe ? (
-              <View style={styles.myBubbleRow}>
-                <View style={styles.myBubble}>
-                  <Text style={styles.myBubbleText}>{msg.text}</Text>
-                </View>
-              </View>
-            ) : (
-              <View style={styles.assistantMsgRow}>
-                <View style={styles.assistantAvatar}>
-                  <Text style={styles.avatarEmoji}>👥</Text>
-                </View>
-                <View style={styles.assistantBubbleContent}>
-                  <View style={styles.assistantHeaderRow}>
-                    <Text style={styles.assistantName}>{msg.sender}</Text>
-                    <View style={styles.levelBadge}>
-                      <Text style={styles.levelBadgeText}>{msg.level}</Text>
-                    </View>
-                    <View style={styles.tagBadge}>
-                      <Text style={styles.tagBadgeText}>💎 {msg.diamonds}</Text>
-                    </View>
-                    <View style={styles.tagBadgeGold}>
-                      <Text style={styles.tagBadgeGoldText}>🪙 {msg.coins}</Text>
-                    </View>
-                  </View>
-                  <View style={styles.assistantBubble}>
-                    <Text style={styles.bubbleBodyText}>{msg.text}</Text>
-                    <TouchableOpacity onPress={handleCheckDetails} activeOpacity={0.7}>
-                      <Text style={styles.checkDetailsLink}>Check in details &gt;</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </View>
-            )}
+        {messages.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <Icon name="chatbubbles-outline" size={46} color="#94A3B8" />
+            <Text style={styles.emptyTitle}>No messages yet</Text>
+            <Text style={styles.emptySub}>Send a message to start chatting with your family members!</Text>
           </View>
-        ))}
+        ) : (
+          messages.map((msg) => (
+            <View key={msg.id} style={styles.msgBlock}>
+              <Text style={styles.timestampCenter}>{msg.time}</Text>
+
+              {msg.isMe ? (
+                <View style={styles.myBubbleRow}>
+                  <View style={styles.myBubble}>
+                    <Text style={styles.myBubbleText}>{msg.text}</Text>
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.assistantMsgRow}>
+                  <View style={styles.assistantAvatar}>
+                    <Text style={styles.avatarEmoji}>👥</Text>
+                  </View>
+                  <View style={styles.assistantBubbleContent}>
+                    <View style={styles.assistantHeaderRow}>
+                      <Text style={styles.assistantName}>{msg.sender}</Text>
+                      <View style={styles.levelBadge}>
+                        <Text style={styles.levelBadgeText}>{msg.level}</Text>
+                      </View>
+                      <View style={styles.tagBadge}>
+                        <Text style={styles.tagBadgeText}>💎 {msg.diamonds}</Text>
+                      </View>
+                      <View style={styles.tagBadgeGold}>
+                        <Text style={styles.tagBadgeGoldText}>🪙 {msg.coins}</Text>
+                      </View>
+                    </View>
+                    <View style={styles.assistantBubble}>
+                      <Text style={styles.bubbleBodyText}>{msg.text}</Text>
+                      <TouchableOpacity onPress={handleCheckDetails} activeOpacity={0.7}>
+                        <Text style={styles.checkDetailsLink}>Check in details &gt;</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+              )}
+            </View>
+          ))
+        )}
       </ScrollView>
 
       {/* Bottom Chat Bar */}
@@ -397,5 +380,23 @@ const styles = StyleSheet.create({
   },
   actionBtn: {
     padding: 8,
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 50,
+    paddingHorizontal: 24,
+  },
+  emptyTitle: {
+    marginTop: 12,
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  emptySub: {
+    marginTop: 6,
+    fontSize: 13,
+    color: '#94A3B8',
+    textAlign: 'center',
   },
 });

@@ -32,6 +32,7 @@ export default function RoomPKPanel({
   roomUsers = [],
   roomSeats = [],
   currentUser = null,
+  onOpenGift = null,
 }) {
   const [match, setMatch] = useState(null);
   const [visible, setVisible] = useState(false);
@@ -110,8 +111,8 @@ export default function RoomPKPanel({
   const lastSnapshot = useRef(null);
   const base = `/voice-club/rooms/${encodeURIComponent(roomId || '')}/pk`;
 
-  // 10-seat representation (seats 1 through 10)
-  const tenSeats = useMemo(() => {
+  // Dynamic representation for all seats in the room (supporting 8, 10, 12, 16, 20 seats)
+  const allSeats = useMemo(() => {
     const list = [];
     const myIds = new Set([
       String(currentUser?._id || ''),
@@ -119,10 +120,11 @@ export default function RoomPKPanel({
       String(currentUser?.userId || ''),
     ].filter(Boolean));
 
-    for (let i = 0; i < 10; i++) {
-      const seat = (roomSeats || []).find(s => s?.seatIndex === i);
-      if (seat && seat.user) {
-        const u = seat.user;
+    const totalSeatsCount = Math.max(roomSeats?.length || 0, 10);
+    for (let i = 0; i < totalSeatsCount; i++) {
+      const seat = (roomSeats || []).find(s => (s?.seatIndex ?? s?.index) === i) || (roomSeats || [])[i];
+      const u = seat?.user || seat?.userInfo || (seat?.userId ? seat : null);
+      if (seat && u && (u.userId || u.id || u._id || u.name)) {
         const uid = String(u.userId || u.id || u._id || '');
         const isMe = [String(u._id || ''), String(u.id || ''), String(u.userId || '')].some(id => id && myIds.has(id));
         list.push({
@@ -135,7 +137,7 @@ export default function RoomPKPanel({
             _id: u._id || u.id,
             userId: u.userId || uid,
             name: isMe ? 'You' : (u.name || `User ${i + 1}`),
-            avatar: u.avatar || u.image || '',
+            avatar: u.avatar || u.image || u.profilePic || '',
             seatIndex: i,
           },
         });
@@ -152,6 +154,8 @@ export default function RoomPKPanel({
     return list;
   }, [roomSeats, currentUser]);
 
+  const tenSeats = allSeats;
+
   // Candidates in the room (seats + audience, excluding current user)
   const roomCandidates = useMemo(() => {
     const map = new Map();
@@ -163,19 +167,20 @@ export default function RoomPKPanel({
 
     const isMe = (u) => [String(u?._id || ''), String(u?.id || ''), String(u?.userId || '')].some(id => id && myIds.has(id));
 
-    (roomSeats || []).forEach(seat => {
-      if (seat?.user && !isMe(seat.user)) {
-        const u = seat.user;
+    (roomSeats || []).forEach((seat, idx) => {
+      const u = seat?.user || seat?.userInfo || (seat?.userId ? seat : null);
+      if (u && (u.userId || u._id || u.id || u.name)) {
         const uid = String(u.userId || u._id || u.id || '');
         if (uid) {
           map.set(uid, {
             id: uid,
             _id: u._id || u.id,
             userId: u.userId || uid,
-            name: u.name || `Mic #${(seat.seatIndex ?? 0) + 1}`,
-            avatar: u.avatar || u.image || '',
+            name: isMe(u) ? 'You' : (u.name || `Mic #${(seat.seatIndex ?? idx) + 1}`),
+            avatar: u.avatar || u.image || u.profilePic || '',
             isSeated: true,
-            seatIndex: seat.seatIndex ?? 0,
+            seatIndex: seat.seatIndex ?? idx,
+            isMe: isMe(u),
           });
         }
       }
@@ -183,17 +188,18 @@ export default function RoomPKPanel({
 
     const rawOnline = Array.isArray(roomUsers) ? roomUsers : Object.values(roomUsers || {});
     rawOnline.forEach(u => {
-      if (u && !isMe(u)) {
+      if (u) {
         const uid = String(u.userId || u._id || u.id || '');
         if (uid && !map.has(uid)) {
           map.set(uid, {
             id: uid,
             _id: u._id || u.id,
             userId: u.userId || uid,
-            name: u.name || 'Member',
-            avatar: u.avatar || u.image || '',
+            name: isMe(u) ? 'You' : (u.name || 'Member'),
+            avatar: u.avatar || u.image || u.profilePic || '',
             isSeated: false,
             seatIndex: -1,
+            isMe: isMe(u),
           });
         }
       }
@@ -734,12 +740,12 @@ export default function RoomPKPanel({
                   <Text style={styles.arenaUserName} numberOfLines={1}>
                     👑 {participantAName}
                   </Text>
-                  {/* Support Button */}
+                  {/* Support Button Side A */}
                   <TouchableOpacity
                     style={styles.supportButton}
                     onPress={() => {
                       setShowLiveBattleModal(false);
-                      setVisible(true);
+                      onOpenGift && onOpenGift(match?.participantA);
                     }}
                     activeOpacity={0.85}
                   >
@@ -775,7 +781,24 @@ export default function RoomPKPanel({
                   <Text style={styles.arenaUserName} numberOfLines={1}>
                     {participantBName}
                   </Text>
-                  <View style={styles.supportPlaceholder} />
+                  {/* Support Button Side B */}
+                  <TouchableOpacity
+                    style={styles.supportButton}
+                    onPress={() => {
+                      setShowLiveBattleModal(false);
+                      onOpenGift && onOpenGift(match?.participantB);
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <LinearGradient
+                      colors={['#F59E0B', '#D97706', '#B45309']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.supportGradient}
+                    >
+                      <Text style={styles.supportButtonText}>Support</Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
                 </View>
               </View>
 
@@ -810,18 +833,6 @@ export default function RoomPKPanel({
             <View style={styles.bottomTimerCapsule}>
               <Text style={styles.bottomTimerDigits}>{view.timer}</Text>
             </View>
-
-            {/* Cancel PK for Room Owner */}
-            {isOwner && (
-              <TouchableOpacity
-                style={styles.miniSettingsRow}
-                onPress={() => handleCancelPK()}
-                activeOpacity={0.8}
-              >
-                <Icon name="power" size={16} color="#EF4444" />
-                <Text style={[styles.miniSettingsText, { color: '#EF4444' }]}>End PK Battle</Text>
-              </TouchableOpacity>
-            )}
           </View>
         </View>
       </Modal>
@@ -1022,11 +1033,6 @@ export default function RoomPKPanel({
                 <View style={styles.liveHeaderRow}>
                   <Text style={styles.liveBadge}>LIVE PK • {match.pkMode ? String(match.pkMode).toUpperCase() : 'BATTLE'}</Text>
                   <Text style={styles.liveTimerText}>{view.timer}</Text>
-                  {isOwner && (
-                    <TouchableOpacity onPress={handleCancelPK} style={styles.endPkSmallBtn}>
-                      <Text style={styles.endPkSmallBtnText}>End PK</Text>
-                    </TouchableOpacity>
-                  )}
                 </View>
                 <View style={styles.liveScoresRow}>
                   <Text style={[styles.scoreNum, { color: '#F59E0B' }]}>{match.scores?.[0] || 0}</Text>
@@ -1071,107 +1077,65 @@ export default function RoomPKPanel({
               </View>
             )}
 
-            {/* 10-SEAT GRID: 2 Rows of 5 Seats (Seats 1-10) */}
+            {/* Dynamic Seats Grid (Rows of 5 Seats) */}
             <View style={styles.seatsGridContainer}>
-              {/* Row 1: Seats 1 to 5 */}
-              <View style={styles.seatsRow}>
-                {tenSeats.slice(0, 5).map(seat => {
-                  const uid = String(seat.user?.userId || '');
-                  const isPersonalA = activeTab === 'personal' && personalSideAUserId === uid;
-                  const isPersonalB = activeTab === 'personal' && personalSideBUserId === uid;
-                  const isSideA = voteSideAUserId === uid;
-                  const isSideB = voteSideBUserId === uid;
-                  const isYellow = activeTab === 'team' ? teamYellowUserIds.includes(uid) : (activeTab === 'personal' ? isPersonalA : isSideA);
-                  const isBlue = activeTab === 'team' ? teamBlueUserIds.includes(uid) : (activeTab === 'personal' ? isPersonalB : isSideB);
-                  const isSelected = isYellow || isBlue;
+              {Array.from({ length: Math.ceil(allSeats.length / 5) }).map((_, rIdx) => (
+                <View key={`pk-seat-row-${rIdx}`} style={styles.seatsRow}>
+                  {allSeats.slice(rIdx * 5, rIdx * 5 + 5).map(seat => {
+                    const uid = String(seat.user?.userId || '');
+                    const isPersonalA = activeTab === 'personal' && personalSideAUserId === uid;
+                    const isPersonalB = activeTab === 'personal' && personalSideBUserId === uid;
+                    const isSideA = voteSideAUserId === uid;
+                    const isSideB = voteSideBUserId === uid;
+                    const isYellow = activeTab === 'team' ? teamYellowUserIds.includes(uid) : (activeTab === 'personal' ? isPersonalA : isSideA);
+                    const isBlue = activeTab === 'team' ? teamBlueUserIds.includes(uid) : (activeTab === 'personal' ? isPersonalB : isSideB);
+                    const isSelected = isYellow || isBlue;
 
-                  return (
-                    <TouchableOpacity
-                      key={seat.seatNumber}
-                      testID={`pk-seat-${seat.seatNumber}`}
-                      style={styles.seatCell}
-                      onPress={() => handleSeatPress(seat)}
-                      disabled={seat.isEmpty}
-                      activeOpacity={0.7}
-                    >
-                      <View style={[
-                        styles.seatCircle,
-                        seat.isEmpty && styles.seatCircleEmpty,
-                        isYellow && styles.seatYellowBorder,
-                        isBlue && styles.seatBlueBorder,
-                      ]}>
-                        {seat.isEmpty ? (
-                          <Text style={styles.seatEmptyLabel}>Empty</Text>
-                        ) : (
-                          <>
-                            <Image source={{ uri: seat.user.avatar || 'https://via.placeholder.com/50' }} style={styles.seatAvatarImg} />
-                            {isSelected && (
-                              <View style={[styles.checkBadge, isYellow ? styles.checkBadgeYellow : styles.checkBadgeBlue]}>
-                                <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
-                                  {activeTab === 'personal' ? (isPersonalA ? '1' : '2') : (activeTab === 'vote' ? (isSideA ? 'A' : 'B') : '✓')}
-                                </Text>
-                              </View>
-                            )}
-                          </>
-                        )}
-                      </View>
-                      <Text numberOfLines={1} style={[styles.seatBottomLabel, !seat.isEmpty && styles.seatBottomLabelOccupied]}>
-                        {seat.isEmpty ? seat.seatNumber : seat.user.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              {/* Row 2: Seats 6 to 10 */}
-              <View style={styles.seatsRow}>
-                {tenSeats.slice(5, 10).map(seat => {
-                  const uid = String(seat.user?.userId || '');
-                  const isPersonalA = activeTab === 'personal' && personalSideAUserId === uid;
-                  const isPersonalB = activeTab === 'personal' && personalSideBUserId === uid;
-                  const isSideA = voteSideAUserId === uid;
-                  const isSideB = voteSideBUserId === uid;
-                  const isYellow = activeTab === 'team' ? teamYellowUserIds.includes(uid) : (activeTab === 'personal' ? isPersonalA : isSideA);
-                  const isBlue = activeTab === 'team' ? teamBlueUserIds.includes(uid) : (activeTab === 'personal' ? isPersonalB : isSideB);
-                  const isSelected = isYellow || isBlue;
-
-                  return (
-                    <TouchableOpacity
-                      key={seat.seatNumber}
-                      testID={`pk-seat-${seat.seatNumber}`}
-                      style={styles.seatCell}
-                      onPress={() => handleSeatPress(seat)}
-                      disabled={seat.isEmpty}
-                      activeOpacity={0.7}
-                    >
-                      <View style={[
-                        styles.seatCircle,
-                        seat.isEmpty && styles.seatCircleEmpty,
-                        isYellow && styles.seatYellowBorder,
-                        isBlue && styles.seatBlueBorder,
-                      ]}>
-                        {seat.isEmpty ? (
-                          <Text style={styles.seatEmptyLabel}>Empty</Text>
-                        ) : (
-                          <>
-                            <Image source={{ uri: seat.user.avatar || 'https://via.placeholder.com/50' }} style={styles.seatAvatarImg} />
-                            {isSelected && (
-                              <View style={[styles.checkBadge, isYellow ? styles.checkBadgeYellow : styles.checkBadgeBlue]}>
-                                <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
-                                  {activeTab === 'personal' ? (isPersonalA ? '1' : '2') : (activeTab === 'vote' ? (isSideA ? 'A' : 'B') : '✓')}
-                                </Text>
-                              </View>
-                            )}
-                          </>
-                        )}
-                      </View>
-                      <Text numberOfLines={1} style={[styles.seatBottomLabel, !seat.isEmpty && styles.seatBottomLabelOccupied]}>
-                        {seat.isEmpty ? seat.seatNumber : seat.user.name}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+                    return (
+                      <TouchableOpacity
+                        key={seat.seatNumber}
+                        testID={`pk-seat-${seat.seatNumber}`}
+                        style={styles.seatCell}
+                        onPress={() => handleSeatPress(seat)}
+                        disabled={seat.isEmpty}
+                        activeOpacity={0.7}
+                      >
+                        <View style={[
+                          styles.seatCircle,
+                          seat.isEmpty && styles.seatCircleEmpty,
+                          isYellow && styles.seatYellowBorder,
+                          isBlue && styles.seatBlueBorder,
+                        ]}>
+                          {seat.isEmpty ? (
+                            <Text style={styles.seatEmptyLabel}>Empty</Text>
+                          ) : (
+                            <>
+                              <Image
+                                source={
+                                  seat.user?.avatar
+                                    ? { uri: seat.user.avatar }
+                                    : require('../../assets/avtar.webp')
+                                }
+                                style={styles.seatAvatarImg}
+                              />
+                              {isSelected && (
+                                <View style={[styles.checkBadge, isYellow ? styles.checkBadgeYellow : styles.checkBadgeBlue]}>
+                                  <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '700' }}>
+                                    {activeTab === 'personal' ? (isPersonalA ? '1' : '2') : (activeTab === 'vote' ? (isSideA ? 'A' : 'B') : '✓')}
+                                  </Text>
+                                </View>
+                              )}
+                            </>
+                          )}
+                        </View>
+                        <Text numberOfLines={1} style={[styles.seatBottomLabel, !seat.isEmpty && styles.seatBottomLabelOccupied]}>
+                          {seat.isEmpty ? seat.seatNumber : seat.user.name}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              ))}
             </View>
 
             {/* Audience in room (if any non-seated members present) */}

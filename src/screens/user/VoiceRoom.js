@@ -728,11 +728,6 @@ export default function VoiceRoomScreen() {
 
   const stopMusicMixingRef = useRef(stopMusicMixing);
   stopMusicMixingRef.current = stopMusicMixing;
-  useEffect(() => {
-    if (isCurrentUserAdmin) return;
-    setMusicModalVisible(false);
-    stopMusicMixingRef.current();
-  }, [isCurrentUserAdmin]);
 
   const [isStealthMode, setIsStealthMode] = useState(Boolean(user?.officialPowers?.canGhostEntry));
 
@@ -1244,7 +1239,18 @@ export default function VoiceRoomScreen() {
     }
   }, [currentTrack, startMusicMixing]);
 
-  const hasVideoAccess = Boolean(user?.hasVideoAccess || user?.canWatchTogether);
+  const hasVideoAccess = Boolean(
+    user?.hasVideoAccess ||
+    user?.canWatchTogether ||
+    user?.videoAccess ||
+    user?.permissions?.hasVideoAccess ||
+    user?.officialPowers?.canWatchTogether ||
+    user?.officialPowers?.hasVideoAccess ||
+    isRoomOwner ||
+    isCurrentUserAdmin ||
+    room?.hasVideoAccess ||
+    room?.canWatchTogether
+  );
 
   useEffect(() => {
     try {
@@ -2311,6 +2317,19 @@ export default function VoiceRoomScreen() {
         roomUsers={onlineUsers}
         roomSeats={seats}
         currentUser={user}
+        onOpenGift={(targetUser) => {
+          if (!targetUser) return;
+          const uid = String(targetUser.userId || targetUser.id || targetUser._id || '');
+          giftHook.setSelectedReceivers([
+            {
+              id: uid,
+              userId: uid,
+              name: targetUser.name || 'User',
+              avatar: targetUser.avatar || targetUser.image || '',
+            },
+          ]);
+          setGiftModalVisible(true);
+        }}
       />
 
       {/* Dedicated Cross-Room PK Modal */}
@@ -2328,6 +2347,19 @@ export default function VoiceRoomScreen() {
           (seats?.[0]?.user && [String(user?._id || ''), String(user?.id || ''), String(user?.userId || '')].some(uid => uid && uid === String(seats[0].user.userId || seats[0].user.id || seats[0].user._id)))
         )}
         currentUser={user}
+        onOpenGift={(targetUser) => {
+          if (!targetUser) return;
+          const uid = String(targetUser.userId || targetUser.id || targetUser._id || '');
+          giftHook.setSelectedReceivers([
+            {
+              id: uid,
+              userId: uid,
+              name: targetUser.name || targetUser.title || 'User',
+              avatar: targetUser.avatar || targetUser.coverImage || '',
+            },
+          ]);
+          setGiftModalVisible(true);
+        }}
         onChatMessage={(text) => {
           setMessages((prev) => [
             ...prev,
@@ -2853,6 +2885,8 @@ export default function VoiceRoomScreen() {
         onNextTrack={handleNextMusicTrack}
         onStopTrack={() => {
           if (stopMusicMixing) stopMusicMixing();
+          setCurrentTrack(null);
+          setIsMusicPlaying(false);
         }}
         onTogglePlay={() => {
           if (isMusicPlaying) {
@@ -2862,9 +2896,7 @@ export default function VoiceRoomScreen() {
           }
         }}
         onPress={() => {
-          if (isCurrentUserAdmin) {
-            setMusicModalVisible(true);
-          }
+          setMusicModalVisible(true);
         }}
       />
 

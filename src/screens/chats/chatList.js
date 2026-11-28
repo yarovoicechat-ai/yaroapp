@@ -28,8 +28,8 @@ const OFFICIAL_CHANNELS = [
     id: 'official_event',
     title: 'Event',
     subtitle: '[Activity]',
-    time: '9:07 AM',
-    unreadCount: 9,
+    time: '',
+    unreadCount: 0,
     iconName: 'flash',
     iconBg: '#8B5CF6',
     route: 'EventScreen',
@@ -38,8 +38,8 @@ const OFFICIAL_CHANNELS = [
     id: 'official_reward_assistant',
     title: 'Reward Assistant',
     subtitle: 'Rewards received! Check...',
-    time: '3:00 AM',
-    unreadCount: 10,
+    time: '',
+    unreadCount: 0,
     iconName: 'gift',
     iconBg: '#F59E0B',
     route: 'RewardAssistantScreen',
@@ -48,8 +48,8 @@ const OFFICIAL_CHANNELS = [
     id: 'official_yaro',
     title: 'Yaro Official',
     subtitle: '[Notification]',
-    time: '3:00 AM',
-    unreadCount: 7,
+    time: '',
+    unreadCount: 0,
     iconName: 'megaphone',
     iconBg: '#7C3AED',
     route: 'YaroOfficialScreen',
@@ -58,7 +58,7 @@ const OFFICIAL_CHANNELS = [
     id: 'official_team_black',
     title: 'Team Black',
     subtitle: '[Notification]',
-    time: 'Yesterday',
+    time: '',
     unreadCount: 0,
     iconName: 'home',
     iconBg: '#C2410C',
@@ -82,10 +82,14 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
 
   // Contacts counts summary (friends, followers, following)
   const [contactsSummary, setContactsSummary] = useState({
-    friendsCount: 2,
-    followersCount: 17,
-    followingCount: 42,
+    friendsCount: 0,
+    followersCount: 0,
+    followingCount: 0,
   });
+
+  const [hasFamily, setHasFamily] = useState(
+    Boolean(user?.familyId || user?.family || user?.hasFamily || user?.family_id)
+  );
 
   const fetchContactsSummary = useCallback(async () => {
     try {
@@ -96,12 +100,24 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
     } catch (_) {}
   }, []);
 
+  const fetchFamilyInfo = useCallback(async () => {
+    try {
+      const res = await apiUtil.get('/family/my', { suppressGlobalError: true });
+      if (res?.data?.data?.family || res?.data?.family) {
+        setHasFamily(true);
+      } else if (!user?.familyId && !user?.family && !user?.hasFamily && !user?.family_id) {
+        setHasFamily(false);
+      }
+    } catch (_) {}
+  }, [user]);
+
   useEffect(() => {
     if (isFocused) {
       fetchConversations();
       fetchContactsSummary();
+      fetchFamilyInfo();
     }
-  }, [isFocused, fetchConversations, fetchContactsSummary]);
+  }, [isFocused, fetchConversations, fetchContactsSummary, fetchFamilyInfo]);
 
   // Filtered direct conversations
   const filteredConversations = (conversations || []).filter((conv) => {
@@ -216,20 +232,22 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
       contentContainerStyle={[styles.contactsContent, { paddingBottom: bottomTabBarPadding + 80 }]}
       showsVerticalScrollIndicator={false}
     >
-      {/* 1. Family group */}
-      <TouchableOpacity
-        style={styles.contactCard}
-        activeOpacity={0.8}
-        onPress={() => openScreen('TeamBlackScreen')}
-      >
-        <View style={styles.contactLeft}>
-          <View style={[styles.contactIconCircle, { backgroundColor: '#FDF2F8' }]}>
-            <Text style={{ fontSize: 22 }}>🏠</Text>
+      {/* 1. Family group (only when in family) */}
+      {Boolean(hasFamily) && (
+        <TouchableOpacity
+          style={styles.contactCard}
+          activeOpacity={0.8}
+          onPress={() => openScreen('TeamBlackScreen')}
+        >
+          <View style={styles.contactLeft}>
+            <View style={[styles.contactIconCircle, { backgroundColor: '#FDF2F8' }]}>
+              <Text style={{ fontSize: 22 }}>🏠</Text>
+            </View>
+            <Text style={styles.contactCardTitle}>Family group</Text>
           </View>
-          <Text style={styles.contactCardTitle}>Family group</Text>
-        </View>
-        <Icon name="chevron-forward" size={18} color="#CBD5E1" />
-      </TouchableOpacity>
+          <Icon name="chevron-forward" size={18} color="#CBD5E1" />
+        </TouchableOpacity>
+      )}
 
       {/* 2. Friends */}
       <TouchableOpacity
@@ -285,20 +303,22 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
         </View>
       </TouchableOpacity>
 
-      {/* 5. Family */}
-      <TouchableOpacity
-        style={styles.contactCard}
-        activeOpacity={0.8}
-        onPress={() => openScreen('FamilyScreen')}
-      >
-        <View style={styles.contactLeft}>
-          <View style={[styles.contactIconCircle, { backgroundColor: '#ECFDF5' }]}>
-            <Icon name="home" size={20} color="#10B981" />
+      {/* 5. Family (only when in family) */}
+      {Boolean(hasFamily) && (
+        <TouchableOpacity
+          style={styles.contactCard}
+          activeOpacity={0.8}
+          onPress={() => openScreen('FamilyScreen')}
+        >
+          <View style={styles.contactLeft}>
+            <View style={[styles.contactIconCircle, { backgroundColor: '#ECFDF5' }]}>
+              <Icon name="home" size={20} color="#10B981" />
+            </View>
+            <Text style={styles.contactCardTitle}>Family</Text>
           </View>
-          <Text style={styles.contactCardTitle}>Family</Text>
-        </View>
-        <Icon name="chevron-forward" size={18} color="#CBD5E1" />
-      </TouchableOpacity>
+          <Icon name="chevron-forward" size={18} color="#CBD5E1" />
+        </TouchableOpacity>
+      )}
 
       {/* Floating Monthly Card Widget */}
       <TouchableOpacity
@@ -392,7 +412,7 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
               </View>
 
               {/* Official System Channels */}
-              {OFFICIAL_CHANNELS.map(renderOfficialChannel)}
+              {OFFICIAL_CHANNELS.filter(item => item.id !== 'official_team_black' || Boolean(hasFamily)).map(renderOfficialChannel)}
             </View>
           }
           ListEmptyComponent={

@@ -42,7 +42,9 @@ export default function CrossRoomPKModal({
   currentUser = null,
   onChatMessage,
   onSupport,
+  onOpenGift = null,
 }) {
+  const handleSupportClick = onOpenGift || onSupport;
   const [match, setMatch] = useState(null);
   const [matching, setMatching] = useState(false);
   const [lootingMode, setLootingMode] = useState(true);
@@ -272,26 +274,44 @@ export default function CrossRoomPKModal({
   return (
     <>
       {/* ============================================================== */}
-      {/* 1. IN-ROOM EMBEDDED CARD (MATCHING VIDEO 1 EXACTLY)           */}
+      {/* 1. IN-ROOM EMBEDDED CARD (SHOW ONLY WHEN ROOM PK IS TRIGGERED OR LIVE) */}
       {/* ============================================================== */}
-      <View style={styles.inRoomCardWrapper} pointerEvents="box-none">
-        {/* Top Floating Pill: ⚔️ PK - Tapping this collapses/expands the card! */}
-        <TouchableOpacity
-          style={styles.topPkPill}
-          activeOpacity={0.85}
-          onPress={() => setIsCardCollapsed((prev) => !prev)}
-        >
-          <LinearGradient
-            colors={['#8B5CF6', '#3B82F6', '#F59E0B']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.topPkPillGrad}
-          >
-            <Text style={styles.topPkPillText}>
-              {isCardCollapsed ? '⚔️ PK (Show)' : '⚔️ PK (Hide)'}
-            </Text>
-          </LinearGradient>
-        </TouchableOpacity>
+      {Boolean(visible || isPKLive) && (
+        <View style={styles.inRoomCardWrapper} pointerEvents="box-none">
+          {/* Top Floating Pill: ⚔️ PK - Tapping this collapses/expands the card! */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <TouchableOpacity
+              style={styles.topPkPill}
+              activeOpacity={0.85}
+              onPress={() => setIsCardCollapsed((prev) => !prev)}
+            >
+              <LinearGradient
+                colors={['#8B5CF6', '#3B82F6', '#F59E0B']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.topPkPillGrad}
+              >
+                <Text style={styles.topPkPillText}>
+                  {isCardCollapsed ? '⚔️ PK (Show)' : '⚔️ PK (Hide)'}
+                </Text>
+              </LinearGradient>
+            </TouchableOpacity>
+            {!isPKLive && (
+              <TouchableOpacity
+                onPress={() => onClose && onClose()}
+                style={{
+                  backgroundColor: 'rgba(15, 23, 42, 0.75)',
+                  borderRadius: 12,
+                  paddingHorizontal: 8,
+                  paddingVertical: 5,
+                  borderWidth: 1,
+                  borderColor: 'rgba(255, 255, 255, 0.2)',
+                }}
+              >
+                <Ionicons name="close" size={14} color="#FFF" />
+              </TouchableOpacity>
+            )}
+          </View>
 
         {/* When NOT collapsed, show the card! */}
         {!isCardCollapsed && (
@@ -433,6 +453,7 @@ export default function CrossRoomPKModal({
           </>
         )}
       </View>
+      )}
 
       {/* ============================================================== */}
       {/* 2. IN-ROOM FLOATING PK WIDGET (ONLY during live PK, minimized)  */}
@@ -608,11 +629,12 @@ export default function CrossRoomPKModal({
                   <Text style={styles.arenaUserName} numberOfLines={1}>
                     👑 {match?.rooms?.[0]?.title || roomName || currentUser?.name || 'King'}
                   </Text>
-                  {/* Support Button */}
+                  {/* Support Button Side A */}
                   <TouchableOpacity
                     style={styles.supportButton}
                     onPress={() => {
-                      if (onSupport) onSupport();
+                      setShowLiveBattleModal(false);
+                      if (handleSupportClick) handleSupportClick(match?.rooms?.[0] || { name: roomName, coverImage: roomCover });
                     }}
                     activeOpacity={0.85}
                   >
@@ -646,8 +668,24 @@ export default function CrossRoomPKModal({
                   <Text style={styles.arenaUserName} numberOfLines={1}>
                     {match?.rooms?.[1]?.title || 'Opponent'}
                   </Text>
-                  {/* Empty placeholder to balance vertical height */}
-                  <View style={styles.supportPlaceholder} />
+                  {/* Support Button Side B */}
+                  <TouchableOpacity
+                    style={styles.supportButton}
+                    onPress={() => {
+                      setShowLiveBattleModal(false);
+                      if (handleSupportClick) handleSupportClick(match?.rooms?.[1]);
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <LinearGradient
+                      colors={['#F59E0B', '#D97706', '#B45309']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.supportGradient}
+                    >
+                      <Text style={styles.supportButtonText}>Support</Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
                 </View>
               </View>
 
@@ -682,18 +720,6 @@ export default function CrossRoomPKModal({
             <View style={styles.bottomTimerCapsule}>
               <Text style={styles.bottomTimerDigits}>{secondsLeft}s</Text>
             </View>
-
-            {/* Settings Row / End PK for Room Owner */}
-            {isOwner && (
-              <TouchableOpacity
-                style={styles.miniSettingsRow}
-                onPress={() => setShowSettingsSheet(true)}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="settings-outline" size={16} color="#94A3B8" />
-                <Text style={styles.miniSettingsText}>Settings & End PK</Text>
-              </TouchableOpacity>
-            )}
           </View>
         </View>
       </Modal>

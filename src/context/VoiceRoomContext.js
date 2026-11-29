@@ -1004,6 +1004,11 @@ export const VoiceRoomProvider = ({ children }) => {
     roomMemberIdsRef.current.clear();
     hasRoomMemberSnapshotRef.current = false;
     hasPlayedSelfEntranceRef.current = false;
+    setMutedUsers([]);
+    if (roomModerationRef.current) {
+      roomModerationRef.current.mutedUsers = [];
+    }
+    setLocallyMutedUsers([]);
 
     activeRoomIdRef.current = roomId;
     currentUserRef.current = currentUser;
@@ -1084,6 +1089,11 @@ export const VoiceRoomProvider = ({ children }) => {
     roomMemberIdsRef.current.clear();
     hasRoomMemberSnapshotRef.current = false;
     hasPlayedSelfEntranceRef.current = false;
+    setMutedUsers([]);
+    if (roomModerationRef.current) {
+      roomModerationRef.current.mutedUsers = [];
+    }
+    setLocallyMutedUsers([]);
 
     // Helper to tag current user's seat and preserve occupant identity & cosmetics across partial updates
     const mapSeatsWithCurrentUser = (rawSeats, myUserId) => {
@@ -1415,21 +1425,9 @@ export const VoiceRoomProvider = ({ children }) => {
             setSeats((prev) => prev.map((s) => (s.seatIndex === data.seatIndex ? { ...s, isMuted: data.isMuted } : s)));
           }
           if (currentSeatIndexRef.current === data.seatIndex) {
-            setIsMuted(data.isMuted);
+            setIsMuted(Boolean(data.isMuted));
             syncLocalMicState(true, Boolean(data.isMuted));
             scheduleAgoraAuthorizationRefresh();
-          } else if (data?.seatIndex !== undefined) {
-            try {
-              const targetSeat = currentSeatsRef.current?.find((s) => s.seatIndex === data.seatIndex);
-              const targetUser = targetSeat?.user;
-              if (targetUser && agoraEngineRef.current) {
-                const rawUid = targetUser.agoraUid || targetUser.numericUserId || String(targetUser.userId || targetUser.id || targetUser._id || '').replace(/\D/g, '').slice(-8);
-                const remoteUid = Number(rawUid);
-                if (remoteUid) {
-                  agoraEngineRef.current.muteRemoteAudioStream(remoteUid, Boolean(data.isMuted));
-                }
-              }
-            } catch (_) {}
           }
         });
 
@@ -2200,6 +2198,11 @@ export const VoiceRoomProvider = ({ children }) => {
     roomMemberIdsRef.current.clear();
     hasRoomMemberSnapshotRef.current = false;
     hasPlayedSelfEntranceRef.current = false;
+    setMutedUsers([]);
+    if (roomModerationRef.current) {
+      roomModerationRef.current.mutedUsers = [];
+    }
+    setLocallyMutedUsers([]);
     setIsMinimized(false);
     setCurrentSeatIndex(null);
     setIsMuted(true);
@@ -2214,6 +2217,11 @@ export const VoiceRoomProvider = ({ children }) => {
     setMutedUsers([]);
     setLocallyMutedUsers([]);
     hasPlayedSelfEntranceRef.current = false;
+    setMutedUsers([]);
+    if (roomModerationRef.current) {
+      roomModerationRef.current.mutedUsers = [];
+    }
+    setLocallyMutedUsers([]);
     setActiveEntryEffect(null);
     setActiveVipEntry(null);
     setLastReaction(null);
@@ -2416,7 +2424,10 @@ export const VoiceRoomProvider = ({ children }) => {
     if (isModerator) {
       const roomId = activeRoomIdRef.current || activeRoom?.id || activeRoom?.roomId;
       const sock = socketRef.current || getSocket();
-      const isCurrentlyMuted = mutedUsers.some((id) => String(id) === targetId);
+      const targetSeat = seats.find((seat) => String(seat.user?.userId || seat.user?.id || seat.user?._id || '') === targetId);
+      const isCurrentlyMuted = targetSeat !== undefined
+        ? Boolean(targetSeat.isMuted)
+        : mutedUsers.some((id) => String(id) === targetId);
       const nextMuted = !isCurrentlyMuted;
 
       setMutedUsers((prev) => nextMuted
@@ -2430,7 +2441,6 @@ export const VoiceRoomProvider = ({ children }) => {
       }
 
       // Also update the target seat if they are on mic
-      const targetSeat = seats.find((seat) => String(seat.user?.userId || seat.user?.id || seat.user?._id || '') === targetId);
       if (targetSeat) {
         setSeats((prev) => prev.map((s) => s.seatIndex === targetSeat.seatIndex ? { ...s, isMuted: nextMuted } : s));
         if (sock && roomId) {
@@ -2439,7 +2449,7 @@ export const VoiceRoomProvider = ({ children }) => {
       }
 
       if (sock && roomId) {
-        sock.emit('voice_room:toggle_user_mute', { roomId, targetUserId: targetId });
+        sock.emit('voice_room:toggle_user_mute', { roomId, targetUserId: targetId, isMuted: nextMuted });
       }
       AlertService.show('Moderation', `${targetName || 'User'} microphone is now ${nextMuted ? 'locked (admin mute)' : 'unmuted'}.`, 'info');
       return;

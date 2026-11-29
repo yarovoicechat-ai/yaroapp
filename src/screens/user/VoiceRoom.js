@@ -32,14 +32,14 @@ import {
   DeviceEventEmitter,
   Modal,
 } from 'react-native';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { AuthContext } from '../../context/AuthProvider';
-import { useVoiceRoom } from '../../context/VoiceRoomContext';
+import { useVoiceRoom, isSameRoom } from '../../context/VoiceRoomContext';
 import { AlertService } from '../../utils/AlertService';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 import { apiUtil } from '../../utils/apiUtil';
@@ -623,36 +623,41 @@ export default function VoiceRoomScreen() {
     }
   };
 
+  // Ensure that whenever VoiceRoom is in focus, isMinimized is false
+  useFocusEffect(
+    useCallback(() => {
+      setIsMinimized?.(false);
+    }, [setIsMinimized])
+  );
+
   // Initialize or synchronize room in context
   useEffect(() => {
     if (route.params?.room || route.params?.roomId || route.params?.id) {
-      const currentActiveId = String(activeRoom?.id || activeRoom?.roomId || activeRoom?.channelName || activeRoom?._id || '');
+      const incoming = route.params?.room || { id: route.params?.roomId || route.params?.id };
+      if (activeRoom && isSameRoom(activeRoom, incoming)) {
+        setIsMinimized?.(false);
+        return;
+      }
       if (route.params?.room) {
-        const incoming = route.params.room;
-        const incomingId = String(incoming.id || incoming.roomId || incoming.channelName || incoming._id || '');
-        if (!activeRoom || !currentActiveId || currentActiveId !== incomingId) {
-          const isSelf = Boolean(incoming.isSelfHost);
-          enterRoom(incoming, isSelf, incoming.seatCount || 8, user);
-        }
+        const isSelf = Boolean(incoming.isSelfHost);
+        enterRoom(incoming, isSelf, incoming.seatCount || 8, user);
       } else if (route.params?.roomId || route.params?.id) {
         const incomingId = String(route.params.roomId || route.params.id);
-        if (!activeRoom || !currentActiveId || currentActiveId !== incomingId) {
-          const myId = String(user?.userId || user?._id || '');
-          const isSelf = Boolean(myId && myId === incomingId);
-          const deepLinkedRoom = {
-            id: incomingId,
-            roomId: incomingId,
-            title: isSelf ? (user?.name ? `${user.name}'s Party Lounge 🎶` : 'Voice Party Lounge 🎶') : `Voice Room #${incomingId}`,
-            hostName: isSelf ? (user?.name || '') : '',
-            coverImage: isSelf ? (user?.avatar || user?.image || '') : '',
-            onlineCount: '0',
-            flag: '🇮🇳',
-            seatCount: 8,
-            isSelfHost: isSelf,
-            hostId: incomingId,
-          };
-          enterRoom(deepLinkedRoom, isSelf, 8, user);
-        }
+        const myId = String(user?.userId || user?._id || '');
+        const isSelf = Boolean(myId && myId === incomingId);
+        const deepLinkedRoom = {
+          id: incomingId,
+          roomId: incomingId,
+          title: isSelf ? (user?.name ? `${user.name}'s Party Lounge 🎶` : 'Voice Party Lounge 🎶') : `Voice Room #${incomingId}`,
+          hostName: isSelf ? (user?.name || '') : '',
+          coverImage: isSelf ? (user?.avatar || user?.image || '') : '',
+          onlineCount: '0',
+          flag: '🇮🇳',
+          seatCount: 8,
+          isSelfHost: isSelf,
+          hostId: incomingId,
+        };
+        enterRoom(deepLinkedRoom, isSelf, 8, user);
       }
     }
   }, [route.params?.room, route.params?.roomId, route.params?.id]);

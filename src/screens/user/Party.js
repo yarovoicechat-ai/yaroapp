@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAppTopSafeInset, getTabScreenBottomPadding } from '../../utils/safeAreaUtils';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { AuthContext } from '../../context/AuthProvider';
-import { useVoiceRoom } from '../../context/VoiceRoomContext';
+import { useVoiceRoom, isSameRoom } from '../../context/VoiceRoomContext';
 import { AlertService } from '../../utils/AlertService';
 import { apiUtil } from '../../utils/apiUtil';
 import { getUserAvatar } from '../../utils/avatarUtil';
@@ -190,9 +190,7 @@ export default function PartyScreen() {
       setLockedRoomTarget(roomItem);
       return;
     }
-    const targetRoomId = String(roomItem?.id || roomItem?.roomId || roomItem?.channelName || roomItem?._id || '');
-    const currentActiveId = String(activeRoom?.id || activeRoom?.roomId || activeRoom?.channelName || activeRoom?._id || '');
-    if (activeRoom && currentActiveId && targetRoomId && currentActiveId === targetRoomId) {
+    if (activeRoom && isSameRoom(activeRoom, roomItem)) {
       setIsMinimized?.(false);
       navigation.navigate('VoiceRoom', { room: activeRoom, isPinVerified: isOwner });
       return;
@@ -776,9 +774,7 @@ export default function PartyScreen() {
           const target = lockedRoomTarget;
           setLockedRoomTarget(null);
           if (target) {
-            const targetRoomId = String(target?.id || target?.roomId || target?.channelName || target?._id || '');
-            const currentActiveId = String(activeRoom?.id || activeRoom?.roomId || activeRoom?.channelName || activeRoom?._id || '');
-            if (activeRoom && currentActiveId && targetRoomId && currentActiveId === targetRoomId) {
+            if (activeRoom && isSameRoom(activeRoom, target)) {
               setIsMinimized?.(false);
               navigation.navigate('VoiceRoom', { room: activeRoom, isPinVerified: true });
               return;

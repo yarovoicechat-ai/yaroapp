@@ -30,6 +30,52 @@ const normalizeRoomId = (id) => {
   return clean;
 };
 
+export const isSameRoom = (a, b) => {
+  if (!a || !b) return false;
+  const idsA = [
+    typeof a === 'string' ? a : null,
+    a?.id,
+    a?.roomId,
+    a?.channelName,
+    a?._id,
+  ].filter(Boolean).map(String);
+
+  const idsB = [
+    typeof b === 'string' ? b : null,
+    b?.id,
+    b?.roomId,
+    b?.channelName,
+    b?._id,
+  ].filter(Boolean).map(String);
+
+  return idsA.some((idA) =>
+    idsB.some((idB) => idA === idB || normalizeRoomId(idA) === normalizeRoomId(idB))
+  );
+};
+
+export const isSameUser = (u1, u2) => {
+  if (!u1 || !u2) return false;
+  const ids1 = [
+    typeof u1 === 'string' ? u1 : null,
+    u1?.userId,
+    u1?.id,
+    u1?._id,
+    u1?.meethiId,
+  ].filter(Boolean).map(String);
+
+  const ids2 = [
+    typeof u2 === 'string' ? u2 : null,
+    u2?.userId,
+    u2?.id,
+    u2?._id,
+    u2?.meethiId,
+  ].filter(Boolean).map(String);
+
+  return ids1.some((id1) =>
+    ids2.some((id2) => id1 === id2 || normalizeRoomId(id1) === normalizeRoomId(id2))
+  );
+};
+
 const VoiceRoomContext = createContext();
 
 export const VoiceRoomProvider = ({ children }) => {
@@ -930,7 +976,7 @@ export const VoiceRoomProvider = ({ children }) => {
 
   // Enter Room with Real-Time Socket Connection
   const enterRoom = async (roomData, userIsHost = false, customSeats = 8, currentUser = null) => {
-    const roomId = String(roomData?.id || roomData?.roomId || '');
+    const roomId = String(roomData?.id || roomData?.roomId || roomData?.channelName || roomData?._id || '');
     const currentUserId = currentUser?.userId
       ? String(currentUser.userId)
       : (currentUser?._id || currentUser?.id)
@@ -942,15 +988,16 @@ export const VoiceRoomProvider = ({ children }) => {
     }
 
     const previousRoomId = activeRoomIdRef.current;
-    if (previousRoomId && previousRoomId === roomId) {
-      // Returning to current active room (e.g. from minimized floating state)
+    if (previousRoomId && (previousRoomId === roomId || isSameRoom(previousRoomId, roomData) || isSameRoom(activeRoomRef.current, roomData))) {
+      // Returning to current active room (e.g. from minimized floating state or other screens)
+      console.log('📡 [VoiceRoomContext] Already inside active room session:', previousRoomId);
       setIsMinimized(false);
       return true;
     }
 
     // Clean up previous room completely before entering a new room!
     // Prevents sticky seats, duplicate room presence, and Agora voice channel cross-room audio leak.
-    if (previousRoomId && previousRoomId !== roomId) {
+    if (previousRoomId && !isSameRoom(previousRoomId, roomData)) {
       console.log(`[VoiceRoom] Leaving previous room ${previousRoomId} before entering ${roomId}`);
       const sock = socketRef.current || getSocket();
       if (sock?.connected) {
@@ -1124,8 +1171,9 @@ export const VoiceRoomProvider = ({ children }) => {
                 ...mergedUser,
                 isCurrentUser: Boolean(
                   myUserId &&
-                  (String(mergedUser.userId) === String(myUserId) ||
-                   (mergedUser.id && String(mergedUser.id) === String(myUserId)))
+                  (isSameUser(mergedUser, myUserId) ||
+                   isSameUser(mergedUser, currentUserRef.current) ||
+                   (s.seatIndex === 0 && Boolean(isOwner || roomData?.isSelfHost)))
                 ),
               }
             : null,

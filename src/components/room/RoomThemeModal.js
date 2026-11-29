@@ -25,68 +25,13 @@ const CARD_WIDTH = (width - 48) / 2;
 
 const FALLBACK_ROOM_THEMES = [
   {
-    id: 'theme_1',
-    itemId: 'theme_1',
-    name: 'Theme 1 (Classic Twilight)',
+    id: 'default',
+    itemId: 'default',
+    name: 'Yaro Night Sky',
     coverImage: DEFAULT_ROOM_BG,
-    bgColors: ['#3A0E5C', '#1E0A3C', '#0B031E'],
-    previewColor: '#9333EA',
-    desc: 'Default Yaro room theme with twilight beach & ambient neon glow',
-    isPreset: true,
-    isFree: true,
-  },
-  {
-    id: 'cyber_neon',
-    itemId: 'cyber_neon',
-    name: 'Cyber Neon',
-    coverImage: null,
-    bgColors: ['#031B33', '#062B4E', '#010E1D'],
-    previewColor: '#06B6D4',
-    desc: 'Futuristic electric blue neon gaming pod theme',
-    isPreset: true,
-    isFree: true,
-  },
-  {
-    id: 'royal_gold',
-    itemId: 'royal_gold',
-    name: 'Imperial Gold',
-    coverImage: null,
-    bgColors: ['#3D2406', '#261603', '#130B01'],
-    previewColor: '#F59E0B',
-    desc: 'Majestic 24k golden palace with warm amber reflections',
-    isPreset: true,
-    isFree: true,
-  },
-  {
-    id: 'sakura_blossom',
-    itemId: 'sakura_blossom',
-    name: 'Sakura Dream',
-    coverImage: null,
-    bgColors: ['#3D0B24', '#260616', '#14030B'],
-    previewColor: '#EC4899',
-    desc: 'Enchanted cherry blossom garden in midnight bloom',
-    isPreset: true,
-    isFree: true,
-  },
-  {
-    id: 'galaxy_cosmos',
-    itemId: 'galaxy_cosmos',
-    name: 'Cosmic Galaxy',
-    coverImage: null,
-    bgColors: ['#1A0C3D', '#0F0626', '#060212'],
-    previewColor: '#8B5CF6',
-    desc: 'Deep space stars, nebula gradients and cosmic dust',
-    isPreset: true,
-    isFree: true,
-  },
-  {
-    id: 'sunset_glow',
-    itemId: 'sunset_glow',
-    name: 'Sunset Twilight',
-    coverImage: null,
-    bgColors: ['#3F1523', '#270C15', '#120409'],
-    previewColor: '#F97316',
-    desc: 'Atmospheric crimson sunset with velvet violet horizon',
+    bgColors: ['#0A1128', '#001F54', '#034078'],
+    previewColor: '#0052CC',
+    desc: 'Default Yaro room theme with starry night sky & blue dunes',
     isPreset: true,
     isFree: true,
   },
@@ -98,53 +43,16 @@ const PRESET_THEMES = (Array.isArray(ROOM_THEME_CATALOG) && ROOM_THEME_CATALOG.l
 ).map((item) => ({
   id: String(item?.id || 'default'),
   itemId: String(item?.itemId || item?.id || 'default'),
-  name: item?.name || item?.id || 'Theme',
-  coverImage: item?.coverImage !== undefined ? item.coverImage : (item?.id === 'default' ? DEFAULT_ROOM_BG : null),
-  bgColors: Array.isArray(item?.bgColors) && item.bgColors.length >= 2 ? item.bgColors : ['#3A0E5C', '#1E0A3C', '#0B031E'],
-  previewColor: item?.previewColor || item?.bgColors?.[0] || '#9333EA',
-  desc: item?.desc || 'Yaro room theme',
+  name: item?.name || 'Yaro Night Sky',
+  coverImage: item?.coverImage !== undefined ? item.coverImage : DEFAULT_ROOM_BG,
+  bgColors: Array.isArray(item?.bgColors) && item.bgColors.length >= 2 ? item.bgColors : ['#0A1128', '#001F54', '#034078'],
+  previewColor: item?.previewColor || '#0052CC',
+  desc: item?.desc || 'Default Yaro room theme',
   isPreset: true,
   isFree: true,
 }));
 
-const THEME_SETS = [
-  {
-    id: 'set_cyber',
-    name: 'Cyberpunk Neon Set',
-    themeId: 'cyber_neon',
-    seatSkinId: 'cyber_pod',
-    previewColor: '#06B6D4',
-    bgColors: ['#031B33', '#062B4E'],
-    desc: 'Futuristic Cyber Neon Room + Cyber Pod Seat',
-  },
-  {
-    id: 'set_gold',
-    name: 'Imperial Gold Set',
-    themeId: 'royal_gold',
-    seatSkinId: 'golden_throne',
-    previewColor: '#F59E0B',
-    bgColors: ['#3D2406', '#261603'],
-    desc: 'Majestic 24k Imperial Room + Imperial Gold Throne',
-  },
-  {
-    id: 'set_sakura',
-    name: 'Sakura Garden Set',
-    themeId: 'sakura_blossom',
-    seatSkinId: 'lotus_throne',
-    previewColor: '#EC4899',
-    bgColors: ['#3D0B24', '#260616'],
-    desc: 'Enchanted Sakura Room + Emerald Lotus Throne',
-  },
-  {
-    id: 'set_phoenix',
-    name: 'Phoenix Sovereign Set',
-    themeId: 'sunset_glow',
-    seatSkinId: 'phoenix_fire',
-    previewColor: '#EF4444',
-    bgColors: ['#3F1523', '#270C15'],
-    desc: 'Sunset Crimson Room + Phoenix Dragon Throne',
-  },
-];
+const THEME_SETS = [];
 
 const resolveThemeImageSource = (source) => {
   if (!source) return null;
@@ -268,8 +176,12 @@ function RoomThemeModalInner({
   // CRITICAL FIX: ALL HOOKS MUST BE DECLARED BEFORE ANY CONDITIONAL RETURN!
   // Declaring useMemo here guarantees the hook count is strictly invariant between renders.
   const displayThemeData = useMemo(() => {
-    const list = themes && themes.length > 0 ? themes : PRESET_THEMES;
-    return [{ isCustomCard: true, id: '__custom_card__' }, ...list];
+    const isDeprecated = (item) => {
+      const id = String(item?.id || item?.itemId || item?.name || '').toLowerCase();
+      return ['theme_1', 'classic', 'gold', 'royal_gold', 'cyber_neon', 'neon', 'sakura_blossom', 'dream', 'galaxy_cosmos', 'galaxy', 'glaxy', 'sunset_glow', 'twilight'].some((kw) => id.includes(kw));
+    };
+    const list = (themes && themes.length > 0 ? themes : PRESET_THEMES).filter((t) => !isDeprecated(t));
+    return [{ isCustomCard: true, id: '__custom_card__' }, ...(list.length > 0 ? list : PRESET_THEMES)];
   }, [themes]);
 
   useEffect(() => {
@@ -399,9 +311,9 @@ function RoomThemeModalInner({
             <View style={{ width: 40 }} />
           </View>
 
-          {/* Tabs: Room Theme | Mic Theme | Theme Set */}
+          {/* Tabs: Room Theme | Mic Theme */}
           <View style={styles.tabsRow}>
-            {['Room Theme', 'Mic Theme', 'Theme Set'].map((tab) => {
+            {['Room Theme', 'Mic Theme'].map((tab) => {
               const isActive = activeTab === tab;
               return (
                 <TouchableOpacity

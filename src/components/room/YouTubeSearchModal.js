@@ -93,13 +93,22 @@ export default function YouTubeSearchModal({
     }
   }, [visible, fetchVideos]);
 
+  const handleCategoryPress = (cat) => {
+    const query = cat === 'All' ? '' : cat;
+    setSearchQuery(query);
+    setNextPageToken(null);
+    fetchVideos(query, '', false);
+  };
+
   const handleSearchSubmit = () => {
-    fetchVideos(searchQuery);
+    setNextPageToken(null);
+    fetchVideos(searchQuery, '', false);
   };
 
   const handleClear = () => {
     setSearchQuery('');
-    fetchVideos('');
+    setNextPageToken(null);
+    fetchVideos('', '', false);
   };
 
   const handleSelect = (video) => {
@@ -169,11 +178,7 @@ export default function YouTubeSearchModal({
                   styles.categoryPill,
                   (searchQuery === cat || (!searchQuery && cat === 'All')) && styles.categoryPillActive,
                 ]}
-                onPress={() => {
-                  const query = cat === 'All' ? '' : cat;
-                  setSearchQuery(query);
-                  fetchVideos(query);
-                }}
+                onPress={() => handleCategoryPress(cat)}
               >
                 <Text
                   style={[

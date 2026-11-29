@@ -229,6 +229,11 @@ export const VoiceRoomProvider = ({ children }) => {
         const selectedVol = Math.max(0, Math.min(500, Number(musicVolumeRef.current) || 0));
         const safeMusicVol = Math.max(0, Math.min(100, Math.round(selectedVol > 100 ? 100 : selectedVol)));
         engine.adjustAudioMixingPublishVolume(canPublish ? safeMusicVol : 0);
+        if (!canPublish) {
+          try { engine.pauseAudioMixing(); } catch (_) {}
+        } else if (musicIntentRef.current === 'playing') {
+          try { engine.resumeAudioMixing(); } catch (_) {}
+        }
       } catch (agoraErr) {
         console.warn('Agora microphone sync notice:', agoraErr?.message || agoraErr);
       }
@@ -634,8 +639,12 @@ export const VoiceRoomProvider = ({ children }) => {
         if (typeof result === 'number' && result < 0) throw new Error('Audio mixing could not start (' + result + ')');
         const selected = Math.max(0, Math.min(500, Number(musicVolumeRef.current) || 0));
         const safeVol = Math.max(0, Math.min(100, Math.round(selected > 100 ? 100 : selected)));
-        engine.adjustAudioMixingPublishVolume(safeVol);
+        const shouldSilenceMixing = Boolean(isMutedRef.current || !desiredLocalAudioRef.current.isOnSeat);
+        engine.adjustAudioMixingPublishVolume(shouldSilenceMixing ? 0 : safeVol);
         engine.adjustAudioMixingPlayoutVolume(safeVol);
+        if (shouldSilenceMixing) {
+          try { engine.pauseAudioMixing(); } catch (_) {}
+        }
       } catch (error) {
         console.warn('Audio mixing start error:', error?.message);
         recover();
@@ -1409,6 +1418,18 @@ export const VoiceRoomProvider = ({ children }) => {
             setIsMuted(data.isMuted);
             syncLocalMicState(true, Boolean(data.isMuted));
             scheduleAgoraAuthorizationRefresh();
+          } else if (data?.seatIndex !== undefined) {
+            try {
+              const targetSeat = currentSeatsRef.current?.find((s) => s.seatIndex === data.seatIndex);
+              const targetUser = targetSeat?.user;
+              if (targetUser && agoraEngineRef.current) {
+                const rawUid = targetUser.agoraUid || targetUser.numericUserId || String(targetUser.userId || targetUser.id || targetUser._id || '').replace(/\D/g, '').slice(-8);
+                const remoteUid = Number(rawUid);
+                if (remoteUid) {
+                  agoraEngineRef.current.muteRemoteAudioStream(remoteUid, Boolean(data.isMuted));
+                }
+              }
+            } catch (_) {}
           }
         });
 

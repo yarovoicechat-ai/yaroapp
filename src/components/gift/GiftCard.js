@@ -93,13 +93,19 @@ function GiftCard({ gift, isSelected = false, onSelect }) {
   const isLuxury = gift.category === 'Luxury' || gift.isVip || badgeText === 'VIP';
   const isRomantic = gift.category === 'Romantic' || badgeText === 'HOT';
 
-  // For grid thumbnails, prioritize static images (PNG/WebP/JPG) to prevent mounting dozens of SVGA players simultaneously.
-  const staticCandidate = giftVisual.giftImage && !giftVisual.giftImage.toLowerCase().endsWith('.svga')
+  // For grid thumbnails, strictly render static thumbnails (PNG/JPG/WebP/GIF) or fallback to gift emoji/icon.
+  // NEVER instantiate NativeSvgaPlayer or Video for grid cards to keep UI thread at 60 FPS and memory usage low.
+  const staticCandidate = (giftVisual.giftImage && !giftVisual.giftImage.toLowerCase().endsWith('.svga'))
     ? giftVisual.giftImage
-    : (gift.image || gift.thumbnail || gift.iconUrl || gift.previewUrl);
-  const hasStaticCandidate = Boolean(staticCandidate && !String(staticCandidate).toLowerCase().endsWith('.svga'));
-  const mediaSource = hasStaticCandidate ? staticCandidate : (giftVisual.giftImage || gift.animationUrl);
-  const isSvgaMedia = String(mediaSource || '').toLowerCase().endsWith('.svga');
+    : ((gift.image && !gift.image.toLowerCase().endsWith('.svga'))
+      ? gift.image
+      : ((gift.thumbnail && !gift.thumbnail.toLowerCase().endsWith('.svga'))
+        ? gift.thumbnail
+        : ((gift.iconUrl && !gift.iconUrl.toLowerCase().endsWith('.svga'))
+          ? gift.iconUrl
+          : ((gift.previewUrl && !gift.previewUrl.toLowerCase().endsWith('.svga'))
+            ? gift.previewUrl
+            : null))));
 
   return (
     <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
@@ -193,16 +199,14 @@ function GiftCard({ gift, isSelected = false, onSelect }) {
                 { transform: [{ scale: imageBounce }] },
               ]}
             >
-              {mediaSource ? (
-                <GiftMedia
-                  source={mediaSource}
-                  mediaType={isSvgaMedia ? 'svga' : 'image'}
-                  repeat={false}
+              {staticCandidate ? (
+                <Image
+                  source={{ uri: staticCandidate }}
                   style={styles.media}
                   resizeMode="contain"
                 />
               ) : (
-                <Text style={styles.emojiIcon}>{giftVisual.giftIcon || gift.icon || '🎁'}</Text>
+                <Text style={styles.emojiIcon}>{giftVisual.giftIcon || gift.icon || gift.giftEmoji || '🎁'}</Text>
               )}
             </Animated.View>
           </View>

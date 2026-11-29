@@ -6,6 +6,8 @@ import {
   Modal,
   TouchableOpacity,
   ScrollView,
+  FlatList,
+  Platform,
   Dimensions,
   Animated,
   PanResponder,
@@ -88,7 +90,14 @@ export default function GiftPanel({
   const [insufficientModalVisible, setInsufficientModalVisible] = useState(false);
   const [quantityPickerOpen, setQuantityPickerOpen] = useState(false);
 
-  // Smooth Bottom Sheet Animation (250–350ms opening, 200–300ms closing)
+  // Fast Dismiss helper to eliminate back press or backdrop lag
+  const handleImmediateClose = useCallback(() => {
+    setMounted(false);
+    setQuantityPickerOpen(false);
+    onClose && onClose();
+  }, [onClose]);
+
+  // Smooth Bottom Sheet Animation (snappy 150-200ms)
   useEffect(() => {
     if (visible) {
       setMounted(true);
@@ -97,13 +106,13 @@ export default function GiftPanel({
       Animated.spring(giftPanelProgress, {
         toValue: 1,
         friction: 8,
-        tension: 65,
+        tension: 70,
         useNativeDriver: true,
       }).start();
     } else {
       Animated.timing(giftPanelProgress, {
         toValue: 0,
-        duration: 230,
+        duration: 150,
         useNativeDriver: true,
       }).start(() => {
         setMounted(false);
@@ -125,8 +134,8 @@ export default function GiftPanel({
         }
       },
       onPanResponderRelease: (_, gestureState) => {
-        if (gestureState.dy > 70 || gestureState.vy > 0.5) {
-          onClose();
+        if (gestureState.dy > 60 || gestureState.vy > 0.4) {
+          handleImmediateClose();
         } else {
           Animated.spring(panY, {
             toValue: 0,
@@ -138,18 +147,18 @@ export default function GiftPanel({
     })
   ).current;
 
-  // Android Back Button closes panel
+  // Android Back Button closes panel instantly without frame lag
   useEffect(() => {
     if (!visible) return;
 
     const backHandler = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
+      handleImmediateClose();
       return true;
     });
 
     panY.setValue(0);
     return () => backHandler.remove();
-  }, [visible, onClose, panY]);
+  }, [visible, handleImmediateClose, panY]);
 
   useEffect(() => {
     if (!visible) return;
@@ -208,6 +217,23 @@ export default function GiftPanel({
     });
   }, [setSelectedGift]);
 
+  const renderGiftItem = useCallback(({ item }) => {
+    const itemKey = item?._id ? String(item._id) : (item?.id ? String(item.id) : null);
+    const selectedKey = selectedGift?._id ? String(selectedGift._id) : (selectedGift?.id ? String(selectedGift.id) : null);
+    const isItemSelected = Boolean(selectedGift && selectedKey && itemKey && selectedKey === itemKey);
+    return (
+      <GiftCard
+        gift={item}
+        isSelected={isItemSelected}
+        onSelect={handleSelectGift}
+      />
+    );
+  }, [selectedGift, handleSelectGift]);
+
+  const giftKeyExtractor = useCallback((item, index) => {
+    return item?._id ? String(item._id) : (item?.id ? String(item.id) : `gift-${index}`);
+  }, []);
+
   const handlePressSend = () => {
     if (!selectedGift) {
       AlertService.show('Select Gift', 'Pehle gift catalog se gift select karein.', 'info');
@@ -262,7 +288,7 @@ export default function GiftPanel({
       transparent
       animationType="none"
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={handleImmediateClose}
     >
       <View style={styles.modalBackdrop}>
         {/* Backdrop touch to dismiss */}
@@ -270,7 +296,7 @@ export default function GiftPanel({
           <TouchableOpacity
             style={StyleSheet.absoluteFillObject}
             activeOpacity={1}
-            onPress={onClose}
+            onPress={handleImmediateClose}
           />
         </Animated.View>
 
@@ -337,25 +363,19 @@ export default function GiftPanel({
                 <Text style={styles.emptyGridText}>No gifts available</Text>
               </View>
             ) : (
-              <ScrollView
-                style={styles.gridScrollView}
-                contentContainerStyle={styles.gridContent}
+              <FlatList
+                data={gifts}
+                keyExtractor={giftKeyExtractor}
+                renderItem={renderGiftItem}
+                numColumns={4}
+                columnWrapperStyle={styles.gridColumnWrapper}
+                contentContainerStyle={styles.gridFlatListContent}
+                initialNumToRender={12}
+                maxToRenderPerBatch={8}
+                windowSize={3}
+                removeClippedSubviews={Platform.OS === 'android'}
                 showsVerticalScrollIndicator={false}
-              >
-                {gifts.map((item) => {
-                  const itemKey = item?._id ? String(item._id) : (item?.id ? String(item.id) : null);
-                  const selectedKey = selectedGift?._id ? String(selectedGift._id) : (selectedGift?.id ? String(selectedGift.id) : null);
-                  const isItemSelected = Boolean(selectedGift && selectedKey && itemKey && selectedKey === itemKey);
-                  return (
-                    <GiftCard
-                      key={itemKey || item?.name || Math.random().toString()}
-                      gift={item}
-                      isSelected={isItemSelected}
-                      onSelect={handleSelectGift}
-                    />
-                  );
-                })}
-              </ScrollView>
+              />
             )}
           </View>
 
@@ -553,6 +573,15 @@ const styles = StyleSheet.create({
   gridContainer: {
     flex: 1,
     minHeight: 240,
+  },
+  gridColumnWrapper: {
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    marginBottom: 7,
+  },
+  gridFlatListContent: {
+    paddingTop: 6,
+    paddingBottom: 8,
   },
   gridScrollView: {
     flex: 1,

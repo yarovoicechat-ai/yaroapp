@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
-export default function ReceiverSelector({
+function ReceiverSelector({
   room = {},
   user = {},
   seats = [],
@@ -173,3 +173,5 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 });
+
+export default React.memo(ReceiverSelector);

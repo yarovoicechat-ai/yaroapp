@@ -74,6 +74,13 @@ export default function ChatGiftModal({
             ) : gifts.map((gift) => {
               const active = String(selectedGift?._id || selectedGift?.id) === String(gift._id || gift.id);
               const visual = resolveGiftVisual(gift);
+              const staticThumb = (visual.giftImage && !visual.giftImage.toLowerCase().endsWith('.svga'))
+                ? visual.giftImage
+                : ((gift.image && !gift.image.toLowerCase().endsWith('.svga'))
+                  ? gift.image
+                  : ((gift.thumbnail && !gift.thumbnail.toLowerCase().endsWith('.svga'))
+                    ? gift.thumbnail
+                    : null));
               return (
                 <TouchableOpacity
                   key={gift._id || gift.id}
@@ -86,8 +93,8 @@ export default function ChatGiftModal({
                     colors={active ? ['rgba(3, 220, 254, 0.35)', 'rgba(251, 191, 36, 0.2)'] : ['rgba(251, 191, 36, 0.12)', 'rgba(3, 220, 254, 0.05)']}
                     style={styles.giftGridCardGradient}
                   >
-                    {gift.animationUrl || visual.giftImage ? (
-                      <GiftMedia source={gift.animationUrl || visual.giftImage} mediaType={gift.mediaType} style={styles.giftIconMedia} resizeMode="contain" />
+                    {staticThumb ? (
+                      <Image source={{ uri: staticThumb }} style={styles.giftIconMedia} resizeMode="contain" />
                     ) : visual.giftIcon ? (
                       <Text style={{ fontSize: 30, marginBottom: 4 }}>{visual.giftIcon}</Text>
                     ) : (

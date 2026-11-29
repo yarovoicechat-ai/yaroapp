@@ -103,10 +103,22 @@ export default function PartyScreen() {
 
   // Daily Sign-In & Task Check-In State
   const [dailyCheckinVisible, setDailyCheckinVisible] = useState(false);
+  const [isDailyTaskEnabled, setIsDailyTaskEnabled] = useState(true);
+
+  useEffect(() => {
+    let isSubscribed = true;
+    apiUtil.get('/system-config/public').then((res) => {
+      if (isSubscribed && res.data?.success && res.data?.data?.isDailyTaskEnabled !== undefined) {
+        setIsDailyTaskEnabled(Boolean(res.data.data.isDailyTaskEnabled));
+      }
+    }).catch(() => {});
+    return () => { isSubscribed = false; };
+  }, []);
 
   useEffect(() => {
     (async () => {
       try {
+        if (!isDailyTaskEnabled) return;
         const todayStr = new Date().toISOString().slice(0, 10);
         const lastDate = await AsyncStorage.getItem('@daily_checkin_last_date');
         if (lastDate !== todayStr) {
@@ -117,7 +129,7 @@ export default function PartyScreen() {
         }
       } catch (_) {}
     })();
-  }, []);
+  }, [isDailyTaskEnabled]);
 
   // Go Live Room Creation Modal State
   const [goLiveModalVisible, setGoLiveModalVisible] = useState(false);
@@ -679,22 +691,24 @@ export default function PartyScreen() {
         style={[styles.floatingGoLiveWrapper, { bottom: bottomTabBarPadding + 14 }]}
       >
         {/* Daily Task Button (Placed Right Above Go Live) */}
-        <TouchableOpacity
-          activeOpacity={0.88}
-          style={styles.floatingDailyTaskBtn}
-          onPress={() => setDailyCheckinVisible(true)}
-        >
-          <LinearGradient
-            colors={['#F59E0B', '#EF4444', '#EC4899']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.floatingDailyTaskGradient}
+        {isDailyTaskEnabled && (
+          <TouchableOpacity
+            activeOpacity={0.88}
+            style={styles.floatingDailyTaskBtn}
+            onPress={() => setDailyCheckinVisible(true)}
           >
-            <MaterialCommunityIcons name="calendar-check" size={18} color="#FFF" style={{ marginRight: 5 }} />
-            <Text style={styles.floatingDailyTaskText}>Daily Task</Text>
-            <View style={styles.dailyTaskDot} />
-          </LinearGradient>
-        </TouchableOpacity>
+            <LinearGradient
+              colors={['#F59E0B', '#EF4444', '#EC4899']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.floatingDailyTaskGradient}
+            >
+              <MaterialCommunityIcons name="calendar-check" size={18} color="#FFF" style={{ marginRight: 5 }} />
+              <Text style={styles.floatingDailyTaskText}>Daily Task</Text>
+              <View style={styles.dailyTaskDot} />
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
 
         {/* Go Live Button */}
         <TouchableOpacity
@@ -719,7 +733,7 @@ export default function PartyScreen() {
 
       {/* Daily Sign-In & Task Check-In Reward Modal */}
       <DailyCheckinModal
-        visible={dailyCheckinVisible}
+        visible={Boolean(isDailyTaskEnabled && dailyCheckinVisible)}
         onClose={() => setDailyCheckinVisible(false)}
         onOpenTasks={() => navigation.navigate('TasksScreen')}
         user={user}

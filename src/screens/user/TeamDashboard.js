@@ -78,8 +78,8 @@ export default function TeamDashboard() {
   const [cachedTsv, setCachedTsv] = useState('');
   const [cachedXlsxUrl, setCachedXlsxUrl] = useState('');
 
-  // System Feature Visibility Controls (CP, Family & Invite & Earn)
-  const [sysConfig, setSysConfig] = useState({ isFamilyEnabled: false, isCpEnabled: false, isInviteEarnEnabled: false });
+  // System Feature Visibility Controls (CP, Family, Invite & Earn, Daily Task)
+  const [sysConfig, setSysConfig] = useState({ isFamilyEnabled: false, isCpEnabled: false, isInviteEarnEnabled: false, isDailyTaskEnabled: true });
   const [togglingFeature, setTogglingFeature] = useState('');
 
   const loadSysConfig = useCallback(async () => {
@@ -90,6 +90,7 @@ export default function TeamDashboard() {
           isFamilyEnabled: Boolean(res.data.data.isFamilyEnabled),
           isCpEnabled: Boolean(res.data.data.isCpEnabled),
           isInviteEarnEnabled: Boolean(res.data.data.isInviteEarnEnabled),
+          isDailyTaskEnabled: res.data.data.isDailyTaskEnabled !== false,
         });
       }
     } catch (_) {}
@@ -112,6 +113,10 @@ export default function TeamDashboard() {
       currentVal = sysConfig.isInviteEarnEnabled;
       label = 'Invite & Earn';
       stateKey = 'isInviteEarnEnabled';
+    } else if (feature === 'dailyTask' || feature === 'dailyTasks') {
+      currentVal = sysConfig.isDailyTaskEnabled;
+      label = 'Daily Tasks';
+      stateKey = 'isDailyTaskEnabled';
     }
 
     const nextVal = !currentVal;
@@ -578,6 +583,37 @@ export default function TeamDashboard() {
                 ) : (
                   <Text style={styles.featureToggleBtnText}>
                     {sysConfig.isInviteEarnEnabled ? 'Hide' : 'Make Live'}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {/* Daily Task In-App Toggle */}
+            <View style={styles.managementToggleItem}>
+              <View style={styles.managementToggleLeft}>
+                <View style={[styles.featureIconBadge, { backgroundColor: '#FEF3C7' }]}>
+                  <MaterialCommunityIcons name="calendar-check" size={20} color="#D97706" />
+                </View>
+                <View>
+                  <Text style={styles.featureItemTitle}>Daily Tasks</Text>
+                  <Text style={[styles.featureItemStatus, { color: sysConfig.isDailyTaskEnabled ? '#34D399' : '#F87171' }]}>
+                    {sysConfig.isDailyTaskEnabled ? '● LIVE in App' : '○ HIDDEN from App'}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                style={[
+                  styles.featureToggleBtn,
+                  sysConfig.isDailyTaskEnabled ? styles.featureToggleBtnActive : styles.featureToggleBtnHidden,
+                ]}
+                onPress={() => handleToggleFeature('dailyTask')}
+                disabled={Boolean(togglingFeature)}
+              >
+                {togglingFeature === 'dailyTask' ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.featureToggleBtnText}>
+                    {sysConfig.isDailyTaskEnabled ? 'Hide' : 'Make Live'}
                   </Text>
                 )}
               </TouchableOpacity>

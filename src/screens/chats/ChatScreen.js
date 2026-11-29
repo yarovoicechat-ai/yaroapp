@@ -865,14 +865,17 @@ const Massage = ({ route }) => {
                     activeOpacity={0.88}
                     onLongPress={() => setSelectedMessageAction(msg)}
                     delayLongPress={280}
-                    style={isSent ? styles.bubbleWrapperRight : styles.bubbleWrapperLeft}
+                    style={[
+                      isSent ? styles.bubbleWrapperRight : styles.bubbleWrapperLeft,
+                      Boolean(msg.replyTo) && { minWidth: Math.min(SCREEN_WIDTH * 0.55, 220) }
+                    ]}
                   >
                     {isSent ? (
                       <LinearGradient
                         colors={['#8B5CF6', '#6C5CE7']}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
-                        style={styles.bubbleSent}
+                        style={[styles.bubbleSent, Boolean(msg.replyTo) && { minWidth: Math.min(SCREEN_WIDTH * 0.55, 220) }]}
                       >
                         {/* WhatsApp-Style Quoted Reply Box */}
                         {Boolean(msg.replyTo) && (
@@ -883,7 +886,7 @@ const Massage = ({ route }) => {
                                 {msg.replyTo.senderName || 'Replied Message'}
                               </Text>
                               <Text style={styles.quotedSnippetSent} numberOfLines={2}>
-                                {msg.replyTo.content || msg.replyTo.text || ''}
+                                {msg.replyTo.content || msg.replyTo.text || msg.replyTo.message || '[Message]'}
                               </Text>
                             </View>
                           </View>
@@ -891,7 +894,7 @@ const Massage = ({ route }) => {
                         <Text style={[styles.messageText, { color: '#FFFFFF' }]}>{msg.content}</Text>
                       </LinearGradient>
                     ) : (
-                      <View style={styles.bubbleReceived}>
+                      <View style={[styles.bubbleReceived, Boolean(msg.replyTo) && { minWidth: Math.min(SCREEN_WIDTH * 0.55, 220) }]}>
                         {/* WhatsApp-Style Quoted Reply Box */}
                         {Boolean(msg.replyTo) && (
                           <View style={styles.quotedReplyBoxReceived}>
@@ -901,7 +904,7 @@ const Massage = ({ route }) => {
                                 {msg.replyTo.senderName || 'Replied Message'}
                               </Text>
                               <Text style={styles.quotedSnippetReceived} numberOfLines={2}>
-                                {msg.replyTo.content || msg.replyTo.text || ''}
+                                {msg.replyTo.content || msg.replyTo.text || msg.replyTo.message || '[Message]'}
                               </Text>
                             </View>
                           </View>
@@ -1614,27 +1617,30 @@ const styles = StyleSheet.create({
   // WhatsApp-Style Quoted Preview inside Message Bubble
   quotedReplyBoxSent: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(0, 0, 0, 0.18)',
+    backgroundColor: 'rgba(0, 0, 0, 0.22)',
     borderRadius: 8,
-    padding: 6,
+    padding: 7,
     marginBottom: 6,
+    minWidth: 150,
+    maxWidth: '100%',
+    alignSelf: 'stretch',
     overflow: 'hidden',
   },
   quotedAccentSent: {
-    width: 3.5,
+    width: 4,
     borderRadius: 2,
     backgroundColor: '#03DCFE',
     marginRight: 8,
   },
   quotedSenderSent: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
     color: '#03DCFE',
     marginBottom: 2,
   },
   quotedSnippetSent: {
     fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.88)',
+    color: 'rgba(255, 255, 255, 0.92)',
     lineHeight: 16,
   },
 
@@ -1642,18 +1648,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: '#F1F5F9',
     borderRadius: 8,
-    padding: 6,
+    padding: 7,
     marginBottom: 6,
+    minWidth: 150,
+    maxWidth: '100%',
+    alignSelf: 'stretch',
     overflow: 'hidden',
   },
   quotedAccentReceived: {
-    width: 3.5,
+    width: 4,
     borderRadius: 2,
     backgroundColor: '#8B5CF6',
     marginRight: 8,
   },
   quotedSenderReceived: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
     color: '#8B5CF6',
     marginBottom: 2,

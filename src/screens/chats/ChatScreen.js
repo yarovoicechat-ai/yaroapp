@@ -867,7 +867,7 @@ const Massage = ({ route }) => {
                     delayLongPress={280}
                     style={[
                       isSent ? styles.bubbleWrapperRight : styles.bubbleWrapperLeft,
-                      Boolean(msg.replyTo) && { minWidth: Math.min(SCREEN_WIDTH * 0.55, 220) }
+                      Boolean(msg.replyTo) && { width: Math.min(SCREEN_WIDTH * 0.72, 260) }
                     ]}
                   >
                     {isSent ? (
@@ -875,7 +875,7 @@ const Massage = ({ route }) => {
                         colors={['#8B5CF6', '#6C5CE7']}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
-                        style={[styles.bubbleSent, Boolean(msg.replyTo) && { minWidth: Math.min(SCREEN_WIDTH * 0.55, 220) }]}
+                        style={[styles.bubbleSent, Boolean(msg.replyTo) && { width: '100%', minWidth: Math.min(SCREEN_WIDTH * 0.72, 260) }]}
                       >
                         {/* WhatsApp-Style Quoted Reply Box */}
                         {Boolean(msg.replyTo) && (
@@ -894,7 +894,7 @@ const Massage = ({ route }) => {
                         <Text style={[styles.messageText, { color: '#FFFFFF' }]}>{msg.content}</Text>
                       </LinearGradient>
                     ) : (
-                      <View style={[styles.bubbleReceived, Boolean(msg.replyTo) && { minWidth: Math.min(SCREEN_WIDTH * 0.55, 220) }]}>
+                      <View style={[styles.bubbleReceived, Boolean(msg.replyTo) && { width: '100%', minWidth: Math.min(SCREEN_WIDTH * 0.72, 260) }]}>
                         {/* WhatsApp-Style Quoted Reply Box */}
                         {Boolean(msg.replyTo) && (
                           <View style={styles.quotedReplyBoxReceived}>

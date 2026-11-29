@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
+  FlatList,
   Image,
   Modal,
   ScrollView,
@@ -25,27 +26,45 @@ export default function YouTubeSearchModal({
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [videos, setVideos] = useState([]);
+  const [nextPageToken, setNextPageToken] = useState(null);
   const [error, setError] = useState('');
 
-  const fetchVideos = useCallback(async (query = '') => {
-    setLoading(true);
-    setError('');
+  const fetchVideos = useCallback(async (query = '', pageToken = '', isAppend = false) => {
+    if (isAppend) {
+      setLoadingMore(true);
+    } else {
+      setLoading(true);
+      setError('');
+    }
     try {
       const q = String(query || '').trim();
+      const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
       let res;
       try {
-        res = await apiUtil.get(`/voice-club/youtube/search?q=${encodeURIComponent(q)}`);
+        res = await apiUtil.get(`/voice-club/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`);
       } catch (firstErr) {
         // Fallback to youtube/search
-        res = await apiUtil.get(`/youtube/search?q=${encodeURIComponent(q)}`);
+        res = await apiUtil.get(`/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`);
       }
 
       const list = res?.data?.data?.items || res?.data?.items || [];
       const items = Array.isArray(list) ? list : [];
-      setVideos(items);
-      if (items.length === 0 && q) {
-        setError('No videos found for this search. Try searching another song or artist.');
+      const nextToken = res?.data?.data?.nextPageToken || res?.data?.nextPageToken || null;
+      setNextPageToken(nextToken);
+
+      if (isAppend) {
+        setVideos(prev => {
+          const existingIds = new Set(prev.map(v => v.videoId));
+          const newItems = items.filter(v => !existingIds.has(v.videoId));
+          return [...prev, ...newItems];
+        });
+      } else {
+        setVideos(items);
+        if (items.length === 0 && q) {
+          setError('No videos found for this search. Try searching another song or artist.');
+        }
       }
     } catch (err) {
       if (err?.code === 'ECONNABORTED' || String(err?.message || '').toLowerCase().includes('network')) {
@@ -59,8 +78,14 @@ export default function YouTubeSearchModal({
       }
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   }, []);
+
+  const handleLoadMore = () => {
+    if (loading || loadingMore || !nextPageToken) return;
+    fetchVideos(searchQuery, nextPageToken, true);
+  };
 
   useEffect(() => {
     if (visible) {
@@ -188,16 +213,18 @@ export default function YouTubeSearchModal({
           </View>
         )}
 
-        {/* Video Results List */}
+        {/* Video Results List with Infinite Scroll */}
         {!loading && (
-          <ScrollView
+          <FlatList
             style={styles.videoList}
             contentContainerStyle={styles.videoListContent}
             showsVerticalScrollIndicator={false}
-          >
-            {videos.map((item) => (
+            data={videos}
+            keyExtractor={(item) => String(item.videoId)}
+            onEndReached={handleLoadMore}
+            onEndReachedThreshold={0.5}
+            renderItem={({ item }) => (
               <TouchableOpacity
-                key={item.videoId}
                 style={styles.videoCard}
                 onPress={() => handleSelect(item)}
                 activeOpacity={0.8}
@@ -224,15 +251,23 @@ export default function YouTubeSearchModal({
                   </Text>
                 </View>
               </TouchableOpacity>
-            ))}
-
-            {videos.length === 0 && !error && (
-              <View style={styles.emptyBox}>
-                <MaterialCommunityIcons name="youtube" size={48} color="#CBD5E1" />
-                <Text style={styles.emptyText}>No videos found</Text>
-              </View>
             )}
-          </ScrollView>
+            ListFooterComponent={
+              loadingMore ? (
+                <View style={{ paddingVertical: 16, alignItems: 'center' }}>
+                  <ActivityIndicator size="small" color="#EF4444" />
+                </View>
+              ) : null
+            }
+            ListEmptyComponent={
+              !error ? (
+                <View style={styles.emptyBox}>
+                  <MaterialCommunityIcons name="youtube" size={48} color="#CBD5E1" />
+                  <Text style={styles.emptyText}>No videos found</Text>
+                </View>
+              ) : null
+            }
+          />
         )}
       </View>
     </Modal>

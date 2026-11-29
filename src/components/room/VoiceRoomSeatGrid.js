@@ -162,10 +162,16 @@ export default function VoiceRoomSeatGrid({
                           style={{ width: 56, height: 56, borderRadius: 28 }}
                           resizeMode="cover"
                         />
-                      ) : (
+                      ) : (activeSeatSkin?.animationUrl || activeSeatSkin?.imageUrl) ? (
                         <SvgaView
-                          source={activeSeatSkin?.animationUrl || activeSeatSkin?.imageUrl || DEFAULT_SEAT_IMAGE}
-                          fallbackImage={activeSeatSkin?.imageUrl}
+                          source={activeSeatSkin.animationUrl || activeSeatSkin.imageUrl}
+                          fallbackImage={activeSeatSkin.imageUrl}
+                          style={{ width: 56, height: 56, borderRadius: 28 }}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <Image
+                          source={DEFAULT_SEAT_IMAGE}
                           style={{ width: 56, height: 56, borderRadius: 28 }}
                           resizeMode="cover"
                         />

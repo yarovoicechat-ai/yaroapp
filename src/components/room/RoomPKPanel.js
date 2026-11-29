@@ -28,6 +28,7 @@ const { width: SCREEN_WIDTH } = Dimensions.get('window');
 export default function RoomPKPanel({
   roomId,
   isOwner = false,
+  isAdmin = false,
   bottomSafePadding = 16,
   openTrigger = 0,
   roomUsers = [],
@@ -310,7 +311,7 @@ export default function RoomPKPanel({
   const executeApi = async (endpoint, payload) => {
     if (busy) return;
     const isPublicAction = endpoint.includes('/vote') || endpoint.includes('/respond');
-    if (!isOwner && !isPublicAction) return;
+    if (!isOwner && !isAdmin && !isPublicAction) return;
     setBusy(true);
     setError('');
     const seq = ++requestSequence.current;
@@ -857,12 +858,9 @@ export default function RoomPKPanel({
           <TouchableOpacity style={styles.dismissOverlay} activeOpacity={1} onPress={() => setVisible(false)} />
           <View style={[styles.sheetContainer, { paddingBottom: Math.max(bottomSafePadding, 16) }]}>
 
-            {/* Header with Title and Close Button */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 }}>
+            {/* Header with Title (cut icon removed per user request) */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 }}>
               <Text style={{ color: '#FFF', fontSize: 16, fontWeight: '800' }}>PK Battle ⚔️</Text>
-              <TouchableOpacity onPress={() => setVisible(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <Icon name="close-circle" size={24} color="#94A3B8" />
-              </TouchableOpacity>
             </View>
 
             {/* Top Slanted Tabs: Personal PK | Team PK | Vote PK */}
@@ -1027,16 +1025,7 @@ export default function RoomPKPanel({
                         <Text style={styles.inviteActionBtnText}>Decline</Text>
                       </TouchableOpacity>
                     </>
-                  ) : (
-                    <TouchableOpacity
-                      testID="pk-cancel-invite"
-                      style={[styles.inviteActionBtn, { backgroundColor: '#475569' }]}
-                      onPress={handleCancelPK}
-                      disabled={busy}
-                    >
-                      <Text style={styles.inviteActionBtnText}>Cancel Challenge</Text>
-                    </TouchableOpacity>
-                  )}
+                  ) : null}
                 </View>
               </View>
             )}

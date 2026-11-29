@@ -2743,13 +2743,19 @@ export default function VoiceRoomScreen() {
               />
             </TouchableOpacity>
 
-            {/* 3. Chat bubble icon (opens floating chat input) */}
+            {/* 3. Chat input pill (Restored: visible directly on bottom bar like earlier) */}
             <TouchableOpacity
-              style={styles.controlCircleBtn}
-              onPress={() => setIsChatBarExpanded(true)}
-              activeOpacity={0.8}
+              style={styles.bottomBarInputPill}
+              onPress={() => {
+                setIsChatBarExpanded(true);
+                setTimeout(() => textInputRef.current?.focus(), 120);
+              }}
+              activeOpacity={0.85}
             >
-              <MaterialCommunityIcons name="chat-processing-outline" size={22} color="#FFF" />
+              <Icon name="chatbubble-ellipses-outline" size={15} color="rgba(255, 255, 255, 0.7)" style={{ marginRight: 6 }} />
+              <Text style={styles.bottomBarInputPlaceholder} numberOfLines={1}>
+                {inputText ? inputText : (isBulletMode ? 'Bullet 🚀' : 'Say hi...')}
+              </Text>
             </TouchableOpacity>
 
             {/* 4. Emoji Faces Sheet Trigger */}
@@ -5972,6 +5978,24 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(239, 68, 68, 0.2)',
     borderWidth: 1.5,
     borderColor: '#EF4444',
+  },
+  bottomBarInputPill: {
+    flex: 1,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    marginHorizontal: 4,
+  },
+  bottomBarInputPlaceholder: {
+    color: 'rgba(255, 255, 255, 0.65)',
+    fontSize: 12,
+    fontWeight: '500',
+    flex: 1,
   },
   floatingChatInputBarContainer: {
     position: 'absolute',

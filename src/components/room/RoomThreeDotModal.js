@@ -226,8 +226,32 @@ export default function RoomThreeDotModal({
     ] : []),
   ];
 
-  // Room Admin ONLY gets: kick, invite, mute, seat lock/unlock, ban chat, remove seat
+  // Room Admin gets PK tools + moderation: in_room_pk, cross_room_pk, kick, invite, mute, seat lock/unlock, ban chat, remove seat
   const roomAdminItems = [
+    {
+      id: 'in_room_pk',
+      label: 'PK Battle (Personal • Team • Vote) ⚔️',
+      icon: 'sword-cross',
+      iconColor: '#F59E0B',
+      onPress: () => {
+        onClose();
+        setTimeout(() => {
+          onOpenPK && onOpenPK();
+        }, 300);
+      },
+    },
+    {
+      id: 'cross_room_pk',
+      label: 'Room PK (Cross-Room Battle) 🏆',
+      icon: 'trophy-award',
+      iconColor: '#EF4444',
+      onPress: () => {
+        onClose();
+        setTimeout(() => {
+          onOpenCrossRoomPK && onOpenCrossRoomPK();
+        }, 300);
+      },
+    },
     {
       id: 'kick',
       label: 'Kick',

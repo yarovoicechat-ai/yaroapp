@@ -226,6 +226,9 @@ export const VoiceRoomProvider = ({ children }) => {
           publishMicrophoneTrack: canPublish,
           autoSubscribeAudio: true,
         });
+        const selectedVol = Math.max(0, Math.min(500, Number(musicVolumeRef.current) || 0));
+        const safeMusicVol = Math.max(0, Math.min(100, Math.round(selectedVol > 100 ? 100 : selectedVol)));
+        engine.adjustAudioMixingPublishVolume(canPublish ? safeMusicVol : 0);
       } catch (agoraErr) {
         console.warn('Agora microphone sync notice:', agoraErr?.message || agoraErr);
       }
@@ -566,13 +569,7 @@ export const VoiceRoomProvider = ({ children }) => {
 
   // Music Mixing Controls
   const canControlRoomMusic = () => {
-    const currentUserId = String(
-      currentUserRef.current?.userId || currentUserRef.current?._id || currentUserRef.current?.id || '',
-    ).trim();
-    return Boolean(
-      activeRoomIdRef.current &&
-      (isOwner || isGlobalRoomManager || (currentUserId && admins.some((id) => String(id) === currentUserId))),
-    );
+    return Boolean(activeRoomIdRef.current);
   };
 
   const startMusicMixing = (audioUri, trackName, fallbackUri = null, startPosition = 0, intent = 'playing') => {
@@ -700,9 +697,10 @@ export const VoiceRoomProvider = ({ children }) => {
     if (isSwitchingTrackRef.current) return;
     if (agoraEngineRef.current) {
       try {
-        const result = agoraEngineRef.current.pauseAudioMixing();
-        if (result < 0) stopMusicMixing();
-      } catch (err) { stopMusicMixing(); }
+        agoraEngineRef.current.pauseAudioMixing();
+      } catch (err) {
+        console.warn('pauseAudioMixing notice:', err?.message || err);
+      }
     }
   };
 
@@ -824,6 +822,9 @@ export const VoiceRoomProvider = ({ children }) => {
       // When muted (false), completely silence all audio streams so NO voice comes through
       agoraEngineRef.current?.adjustPlaybackSignalVolume(next ? 150 : 0);
       agoraEngineRef.current?.muteAllRemoteAudioStreams(!next);
+      const selectedVol = Math.max(0, Math.min(500, Number(musicVolumeRef.current) || 0));
+      const safeMusicVol = Math.max(0, Math.min(100, Math.round(selectedVol > 100 ? 100 : selectedVol)));
+      agoraEngineRef.current?.adjustAudioMixingPlayoutVolume(next ? safeMusicVol : 0);
       try {
         InCallManager.setForceSpeakerphoneOn(next);
         InCallManager.setSpeakerphoneOn(next);
@@ -1159,11 +1160,10 @@ export const VoiceRoomProvider = ({ children }) => {
           setIsGlobalRoomManager(Boolean(data?.isGlobalRoomManager));
           setAdmins(Array.isArray(data?.admins) ? data.admins.map(String) : []);
           setBannedChatUsers(Array.isArray(data?.bannedChatUsers) ? data.bannedChatUsers.map(String) : []);
-          // Admin mute remains enforced on rejoin until unlocked by owner/admin
-          const serverMutedUsers = Array.isArray(data?.mutedUsers) ? data.mutedUsers.map(String) : [];
-          setMutedUsers(serverMutedUsers);
+          // Fresh room join - admin mute does NOT stay enforced on rejoin
+          setMutedUsers([]);
           roomModerationRef.current = {
-            mutedUsers: serverMutedUsers,
+            mutedUsers: [],
             isGlobalRoomManager: Boolean(data?.isGlobalRoomManager),
           };
           if (!serverSaysOwner && currentUserId) {

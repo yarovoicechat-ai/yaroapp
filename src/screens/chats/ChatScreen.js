@@ -19,6 +19,8 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
+  Modal,
+  Clipboard,
   View as ScreenBackgroundView,
   StatusBar as ScreenBackgroundStatusBar,
   StyleSheet as ScreenBackgroundStyleSheet
@@ -99,6 +101,8 @@ const Massage = ({ route }) => {
       .catch(() => ids.forEach(id => seenMessageIdsRef.current.delete(id)));
   }).current;
   const [inputText, setInputText] = useState('');
+  const [replyingToMessage, setReplyingToMessage] = useState(null);
+  const [selectedMessageAction, setSelectedMessageAction] = useState(null);
   const [menuVisible, setMenuVisible] = useState(false);
   const [showGiftModal, setShowGiftModal] = useState(false);
   const [sendingGift, setSendingGift] = useState(false);
@@ -423,6 +427,13 @@ const Massage = ({ route }) => {
     socket.on('giftReceived', handleGiftReceived);
     socket.on('gift:received', handleGiftReceived);
 
+    const handleMessageDeleted = ({ messageId }) => {
+      if (messageId) {
+        setMessages((prev) => prev.filter((m) => String(m._id || m.id) !== String(messageId)));
+      }
+    };
+    socket.on('messageDeleted', handleMessageDeleted);
+
     return () => {
       console.log('Cleaning up socket listeners');
       if (giftTimerRef.current) clearTimeout(giftTimerRef.current);
@@ -432,6 +443,7 @@ const Massage = ({ route }) => {
       socket.off('messagesSeen', handleMessagesSeen);
       socket.off('giftReceived', handleGiftReceived);
       socket.off('gift:received', handleGiftReceived);
+      socket.off('messageDeleted', handleMessageDeleted);
       socket.emit('exitChat', { conversationId });
     };
   }, [appendGiftMessage, conversationId, user, otherUser]);
@@ -441,6 +453,34 @@ const Massage = ({ route }) => {
       scrollViewRef.current.scrollToEnd({ animated: true });
     }
   }, [messages]);
+
+  const handleCopyMessage = (msg) => {
+    setSelectedMessageAction(null);
+    const text = msg?.content || msg?.text || '';
+    if (text) {
+      Clipboard.setString(text);
+      AlertService.show('Copied', 'Message copied to clipboard', 'info');
+    }
+  };
+
+  const handleStartReply = (msg) => {
+    setSelectedMessageAction(null);
+    setReplyingToMessage(msg);
+  };
+
+  const handleDeleteMessage = async (msg) => {
+    const target = msg || selectedMessageAction;
+    setSelectedMessageAction(null);
+    const msgId = target?._id || target?.id;
+    if (!msgId) return;
+
+    setMessages((prev) => prev.filter((m) => String(m._id || m.id) !== String(msgId)));
+    try {
+      await apiUtil.delete(`/chat/messages/${msgId}`);
+    } catch (err) {
+      console.log('Error deleting chat message:', err?.message);
+    }
+  };
 
   const handleSend = async () => {
     const messageContentToSend = inputText.trim();
@@ -477,12 +517,23 @@ const Massage = ({ route }) => {
       return;
     }
 
+    const replyPayload = replyingToMessage ? {
+      id: replyingToMessage._id || replyingToMessage.id,
+      senderName: String(replyingToMessage.sender?._id || replyingToMessage.sender?.id || replyingToMessage.sender) === String(user?._id || user?.id)
+        ? (user?.name || 'You')
+        : (otherUserState?.name || otherUser?.name || 'User'),
+      content: replyingToMessage.content || replyingToMessage.text || (replyingToMessage.type === 'gift' ? `[Gift: ${replyingToMessage.giftName || 'Gift'}]` : ''),
+    } : undefined;
+
+    setReplyingToMessage(null);
+
     const now = new Date();
     const nowIso = now.toISOString();
     const tempMessage = {
       _id: `temp-${now.getTime()}`,
       sender: user._id || user.id,
       content: messageContentToSend,
+      replyTo: replyPayload,
       status: 'sending',
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -498,6 +549,7 @@ const Massage = ({ route }) => {
         receiver: targetReceiverId,
         recipientId: targetReceiverId,
         content: messageContentToSend,
+        replyTo: replyPayload,
         conversationId,
         requestId: tempMessage._id,
       });
@@ -773,7 +825,12 @@ const Massage = ({ route }) => {
                   <View
                     style={[styles.messageRow, sentByCurrentUser ? styles.messageRowRight : styles.messageRowLeft]}
                   >
-                    <View style={styles.giftMessageBubble}>
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      onLongPress={() => setSelectedMessageAction(msg)}
+                      delayLongPress={280}
+                      style={styles.giftMessageBubble}
+                    >
                       {giftVisual.giftImage ? (
                         <Image source={{ uri: giftVisual.giftImage }} style={styles.giftMessageIcon} resizeMode="contain" />
                       ) : giftVisual.giftIcon ? (
@@ -785,7 +842,7 @@ const Massage = ({ route }) => {
                         {sentByCurrentUser ? 'You sent' : `${msg.senderName || otherUserState?.name || otherUser?.name || 'User'} sent`} {msg.quantity || 1}x {msg.giftName || giftDetails.name || 'Gift'}
                       </Text>
                       {!!msgTime && <Text style={styles.giftMessageTime}>{msgTime}</Text>}
-                    </View>
+                    </TouchableOpacity>
                   </View>
                 </View>
               );
@@ -804,7 +861,12 @@ const Massage = ({ route }) => {
                     isSent ? styles.messageRowRight : styles.messageRowLeft
                   ]}
                 >
-                  <View style={isSent ? styles.bubbleWrapperRight : styles.bubbleWrapperLeft}>
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onLongPress={() => setSelectedMessageAction(msg)}
+                    delayLongPress={280}
+                    style={isSent ? styles.bubbleWrapperRight : styles.bubbleWrapperLeft}
+                  >
                     {isSent ? (
                       <LinearGradient
                         colors={['#8B5CF6', '#6C5CE7']}
@@ -812,10 +874,38 @@ const Massage = ({ route }) => {
                         end={{ x: 1, y: 1 }}
                         style={styles.bubbleSent}
                       >
+                        {/* WhatsApp-Style Quoted Reply Box */}
+                        {Boolean(msg.replyTo) && (
+                          <View style={styles.quotedReplyBoxSent}>
+                            <View style={styles.quotedAccentSent} />
+                            <View style={styles.quotedContentBox}>
+                              <Text style={styles.quotedSenderSent} numberOfLines={1}>
+                                {msg.replyTo.senderName || 'Replied Message'}
+                              </Text>
+                              <Text style={styles.quotedSnippetSent} numberOfLines={2}>
+                                {msg.replyTo.content || msg.replyTo.text || ''}
+                              </Text>
+                            </View>
+                          </View>
+                        )}
                         <Text style={[styles.messageText, { color: '#FFFFFF' }]}>{msg.content}</Text>
                       </LinearGradient>
                     ) : (
                       <View style={styles.bubbleReceived}>
+                        {/* WhatsApp-Style Quoted Reply Box */}
+                        {Boolean(msg.replyTo) && (
+                          <View style={styles.quotedReplyBoxReceived}>
+                            <View style={styles.quotedAccentReceived} />
+                            <View style={styles.quotedContentBox}>
+                              <Text style={styles.quotedSenderReceived} numberOfLines={1}>
+                                {msg.replyTo.senderName || 'Replied Message'}
+                              </Text>
+                              <Text style={styles.quotedSnippetReceived} numberOfLines={2}>
+                                {msg.replyTo.content || msg.replyTo.text || ''}
+                              </Text>
+                            </View>
+                          </View>
+                        )}
                         <Text style={styles.messageText}>{msg.content}</Text>
                       </View>
                     )}
@@ -836,7 +926,7 @@ const Massage = ({ route }) => {
                         </View>
                       )}
                     </View>
-                  </View>
+                  </TouchableOpacity>
                 </View>
               </View>
             );
@@ -875,6 +965,30 @@ const Massage = ({ route }) => {
           style={[styles.bottomBarContainer, { paddingBottom: Math.max(12, (insets.bottom || 0) + 8) }]}
           onLayout={({ nativeEvent }) => setInputBarHeight(nativeEvent.layout.height)}
         >
+          {/* WhatsApp-Style Reply Bar */}
+          {Boolean(replyingToMessage) && (
+            <View style={styles.replyBarWrapper}>
+              <View style={styles.replyBarIndicator} />
+              <View style={styles.replyBarContent}>
+                <Text style={styles.replyBarSender} numberOfLines={1}>
+                  Replying to {String(replyingToMessage.sender?._id || replyingToMessage.sender?.id || replyingToMessage.sender) === String(user?._id || user?.id)
+                    ? 'You'
+                    : (otherUserState?.name || otherUser?.name || 'User')}
+                </Text>
+                <Text style={styles.replyBarSnippet} numberOfLines={1}>
+                  {replyingToMessage.content || replyingToMessage.text || (replyingToMessage.type === 'gift' ? `[Gift: ${replyingToMessage.giftName || 'Gift'}]` : '')}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.replyBarCloseBtn}
+                onPress={() => setReplyingToMessage(null)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Icon name="close" size={18} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+          )}
+
           <View style={styles.inputBoxWrapper}>
             <TouchableOpacity
               style={styles.giftIconBtn}
@@ -957,6 +1071,74 @@ const Massage = ({ route }) => {
           onSend={() => handleSendGiftChat(selectedGift, selectedQuantity)}
           styles={styles}
         />
+
+        {/* Message Action Sheet Modal (Copy, Reply, Delete) */}
+        <Modal
+          visible={Boolean(selectedMessageAction)}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setSelectedMessageAction(null)}
+        >
+          <TouchableOpacity
+            style={styles.actionModalOverlay}
+            activeOpacity={1}
+            onPress={() => setSelectedMessageAction(null)}
+          >
+            <View style={styles.actionModalSheet}>
+              {/* Message preview snippet */}
+              <View style={styles.actionModalHeader}>
+                <Text style={styles.actionModalPreviewText} numberOfLines={2}>
+                  {selectedMessageAction?.content || selectedMessageAction?.text || (selectedMessageAction?.type === 'gift' ? `Gift: ${selectedMessageAction?.giftName || 'Gift'}` : '')}
+                </Text>
+              </View>
+
+              {/* 1. Reply */}
+              <TouchableOpacity
+                style={styles.actionModalItem}
+                onPress={() => handleStartReply(selectedMessageAction)}
+              >
+                <View style={[styles.actionModalIconBox, { backgroundColor: '#EDE9FE' }]}>
+                  <Icon name="reply" size={20} color="#7C3AED" />
+                </View>
+                <Text style={styles.actionModalItemText}>Reply</Text>
+              </TouchableOpacity>
+
+              {/* 2. Copy (only for text) */}
+              {Boolean(selectedMessageAction?.content || selectedMessageAction?.text) && (
+                <TouchableOpacity
+                  style={styles.actionModalItem}
+                  onPress={() => handleCopyMessage(selectedMessageAction)}
+                >
+                  <View style={[styles.actionModalIconBox, { backgroundColor: '#E0F2FE' }]}>
+                    <Icon name="content-copy" size={20} color="#0284C7" />
+                  </View>
+                  <Text style={styles.actionModalItemText}>Copy Text</Text>
+                </TouchableOpacity>
+              )}
+
+              {/* 3. Delete Message (Sender or Admin/Owner) */}
+              {(() => {
+                if (!selectedMessageAction) return null;
+                const sId = String(selectedMessageAction.sender?._id || selectedMessageAction.sender?.id || selectedMessageAction.sender || '');
+                const myIds = [user?._id, user?.id, user?.userId].filter(Boolean).map(String);
+                const isSender = myIds.includes(sId);
+                const isPrivileged = ['owner', 'admin', 'root', 'superadmin'].includes(String(user?.role || '').toLowerCase());
+                if (!isSender && !isPrivileged) return null;
+                return (
+                  <TouchableOpacity
+                    style={[styles.actionModalItem, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#F1F5F9' }]}
+                    onPress={() => handleDeleteMessage(selectedMessageAction)}
+                  >
+                    <View style={[styles.actionModalIconBox, { backgroundColor: '#FEE2E2' }]}>
+                      <Icon name="delete-outline" size={20} color="#EF4444" />
+                    </View>
+                    <Text style={[styles.actionModalItemText, { color: '#EF4444' }]}>Delete Message</Text>
+                  </TouchableOpacity>
+                );
+              })()}
+            </View>
+          </TouchableOpacity>
+        </Modal>
       </KeyboardAvoidingView>
     </ScreenBackgroundView>
   );
@@ -1383,6 +1565,158 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+
+  // WhatsApp-Style Reply Bar above input
+  replyBarWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    elevation: 3,
+    shadowColor: '#64748B',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+  },
+  replyBarIndicator: {
+    width: 4,
+    height: 34,
+    borderRadius: 2,
+    backgroundColor: '#8B5CF6',
+    marginRight: 10,
+  },
+  replyBarContent: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  replyBarSender: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#8B5CF6',
+    marginBottom: 2,
+  },
+  replyBarSnippet: {
+    fontSize: 13,
+    color: '#475569',
+  },
+  replyBarCloseBtn: {
+    padding: 6,
+    marginLeft: 8,
+  },
+
+  // WhatsApp-Style Quoted Preview inside Message Bubble
+  quotedReplyBoxSent: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(0, 0, 0, 0.18)',
+    borderRadius: 8,
+    padding: 6,
+    marginBottom: 6,
+    overflow: 'hidden',
+  },
+  quotedAccentSent: {
+    width: 3.5,
+    borderRadius: 2,
+    backgroundColor: '#03DCFE',
+    marginRight: 8,
+  },
+  quotedSenderSent: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#03DCFE',
+    marginBottom: 2,
+  },
+  quotedSnippetSent: {
+    fontSize: 12,
+    color: 'rgba(255, 255, 255, 0.88)',
+    lineHeight: 16,
+  },
+
+  quotedReplyBoxReceived: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 8,
+    padding: 6,
+    marginBottom: 6,
+    overflow: 'hidden',
+  },
+  quotedAccentReceived: {
+    width: 3.5,
+    borderRadius: 2,
+    backgroundColor: '#8B5CF6',
+    marginRight: 8,
+  },
+  quotedSenderReceived: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#8B5CF6',
+    marginBottom: 2,
+  },
+  quotedSnippetReceived: {
+    fontSize: 12,
+    color: '#475569',
+    lineHeight: 16,
+  },
+  quotedContentBox: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+
+  // Long-Press Message Action Modal
+  actionModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    justifyContent: 'flex-end',
+  },
+  actionModalSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 12,
+    paddingBottom: 28,
+    paddingHorizontal: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -3 },
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    elevation: 10,
+  },
+  actionModalHeader: {
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    marginBottom: 8,
+  },
+  actionModalPreviewText: {
+    fontSize: 13,
+    color: '#64748B',
+    fontStyle: 'italic',
+  },
+  actionModalItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 13,
+    paddingHorizontal: 8,
+  },
+  actionModalIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 14,
+  },
+  actionModalItemText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#1E293B',
   },
 });
 

@@ -1159,9 +1159,11 @@ export const VoiceRoomProvider = ({ children }) => {
           setIsGlobalRoomManager(Boolean(data?.isGlobalRoomManager));
           setAdmins(Array.isArray(data?.admins) ? data.admins.map(String) : []);
           setBannedChatUsers(Array.isArray(data?.bannedChatUsers) ? data.bannedChatUsers.map(String) : []);
-          setMutedUsers(Array.isArray(data?.mutedUsers) ? data.mutedUsers.map(String) : []);
+          // Admin mute remains enforced on rejoin until unlocked by owner/admin
+          const serverMutedUsers = Array.isArray(data?.mutedUsers) ? data.mutedUsers.map(String) : [];
+          setMutedUsers(serverMutedUsers);
           roomModerationRef.current = {
-            mutedUsers: Array.isArray(data?.mutedUsers) ? data.mutedUsers.map(String) : [],
+            mutedUsers: serverMutedUsers,
             isGlobalRoomManager: Boolean(data?.isGlobalRoomManager),
           };
           if (!serverSaysOwner && currentUserId) {

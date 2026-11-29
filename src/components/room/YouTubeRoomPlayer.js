@@ -420,7 +420,7 @@ export default function YouTubeRoomPlayer({
         <style>
           * { margin: 0; padding: 0; box-sizing: border-box; background-color: #000; }
           html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
-          #player { width: 100%; height: 100%; }
+          #player { width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
         </style>
       </head>
       <body>
@@ -435,16 +435,18 @@ export default function YouTubeRoomPlayer({
           function onYouTubeIframeAPIReady() {
             try {
               player = new YT.Player('player', {
+                width: '100%',
+                height: '100%',
                 videoId: '${session.videoId}',
                 playerVars: {
                   autoplay: 1,
                   controls: 1,
-                  fs: 0,
+                  fs: 1,
                   rel: 0,
                   playsinline: 1,
-                  origin: 'https://yaroapp.in',
                   enablejsapi: 1,
-                  widget_referrer: 'https://yaroapp.in'
+                  modestbranding: 1,
+                  iv_load_policy: 3
                 },
                 events: {
                   'onReady': onPlayerReady,
@@ -465,7 +467,9 @@ export default function YouTubeRoomPlayer({
               event: 'onReady',
               duration: player.getDuration()
             }));
-            player.playVideo();
+            try {
+              player.playVideo();
+            } catch (e) {}
           }
 
           function onPlayerStateChange(event) {
@@ -521,18 +525,18 @@ export default function YouTubeRoomPlayer({
             ref={webViewRef}
             source={{
               html: htmlContent,
-              baseUrl: 'https://yaroapp.in',
+              baseUrl: 'https://www.youtube.com',
             }}
             originWhitelist={['*']}
             style={styles.webView}
-            allowsInlineMediaPlayback
+            allowsInlineMediaPlayback={true}
             mediaPlaybackRequiresUserAction={false}
-            javaScriptEnabled
-            domStorageEnabled
+            javaScriptEnabled={true}
+            domStorageEnabled={true}
             mixedContentMode="always"
             androidLayerType="hardware"
             allowsFullscreenVideo={true}
-            userAgent="Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+            userAgent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/77.0.3865.90 Safari/537.36"
             onMessage={handleMessage}
             scrollEnabled={false}
             bounces={false}
@@ -544,6 +548,9 @@ export default function YouTubeRoomPlayer({
               // 1. Core origins and blank pages
               if (
                 url === 'about:blank' ||
+                url.startsWith('https://www.youtube.com') ||
+                url.startsWith('https://m.youtube.com') ||
+                url.startsWith('https://youtube.com') ||
                 url.startsWith('https://yaroapp.in') ||
                 url.startsWith('data:') ||
                 url.startsWith('blob:')
@@ -592,11 +599,6 @@ export default function YouTubeRoomPlayer({
               return true;
             }}
           />
-
-          {/* Invisible Touch Layer to Toggle Custom Overlay Controls */}
-          <TouchableWithoutFeedback onPress={pokeControls}>
-            <View style={styles.touchCaptureLayer} />
-          </TouchableWithoutFeedback>
         </View>
       ) : (
         /* Non-embeddable error card */
@@ -632,7 +634,7 @@ export default function YouTubeRoomPlayer({
       {showControls && (
         <View style={styles.controlsOverlay} pointerEvents="box-none">
           {/* Top Bar */}
-          <View style={styles.topControlBar}>
+          <View style={styles.topControlBar} pointerEvents="box-none">
             {isFullscreen ? (
               <TouchableOpacity
                 style={styles.topRoundBtn}

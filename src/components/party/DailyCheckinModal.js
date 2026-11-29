@@ -37,6 +37,7 @@ export default function DailyCheckinModal({
   const [currentDay, setCurrentDay] = useState(1);
   const [alreadyClaimedToday, setAlreadyClaimedToday] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const [dailyRewards, setDailyRewards] = useState(DAILY_REWARDS);
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
@@ -69,6 +70,15 @@ export default function DailyCheckinModal({
           }
         }
       } catch (_) {}
+
+      // Fetch dynamic checkin rewards from management panel config
+      try {
+        const sysRes = await apiUtil.get('/system-config/public', { suppressGlobalError: true }).catch(() => null);
+        const dynamicRewards = sysRes?.data?.data?.dailyCheckinRewards || sysRes?.data?.dailyCheckinRewards;
+        if (alive && Array.isArray(dynamicRewards) && dynamicRewards.length === 7) {
+          setDailyRewards(dynamicRewards);
+        }
+      } catch (_) {}
     })();
     return () => { alive = false; };
   }, [visible, todayStr]);
@@ -77,10 +87,10 @@ export default function DailyCheckinModal({
     if (alreadyClaimedToday || claiming) return;
     setClaiming(true);
     try {
-      const rewardItem = DAILY_REWARDS[currentDay - 1] || DAILY_REWARDS[0];
+      const rewardItem = dailyRewards[currentDay - 1] || dailyRewards[0];
       // Try backend checkin endpoint
       try {
-        await apiUtil.post('/user/daily-checkin', { day: currentDay }, { suppressGlobalError: true });
+        await apiUtil.post('/user/daily-checkin', { day: currentDay, reward: rewardItem.reward }, { suppressGlobalError: true });
       } catch (_) {
         // Fallback or offline safe
       }
@@ -136,7 +146,7 @@ export default function DailyCheckinModal({
           {/* 7-Days Reward Grid */}
           <View style={styles.bodyContent}>
             <View style={styles.rewardsGrid}>
-              {DAILY_REWARDS.map((item) => {
+              {dailyRewards.map((item) => {
                 const isClaimed = item.day < currentDay || (item.day === currentDay && alreadyClaimedToday);
                 const isToday = item.day === currentDay && !alreadyClaimedToday;
 

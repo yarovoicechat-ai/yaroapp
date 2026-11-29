@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import { apiUtil } from '../../utils/apiUtil';
+import { apiUtil, apiPublic } from '../../utils/apiUtil';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -45,8 +45,12 @@ export default function YouTubeSearchModal({
       try {
         res = await apiUtil.get(`/voice-club/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`);
       } catch (firstErr) {
-        // Fallback to youtube/search
-        res = await apiUtil.get(`/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`);
+        try {
+          res = await apiUtil.get(`/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`);
+        } catch (secondErr) {
+          // Public unauthenticated fallback if auth token is invalid or expired
+          res = await apiPublic.get(`/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`);
+        }
       }
 
       const list = res?.data?.data?.items || res?.data?.items || [];
@@ -67,6 +71,15 @@ export default function YouTubeSearchModal({
         }
       }
     } catch (err) {
+      if (err?.response?.status === 401) {
+        try {
+          const publicRes = await apiPublic.get(`/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`);
+          const pList = publicRes?.data?.data?.items || publicRes?.data?.items || [];
+          setVideos(Array.isArray(pList) ? pList : []);
+          setNextPageToken(publicRes?.data?.data?.nextPageToken || publicRes?.data?.nextPageToken || null);
+          return;
+        } catch {}
+      }
       if (err?.code === 'ECONNABORTED' || String(err?.message || '').toLowerCase().includes('network')) {
         setError('Internet connection unavailable. Please check your network.');
       } else if (err?.response?.status === 403) {

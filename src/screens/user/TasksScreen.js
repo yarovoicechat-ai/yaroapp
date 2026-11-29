@@ -39,11 +39,24 @@ const TasksScreen = () => {
     (async () => {
       try {
         setLoading(true);
-        const res = await apiUtil.get('/room-tasks/tasks', { suppressGlobalError: true }).catch(() => null);
-        if (mounted && res?.data?.data?.tasks) {
-          const all = res.data.data.tasks;
-          setDailyTasks(all.filter((t) => t.category === 'Daily' || !t.category));
-          setGrowthTasks(all.filter((t) => t.category === 'Growth' || t.category === 'Weekly'));
+        const [res, sysRes] = await Promise.allSettled([
+          apiUtil.get('/room-tasks/tasks', { suppressGlobalError: true }),
+          apiUtil.get('/system-config/public', { suppressGlobalError: true }),
+        ]);
+
+        let allTasks = [];
+        if (res.status === 'fulfilled' && res.value?.data?.data?.tasks && res.value.data.data.tasks.length > 0) {
+          allTasks = res.value.data.data.tasks;
+        } else if (sysRes.status === 'fulfilled') {
+          const d = sysRes.value?.data?.data?.dailyTasksList || sysRes.value?.data?.dailyTasksList;
+          if (Array.isArray(d) && d.length > 0) {
+            allTasks = d;
+          }
+        }
+
+        if (mounted && allTasks.length > 0) {
+          setDailyTasks(allTasks.filter((t) => t.category === 'Daily' || !t.category));
+          setGrowthTasks(allTasks.filter((t) => t.category === 'Growth' || t.category === 'Weekly'));
         }
       } catch (_) {} finally {
         if (mounted) setLoading(false);

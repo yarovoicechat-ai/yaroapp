@@ -8,7 +8,7 @@ import VipMicWave from './VipMicWave';
 import IdentityDisplayName from '../identity/IdentityDisplayName';
 import AvatarWithFrame from '../AvatarWithFrame';
 import SvgaView from '../SvgaView';
-import { DEFAULT_SEAT_IMAGE, LOCK_SEAT_IMAGE } from '../../utils/cosmeticResolver';
+import { DEFAULT_SEAT_IMAGE, LOCK_SEAT_IMAGE, getDefaultSeatMicImage, getDefaultSeatLockImage } from '../../utils/cosmeticResolver';
 
 const { width } = Dimensions.get('window');
 const seatNameEffect = user => user?.nameEffect || user?.effectiveIdentity?.nameEffect ||
@@ -158,20 +158,24 @@ export default function VoiceRoomSeatGrid({
                     <View style={[styles.topFeaturedEmptyCircle, { width: 62, height: 62, borderRadius: 31, borderWidth: 0, borderColor: 'transparent', backgroundColor: 'transparent', overflow: 'hidden' }]}>
                       {seat.isLocked ? (
                         <Image
-                          source={LOCK_SEAT_IMAGE}
+                          source={getDefaultSeatLockImage()}
                           style={{ width: 56, height: 56, borderRadius: 28 }}
                           resizeMode="cover"
                         />
-                      ) : (activeSeatSkin?.animationUrl || activeSeatSkin?.imageUrl) ? (
+                      ) : activeSeatSkin?.animationUrl ? (
                         <SvgaView
-                          source={activeSeatSkin.animationUrl || activeSeatSkin.imageUrl}
-                          fallbackImage={activeSeatSkin.imageUrl}
+                          source={activeSeatSkin.animationUrl}
+                          fallbackImage={activeSeatSkin.imageUrl || getDefaultSeatMicImage()}
                           style={{ width: 56, height: 56, borderRadius: 28 }}
                           resizeMode="cover"
                         />
                       ) : (
                         <Image
-                          source={DEFAULT_SEAT_IMAGE}
+                          source={
+                            activeSeatSkin?.imageUrl && typeof activeSeatSkin.imageUrl === 'string' && activeSeatSkin.id !== 'default'
+                              ? { uri: activeSeatSkin.imageUrl }
+                              : getDefaultSeatMicImage()
+                          }
                           style={{ width: 56, height: 56, borderRadius: 28 }}
                           resizeMode="cover"
                         />
@@ -290,7 +294,7 @@ export default function VoiceRoomSeatGrid({
                       ]}>
                         {seat.isLocked ? (
                           <Image
-                            source={LOCK_SEAT_IMAGE}
+                            source={getDefaultSeatLockImage()}
                             style={{
                               width: circleSize,
                               height: circleSize,
@@ -298,10 +302,10 @@ export default function VoiceRoomSeatGrid({
                             }}
                             resizeMode="cover"
                           />
-                        ) : (activeSeatSkin?.animationUrl || activeSeatSkin?.imageUrl) ? (
+                        ) : activeSeatSkin?.animationUrl ? (
                           <SvgaView
-                            source={activeSeatSkin.animationUrl || activeSeatSkin.imageUrl}
-                            fallbackImage={activeSeatSkin.imageUrl}
+                            source={activeSeatSkin.animationUrl}
+                            fallbackImage={activeSeatSkin.imageUrl || getDefaultSeatMicImage()}
                             style={{
                               width: circleSize,
                               height: circleSize,
@@ -311,7 +315,11 @@ export default function VoiceRoomSeatGrid({
                           />
                         ) : (
                           <Image
-                            source={DEFAULT_SEAT_IMAGE}
+                            source={
+                              activeSeatSkin?.imageUrl && typeof activeSeatSkin.imageUrl === 'string' && activeSeatSkin.id !== 'default'
+                                ? { uri: activeSeatSkin.imageUrl }
+                                : getDefaultSeatMicImage()
+                            }
                             style={{
                               width: circleSize,
                               height: circleSize,

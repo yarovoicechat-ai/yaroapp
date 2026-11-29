@@ -306,6 +306,38 @@ export const LOTUS_THRONE_SEAT_IMAGE = require('../assets/seats/lotus_throne.jpg
 export const PHOENIX_FIRE_SEAT_IMAGE = require('../assets/seats/phoenix_fire.jpg');
 export const MERMAID_PEARL_SEAT_IMAGE = require('../assets/seats/mermaid_pearl.jpg');
 
+let dynamicDefaultSeatMicImage = '';
+let dynamicDefaultSeatLockImage = '';
+let dynamicDefaultRoomThemeImage = '';
+
+export const setDynamicDefaultAssets = (config) => {
+  if (!config) return;
+  if (config.defaultSeatMicImage !== undefined) dynamicDefaultSeatMicImage = config.defaultSeatMicImage;
+  if (config.defaultSeatLockImage !== undefined) dynamicDefaultSeatLockImage = config.defaultSeatLockImage;
+  if (config.defaultRoomThemeImage !== undefined) dynamicDefaultRoomThemeImage = config.defaultRoomThemeImage;
+};
+
+export const getDefaultSeatMicImage = () => {
+  if (dynamicDefaultSeatMicImage && typeof dynamicDefaultSeatMicImage === 'string') {
+    return { uri: resolveAssetUrl(dynamicDefaultSeatMicImage) };
+  }
+  return DEFAULT_SEAT_IMAGE;
+};
+
+export const getDefaultSeatLockImage = () => {
+  if (dynamicDefaultSeatLockImage && typeof dynamicDefaultSeatLockImage === 'string') {
+    return { uri: resolveAssetUrl(dynamicDefaultSeatLockImage) };
+  }
+  return LOCK_SEAT_IMAGE;
+};
+
+export const getDefaultRoomThemeImage = () => {
+  if (dynamicDefaultRoomThemeImage && typeof dynamicDefaultRoomThemeImage === 'string') {
+    return { uri: resolveAssetUrl(dynamicDefaultRoomThemeImage) };
+  }
+  return DEFAULT_ROOM_BG;
+};
+
 export const SEAT_SKIN_ASSETS = {
   default: DEFAULT_SEAT_IMAGE,
   lock: LOCK_SEAT_IMAGE,
@@ -462,7 +494,7 @@ const normalizeTheme = (value) => {
     coverImage:
       asset.coverImage !== undefined
         ? asset.coverImage
-        : (asset.imageUrl || asset.animationUrl || asset.backgroundImage || metadata.coverImage || (isDefault ? DEFAULT_ROOM_BG : base.coverImage)),
+        : (asset.imageUrl || asset.animationUrl || asset.backgroundImage || metadata.coverImage || (isDefault ? getDefaultRoomThemeImage() : base.coverImage)),
     bgColors:
       (Array.isArray(asset.bgColors) && asset.bgColors.length >= 2 ? asset.bgColors : null) ||
       (Array.isArray(asset.backgroundColors) && asset.backgroundColors.length >= 2 ? asset.backgroundColors : null) ||

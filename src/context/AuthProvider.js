@@ -10,6 +10,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiUtil } from '../utils/apiUtil';
 import { initSocket, getSocket } from '../sockets/';
 import { attachSocketListeners } from '../utils/initializeSocket';
+import { setDynamicDefaultAssets } from '../utils/cosmeticResolver';
 import { syncFCMToken, requestUserPermission } from '../utils/NotificationManager';
 import { AUTH_SESSION_EXPIRED_EVENT, clearAuthSession } from '../utils/authSession';
 import { mergeCanonicalUser } from '../utils/cosmeticResolver';
@@ -203,6 +204,11 @@ export const AuthProvider = ({ children }) => {
 
 
       await fetchUserProfile();
+      apiUtil.get('/system-config/public').then((res) => {
+        if (res.data?.data) {
+          setDynamicDefaultAssets(res.data.data);
+        }
+      }).catch(() => {});
       const socket = await initSocket();
       attachSocketListeners(socket, setHosts);
     } catch (error) {

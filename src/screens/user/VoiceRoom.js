@@ -110,6 +110,7 @@ import {
   resolveSeatSkin,
   DEFAULT_ROOM_BG,
   DEFAULT_ROOM_THEME,
+  getDefaultRoomThemeImage,
 } from '../../utils/cosmeticResolver';
 
 const { width, height } = Dimensions.get('window');
@@ -2062,7 +2063,7 @@ export default function VoiceRoomScreen() {
         }
       }
     }
-    return (activeTheme?.id === 'default' || !activeTheme?.id) ? DEFAULT_ROOM_BG : null;
+    return (activeTheme?.id === 'default' || !activeTheme?.id) ? getDefaultRoomThemeImage() : null;
   })();
 
   const hasThemeWallpaper = Boolean(resolvedThemeImage);
@@ -2071,7 +2072,7 @@ export default function VoiceRoomScreen() {
     <KeyboardAvoidingView style={styles.screenContainer} enabled={Platform.OS === 'ios'} behavior="padding">
     <View ref={roomViewportRef} collapsable={false} style={styles.screenContainer} onLayout={measureRoomViewport}>
     <ImageBackground
-      source={resolvedThemeImage || DEFAULT_ROOM_BG}
+      source={resolvedThemeImage || getDefaultRoomThemeImage()}
       style={[
         styles.screenContainer,
         { backgroundColor: activeTheme?.bgColors?.[0] || '#1E0A3C' },
@@ -2872,7 +2873,7 @@ export default function VoiceRoomScreen() {
           styles.floatingChatInputBarContainer,
           {
             bottom: isKeyboardVisible
-              ? keyboardLift
+              ? Math.max(keyboardHeight, keyboardLift)
               : Math.max(6, (insets.bottom || 0) + 4),
           },
         ]}>
@@ -6001,8 +6002,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    zIndex: 120,
-    elevation: 16,
+    zIndex: 9999,
+    elevation: 25,
   },
   replyPreviewHeader: {
     flexDirection: 'row',
@@ -6078,9 +6079,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   floatingChatInputBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#1E1238',
@@ -6090,8 +6089,8 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(255, 255, 255, 0.12)',
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
-    zIndex: 120,
-    elevation: 16,
+    zIndex: 9999,
+    elevation: 25,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -3 },
     shadowOpacity: 0.35,

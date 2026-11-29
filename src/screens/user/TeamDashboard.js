@@ -11,7 +11,16 @@ import {
   Clipboard,
   StyleSheet,
   StatusBar,
+  Image,
 } from 'react-native';
+import { launchImageLibrary } from 'react-native-image-picker';
+import {
+  DEFAULT_SEAT_IMAGE,
+  LOCK_SEAT_IMAGE,
+  DEFAULT_ROOM_BG,
+  setDynamicDefaultAssets,
+  resolveAssetUrl,
+} from '../../utils/cosmeticResolver';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
@@ -82,19 +91,127 @@ export default function TeamDashboard() {
   const [sysConfig, setSysConfig] = useState({ isFamilyEnabled: false, isCpEnabled: false, isInviteEarnEnabled: false, isDailyTaskEnabled: true });
   const [togglingFeature, setTogglingFeature] = useState('');
 
+  // Room & Seat Default Assets Management
+  const [defaultMicUrl, setDefaultMicUrl] = useState('');
+  const [defaultLockUrl, setDefaultLockUrl] = useState('');
+  const [defaultThemeUrl, setDefaultThemeUrl] = useState('');
+  const [seatMicOptions, setSeatMicOptions] = useState([]);
+  const [seatLockOptions, setSeatLockOptions] = useState([]);
+  const [roomThemeOptions, setRoomThemeOptions] = useState([]);
+  const [activeAssetCategory, setActiveAssetCategory] = useState('mic'); // 'mic' | 'lock' | 'theme'
+  const [uploadingAsset, setUploadingAsset] = useState(false);
+  const [settingDefaultAsset, setSettingDefaultAsset] = useState(false);
+
   const loadSysConfig = useCallback(async () => {
     try {
       const res = await apiUtil.get('/system-config/public');
       if (res.data?.data) {
+        const d = res.data.data;
         setSysConfig({
-          isFamilyEnabled: Boolean(res.data.data.isFamilyEnabled),
-          isCpEnabled: Boolean(res.data.data.isCpEnabled),
-          isInviteEarnEnabled: Boolean(res.data.data.isInviteEarnEnabled),
-          isDailyTaskEnabled: res.data.data.isDailyTaskEnabled !== false,
+          isFamilyEnabled: Boolean(d.isFamilyEnabled),
+          isCpEnabled: Boolean(d.isCpEnabled),
+          isInviteEarnEnabled: Boolean(d.isInviteEarnEnabled),
+          isDailyTaskEnabled: d.isDailyTaskEnabled !== false,
         });
+        setDefaultMicUrl(d.defaultSeatMicImage || '');
+        setDefaultLockUrl(d.defaultSeatLockImage || '');
+        setDefaultThemeUrl(d.defaultRoomThemeImage || '');
+        setSeatMicOptions(Array.isArray(d.seatMicOptions) ? d.seatMicOptions : []);
+        setSeatLockOptions(Array.isArray(d.seatLockOptions) ? d.seatLockOptions : []);
+        setRoomThemeOptions(Array.isArray(d.roomThemeOptions) ? d.roomThemeOptions : []);
+        setDynamicDefaultAssets(d);
       }
     } catch (_) {}
   }, []);
+
+  const handleUploadAsset = async (category) => {
+    try {
+      const result = await launchImageLibrary({
+        mediaType: 'photo',
+        quality: 0.9,
+        maxWidth: 1200,
+        maxHeight: 1200,
+      });
+      if (result.didCancel || !result.assets?.[0]?.uri) return;
+      const asset = result.assets[0];
+
+      setUploadingAsset(true);
+      const formData = new FormData();
+      formData.append('file', {
+        uri: asset.uri,
+        type: asset.type || 'image/png',
+        name: asset.fileName || `${category}_${Date.now()}.png`,
+      });
+
+      const upRes = await apiUtil.post('/upload/file', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+
+      const uploadedUrl = upRes.data?.data?.url || upRes.data?.url;
+      if (!uploadedUrl) {
+        throw new Error('Upload succeeded but no URL was returned');
+      }
+
+      const newOption = {
+        id: `custom_${Date.now()}`,
+        name: `${category === 'mic' ? 'Mic Icon' : category === 'lock' ? 'Lock Icon' : 'Room Theme'} ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+        url: uploadedUrl,
+      };
+
+      let nextOptions = [];
+      let payload = {};
+
+      if (category === 'mic') {
+        nextOptions = [newOption, ...seatMicOptions];
+        setSeatMicOptions(nextOptions);
+        setDefaultMicUrl(uploadedUrl);
+        payload = { defaultSeatMicImage: uploadedUrl, seatMicOptions: nextOptions };
+      } else if (category === 'lock') {
+        nextOptions = [newOption, ...seatLockOptions];
+        setSeatLockOptions(nextOptions);
+        setDefaultLockUrl(uploadedUrl);
+        payload = { defaultSeatLockImage: uploadedUrl, seatLockOptions: nextOptions };
+      } else {
+        nextOptions = [newOption, ...roomThemeOptions];
+        setRoomThemeOptions(nextOptions);
+        setDefaultThemeUrl(uploadedUrl);
+        payload = { defaultRoomThemeImage: uploadedUrl, roomThemeOptions: nextOptions };
+      }
+
+      await apiUtil.post('/system-config/toggle', payload);
+      setDynamicDefaultAssets(payload);
+      AlertService.show('Success', `${category === 'mic' ? 'Seat Mic' : category === 'lock' ? 'Seat Lock' : 'Room Theme'} uploaded and set as default!`, 'success');
+    } catch (err) {
+      AlertService.show('Upload Error', err?.response?.data?.message || err?.message || 'Failed to upload image', 'error');
+    } finally {
+      setUploadingAsset(false);
+    }
+  };
+
+  const handleSetDefaultAsset = async (category, url) => {
+    setSettingDefaultAsset(true);
+    try {
+      let payload = {};
+      if (category === 'mic') {
+        setDefaultMicUrl(url);
+        payload = { defaultSeatMicImage: url };
+      } else if (category === 'lock') {
+        setDefaultLockUrl(url);
+        payload = { defaultSeatLockImage: url };
+      } else {
+        setDefaultThemeUrl(url);
+        payload = { defaultRoomThemeImage: url };
+      }
+
+      await apiUtil.post('/system-config/toggle', payload);
+      setDynamicDefaultAssets(payload);
+      AlertService.show('Default Updated', `${category === 'mic' ? 'Seat Mic' : category === 'lock' ? 'Seat Lock' : 'Room Theme'} default updated!`, 'success');
+    } catch (err) {
+      AlertService.show('Error', err?.response?.data?.message || err?.message || 'Failed to update default asset', 'error');
+    } finally {
+      setSettingDefaultAsset(false);
+    }
+  };
 
   const handleToggleFeature = async (feature) => {
     let currentVal = false;
@@ -638,6 +755,138 @@ export default function TeamDashboard() {
               >
                 <Text style={styles.featureToggleBtnText}>Manage</Text>
               </TouchableOpacity>
+            </View>
+
+            {/* Room & Seat Default Assets Management (Mic, Lock & Theme) */}
+            <View style={styles.assetManagementSection}>
+              <View style={styles.assetSectionDivider} />
+              <View style={styles.assetHeaderRow}>
+                <MaterialCommunityIcons name="image-multiple-outline" size={18} color="#38BDF8" style={{ marginRight: 6 }} />
+                <Text style={styles.assetSectionTitle}>Room & Seat Default Assets</Text>
+              </View>
+              <Text style={styles.assetSectionSubtitle}>
+                Upload custom Seat Mic, Seat Lock, or Room Theme, and set any as the app-wide default.
+              </Text>
+
+              {/* Asset Category Tabs */}
+              <View style={styles.assetTabsRow}>
+                <TouchableOpacity
+                  style={[styles.assetCategoryTab, activeAssetCategory === 'mic' && styles.assetCategoryTabActive]}
+                  onPress={() => setActiveAssetCategory('mic')}
+                >
+                  <MaterialCommunityIcons name="microphone" size={14} color={activeAssetCategory === 'mic' ? '#0F172A' : '#94A3B8'} />
+                  <Text style={[styles.assetCategoryTabText, activeAssetCategory === 'mic' && styles.assetCategoryTabTextActive]}>Seat Mic</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.assetCategoryTab, activeAssetCategory === 'lock' && styles.assetCategoryTabActive]}
+                  onPress={() => setActiveAssetCategory('lock')}
+                >
+                  <MaterialCommunityIcons name="lock" size={14} color={activeAssetCategory === 'lock' ? '#0F172A' : '#94A3B8'} />
+                  <Text style={[styles.assetCategoryTabText, activeAssetCategory === 'lock' && styles.assetCategoryTabTextActive]}>Seat Lock</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.assetCategoryTab, activeAssetCategory === 'theme' && styles.assetCategoryTabActive]}
+                  onPress={() => setActiveAssetCategory('theme')}
+                >
+                  <MaterialCommunityIcons name="palette" size={14} color={activeAssetCategory === 'theme' ? '#0F172A' : '#94A3B8'} />
+                  <Text style={[styles.assetCategoryTabText, activeAssetCategory === 'theme' && styles.assetCategoryTabTextActive]}>Room Theme</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Upload New Asset Button */}
+              <TouchableOpacity
+                style={styles.uploadAssetBtn}
+                onPress={() => handleUploadAsset(activeAssetCategory)}
+                disabled={uploadingAsset}
+              >
+                {uploadingAsset ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <>
+                    <Ionicons name="cloud-upload-outline" size={16} color="#fff" style={{ marginRight: 6 }} />
+                    <Text style={styles.uploadAssetBtnText}>
+                      Upload New {activeAssetCategory === 'mic' ? 'Seat Mic Icon' : activeAssetCategory === 'lock' ? 'Seat Lock Icon' : 'Room Theme'}
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+
+              {/* Asset Cards Grid */}
+              <View style={styles.assetGridContainer}>
+                {/* 1. Built-in Original Card */}
+                <View style={[
+                  styles.assetCard,
+                  ((activeAssetCategory === 'mic' && !defaultMicUrl) ||
+                   (activeAssetCategory === 'lock' && !defaultLockUrl) ||
+                   (activeAssetCategory === 'theme' && !defaultThemeUrl)) && styles.assetCardActiveBorder,
+                ]}>
+                  <Image
+                    source={
+                      activeAssetCategory === 'mic'
+                        ? DEFAULT_SEAT_IMAGE
+                        : activeAssetCategory === 'lock'
+                        ? LOCK_SEAT_IMAGE
+                        : DEFAULT_ROOM_BG
+                    }
+                    style={activeAssetCategory === 'theme' ? styles.assetThemePreview : styles.assetIconPreview}
+                    resizeMode={activeAssetCategory === 'theme' ? 'cover' : 'contain'}
+                  />
+                  <Text style={styles.assetCardTitle} numberOfLines={1}>
+                    Built-in Original
+                  </Text>
+                  {((activeAssetCategory === 'mic' && !defaultMicUrl) ||
+                    (activeAssetCategory === 'lock' && !defaultLockUrl) ||
+                    (activeAssetCategory === 'theme' && !defaultThemeUrl)) ? (
+                    <View style={styles.activeDefaultBadge}>
+                      <Ionicons name="checkmark-circle" size={13} color="#10B981" />
+                      <Text style={styles.activeDefaultText}>DEFAULT</Text>
+                    </View>
+                  ) : (
+                    <TouchableOpacity
+                      style={styles.setDefaultBtn}
+                      onPress={() => handleSetDefaultAsset(activeAssetCategory, '')}
+                      disabled={settingDefaultAsset}
+                    >
+                      <Text style={styles.setDefaultBtnText}>Set Default</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                {/* 2. Uploaded Custom Options */}
+                {(activeAssetCategory === 'mic' ? seatMicOptions : activeAssetCategory === 'lock' ? seatLockOptions : roomThemeOptions).map((opt) => {
+                  const isActive = (activeAssetCategory === 'mic' && defaultMicUrl === opt.url) ||
+                                   (activeAssetCategory === 'lock' && defaultLockUrl === opt.url) ||
+                                   (activeAssetCategory === 'theme' && defaultThemeUrl === opt.url);
+                  return (
+                    <View key={opt.id || opt.url} style={[styles.assetCard, isActive && styles.assetCardActiveBorder]}>
+                      <Image
+                        source={{ uri: resolveAssetUrl(opt.url) }}
+                        style={activeAssetCategory === 'theme' ? styles.assetThemePreview : styles.assetIconPreview}
+                        resizeMode={activeAssetCategory === 'theme' ? 'cover' : 'contain'}
+                      />
+                      <Text style={styles.assetCardTitle} numberOfLines={1}>
+                        {opt.name || 'Custom Asset'}
+                      </Text>
+                      {isActive ? (
+                        <View style={styles.activeDefaultBadge}>
+                          <Ionicons name="checkmark-circle" size={13} color="#10B981" />
+                          <Text style={styles.activeDefaultText}>DEFAULT</Text>
+                        </View>
+                      ) : (
+                        <TouchableOpacity
+                          style={styles.setDefaultBtn}
+                          onPress={() => handleSetDefaultAsset(activeAssetCategory, opt.url)}
+                          disabled={settingDefaultAsset}
+                        >
+                          <Text style={styles.setDefaultBtnText}>Set Default</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
             </View>
           </View>
         </View>
@@ -1726,5 +1975,131 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '800',
+  },
+  assetManagementSection: {
+    marginTop: 14,
+  },
+  assetSectionDivider: {
+    height: 1,
+    backgroundColor: '#33415555',
+    marginBottom: 12,
+  },
+  assetHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  assetSectionTitle: {
+    color: '#E2E8F0',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  assetSectionSubtitle: {
+    color: '#94A3B8',
+    fontSize: 11,
+    marginBottom: 10,
+    lineHeight: 15,
+  },
+  assetTabsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  assetCategoryTab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    gap: 5,
+  },
+  assetCategoryTabActive: {
+    backgroundColor: '#38BDF8',
+  },
+  assetCategoryTabText: {
+    color: '#94A3B8',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  assetCategoryTabTextActive: {
+    color: '#0F172A',
+  },
+  uploadAssetBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#6366F1',
+    borderRadius: 10,
+    paddingVertical: 9,
+    marginBottom: 12,
+  },
+  uploadAssetBtnText: {
+    color: '#FFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  assetGridContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  assetCard: {
+    width: '31%',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#33415555',
+    padding: 6,
+    alignItems: 'center',
+  },
+  assetCardActiveBorder: {
+    borderColor: '#10B981',
+    backgroundColor: 'rgba(16, 185, 129, 0.08)',
+  },
+  assetIconPreview: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    marginBottom: 4,
+  },
+  assetThemePreview: {
+    width: 44,
+    height: 60,
+    borderRadius: 6,
+    marginBottom: 4,
+  },
+  assetCardTitle: {
+    color: '#CBD5E1',
+    fontSize: 9.5,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginBottom: 5,
+  },
+  activeDefaultBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  activeDefaultText: {
+    color: '#10B981',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  setDefaultBtn: {
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  setDefaultBtnText: {
+    color: '#94A3B8',
+    fontSize: 9,
+    fontWeight: '700',
   },
 });

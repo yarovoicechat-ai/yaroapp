@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   TextInput,
   ScrollView,
+  Alert,
 } from 'react-native';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +21,7 @@ import { getUserAvatar } from '../../utils/avatarUtil';
 import { AuthContext } from '../../context/AuthProvider';
 import useInboxMessages from '../../hooks/useInboxMessages';
 import { formatConversationTime } from '../../utils/chatTimeUtil';
+import { AlertService } from '../../utils/AlertService';
 
 const monthlyCardFloatImg = require('../../assets/card/monthly_card_float.png');
 
@@ -190,6 +192,26 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
             lastMessageTime: lastMsgTimeRaw,
           })
         }
+        onLongPress={() => {
+          Alert.alert(
+            'Delete Conversation',
+            `Delete conversation with ${senderName}?`,
+            [
+              { text: 'Cancel', style: 'cancel' },
+              {
+                text: 'Delete',
+                style: 'destructive',
+                onPress: async () => {
+                  try {
+                    await apiUtil.delete(`/chat/conversation/${item._id}`).catch(() => {});
+                  } catch (_) {}
+                  fetchConversations && fetchConversations();
+                  AlertService.show('Chat Deleted', `Conversation with ${senderName} removed.`, 'info');
+                },
+              },
+            ]
+          );
+        }}
       >
         <View style={styles.avatarBox}>
           <Image source={getUserAvatar(other)} style={styles.avatarImg} />

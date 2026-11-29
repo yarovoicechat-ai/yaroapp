@@ -279,7 +279,7 @@ export default function CrossRoomPKModal({
       {Boolean(visible || isPKLive) && (
         <View style={styles.inRoomCardWrapper} pointerEvents="box-none">
           {/* Top Floating Pill: ⚔️ PK - Tapping this collapses/expands the card! */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <TouchableOpacity
               style={styles.topPkPill}
               activeOpacity={0.85}
@@ -296,21 +296,6 @@ export default function CrossRoomPKModal({
                 </Text>
               </LinearGradient>
             </TouchableOpacity>
-            {!isPKLive && (
-              <TouchableOpacity
-                onPress={() => onClose && onClose()}
-                style={{
-                  backgroundColor: 'rgba(15, 23, 42, 0.75)',
-                  borderRadius: 12,
-                  paddingHorizontal: 8,
-                  paddingVertical: 5,
-                  borderWidth: 1,
-                  borderColor: 'rgba(255, 255, 255, 0.2)',
-                }}
-              >
-                <Ionicons name="close" size={14} color="#FFF" />
-              </TouchableOpacity>
-            )}
           </View>
 
         {/* When NOT collapsed, show the card! */}
@@ -747,22 +732,6 @@ export default function CrossRoomPKModal({
               />
             </View>
 
-            {/* End Room PK Button */}
-            {isOwner && (
-              <TouchableOpacity
-                style={styles.endPkCapsuleBtn}
-                onPress={handleEndPK}
-                activeOpacity={0.85}
-              >
-                <LinearGradient
-                  colors={['#8B5CF6', '#6D28D9']}
-                  style={styles.endPkGrad}
-                >
-                  <Ionicons name="power" size={18} color="#FFF" style={{ marginRight: 6 }} />
-                  <Text style={styles.endPkBtnText}>Room PK</Text>
-                </LinearGradient>
-              </TouchableOpacity>
-            )}
           </View>
         </View>
       </Modal>

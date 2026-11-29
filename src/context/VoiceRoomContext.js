@@ -821,7 +821,9 @@ export const VoiceRoomProvider = ({ children }) => {
     try {
       agoraEngineRef.current?.setDefaultAudioRouteToSpeakerphone(next);
       agoraEngineRef.current?.setEnableSpeakerphone(next);
-      agoraEngineRef.current?.adjustPlaybackSignalVolume(next ? 150 : 100);
+      // When muted (false), completely silence all audio streams so NO voice comes through
+      agoraEngineRef.current?.adjustPlaybackSignalVolume(next ? 150 : 0);
+      agoraEngineRef.current?.muteAllRemoteAudioStreams(!next);
       try {
         InCallManager.setForceSpeakerphoneOn(next);
         InCallManager.setSpeakerphoneOn(next);
@@ -2222,7 +2224,7 @@ export const VoiceRoomProvider = ({ children }) => {
     if (!isGlobalRoomManager && mutedUsers.some((id) => String(id) === currentUserId)) {
       setIsMuted(true);
       syncLocalMicState(true, true);
-      AlertService.show('Mic Muted by Admin', 'A room admin has muted your microphone.', 'warning');
+      AlertService.show('Mic Locked by Admin', 'Owner or Admin has locked your mic. You cannot unmute until they open it.', 'warning');
       return;
     }
 
@@ -2387,12 +2389,36 @@ export const VoiceRoomProvider = ({ children }) => {
     const targetId = String(targetUserId || '');
     if (!targetId) return;
     const actorId = String(currentUserRef.current?.userId || currentUserRef.current?._id || currentUserRef.current?.id || '');
-    const isModerator = isOwner || admins.some((id) => String(id) === actorId);
+    const isModerator = isOwner || admins.some((id) => String(id) === actorId) || isGlobalRoomManager;
     if (isModerator) {
       const roomId = activeRoomIdRef.current || activeRoom?.id || activeRoom?.roomId;
       const sock = socketRef.current || getSocket();
-      if (!roomId || !sock) return;
-      sock.emit('voice_room:toggle_user_mute', { roomId, targetUserId: targetId });
+      const isCurrentlyMuted = mutedUsers.some((id) => String(id) === targetId);
+      const nextMuted = !isCurrentlyMuted;
+
+      setMutedUsers((prev) => nextMuted
+        ? [...prev.filter((id) => String(id) !== targetId), targetId]
+        : prev.filter((id) => String(id) !== targetId)
+      );
+      if (roomModerationRef.current) {
+        roomModerationRef.current.mutedUsers = nextMuted
+          ? [...(roomModerationRef.current.mutedUsers || []).filter((id) => String(id) !== targetId), targetId]
+          : (roomModerationRef.current.mutedUsers || []).filter((id) => String(id) !== targetId);
+      }
+
+      // Also update the target seat if they are on mic
+      const targetSeat = seats.find((seat) => String(seat.user?.userId || seat.user?.id || seat.user?._id || '') === targetId);
+      if (targetSeat) {
+        setSeats((prev) => prev.map((s) => s.seatIndex === targetSeat.seatIndex ? { ...s, isMuted: nextMuted } : s));
+        if (sock && roomId) {
+          sock.emit('voice_room:mute_seat', { roomId, seatIndex: targetSeat.seatIndex, isMuted: nextMuted });
+        }
+      }
+
+      if (sock && roomId) {
+        sock.emit('voice_room:toggle_user_mute', { roomId, targetUserId: targetId });
+      }
+      AlertService.show('Moderation', `${targetName || 'User'} microphone is now ${nextMuted ? 'locked (admin mute)' : 'unmuted'}.`, 'info');
       return;
     }
 

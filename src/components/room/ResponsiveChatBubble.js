@@ -910,6 +910,20 @@ export default function ResponsiveChatBubble({
           </View>
         </View>
 
+        {/* WhatsApp-Style Quoted Reply Box */}
+        {Boolean(message?.replyTo) && (
+          <View style={styles.whatsappReplyBox}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.whatsappReplyUser} numberOfLines={1}>
+                {message.replyTo.user || 'User'}
+              </Text>
+              <Text style={styles.whatsappReplyText} numberOfLines={1}>
+                {message.replyTo.text || ''}
+              </Text>
+            </View>
+          </View>
+        )}
+
         <Text style={styles.normalMessageText}>{text}</Text>
       </View>
     </View>
@@ -917,6 +931,25 @@ export default function ResponsiveChatBubble({
 }
 
 const styles = StyleSheet.create({
+  whatsappReplyBox: {
+    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    marginVertical: 4,
+    borderLeftWidth: 3,
+    borderLeftColor: '#38BDF8',
+  },
+  whatsappReplyUser: {
+    color: '#38BDF8',
+    fontSize: 10,
+    fontWeight: '800',
+    marginBottom: 1,
+  },
+  whatsappReplyText: {
+    color: 'rgba(255, 255, 255, 0.75)',
+    fontSize: 10,
+  },
   // Gift Bubble Styles
   giftMessageContainer: {
     flexDirection: 'row',

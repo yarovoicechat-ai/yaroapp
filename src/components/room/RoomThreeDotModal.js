@@ -32,6 +32,8 @@ export default function RoomThreeDotModal({
   onOpenPK,
   onOpenCrossRoomPK,
   onOpenCalculator,
+  onOpenWatchTogether,
+  hasVideoAccess = false,
   onToggleStealth,
   isStealthActive = false,
   isRoomLocked = false,
@@ -56,6 +58,20 @@ export default function RoomThreeDotModal({
       iconColor: '#F43F5E', // Coral
       onPress: onShareRoom,
     },
+    ...(hasVideoAccess ? [
+      {
+        id: 'watch_together_guest',
+        label: 'Video Mode 🎬',
+        icon: 'youtube',
+        iconColor: '#EF4444',
+        onPress: () => {
+          onClose();
+          setTimeout(() => {
+            onOpenWatchTogether && onOpenWatchTogether();
+          }, 300);
+        },
+      },
+    ] : []),
     ...(isGlobalRoomManager ? [
       {
         id: 'stealth',
@@ -178,6 +194,20 @@ export default function RoomThreeDotModal({
       iconColor: '#EAB308', // Yellow
       onPress: onGatherFollowers,
     },
+    ...(hasVideoAccess ? [
+      {
+        id: 'watch_together_guest',
+        label: 'Video Mode 🎬',
+        icon: 'youtube',
+        iconColor: '#EF4444',
+        onPress: () => {
+          onClose();
+          setTimeout(() => {
+            onOpenWatchTogether && onOpenWatchTogether();
+          }, 300);
+        },
+      },
+    ] : []),
     ...(isGlobalRoomManager ? [
       {
         id: 'stealth',

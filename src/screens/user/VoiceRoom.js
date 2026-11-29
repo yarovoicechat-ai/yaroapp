@@ -28,6 +28,7 @@ import {
   KeyboardAvoidingView,
   Keyboard,
   Platform,
+  Clipboard,
   DeviceEventEmitter,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -129,6 +130,21 @@ const registerGiftAvatarPosition = (ref, receiverIds) => {
   });
 };
 
+export const sanitizeGiftName = (name) => {
+  if (!name || typeof name !== 'string') return 'Gift';
+  const clean = name.trim();
+  if (/^https?:\/\/|^\/|^file:|\.(png|jpg|jpeg|svga|webp|gif|mp4)$/i.test(clean)) {
+    const parts = clean.split(/[/\\]/);
+    const last = parts[parts.length - 1] || 'Gift';
+    const withoutExt = last.replace(/\.[^/.]+$/, '');
+    if (/^\d+$/.test(withoutExt) || withoutExt.length > 25) {
+      return 'Gift';
+    }
+    return withoutExt.charAt(0).toUpperCase() + withoutExt.slice(1);
+  }
+  return clean;
+};
+
 const hasPlayableGiftVisual = (payload) => {
   const nestedGift = payload?.gift && typeof payload.gift === 'object' ? payload.gift : {};
   const gift = {
@@ -138,7 +154,7 @@ const hasPlayableGiftVisual = (payload) => {
     image: nestedGift.image || payload?.giftImage || payload?.image,
     giftImage: nestedGift.giftImage || payload?.giftImage,
     icon: nestedGift.icon || payload?.giftIcon || payload?.icon,
-    name: nestedGift.name || payload?.giftName || payload?.name,
+    name: sanitizeGiftName(nestedGift.name || payload?.giftName || payload?.name),
   };
   const giftVisual = resolveGiftVisual(gift);
   return Boolean(
@@ -822,6 +838,8 @@ export default function VoiceRoomScreen() {
   const [seatActionModalVisible, setSeatActionModalVisible] = useState(false);
   const [inviteTargetSeatIndex, setInviteTargetSeatIndex] = useState(null);
   const [isChatBarExpanded, setIsChatBarExpanded] = useState(false);
+  const [selectedChatMessage, setSelectedChatMessage] = useState(null);
+  const [replyTargetMessage, setReplyTargetMessage] = useState(null);
   const isUserOnSeat = currentSeatIndex !== null && currentSeatIndex !== undefined && currentSeatIndex !== -1;
 
   useEffect(() => {
@@ -930,7 +948,7 @@ export default function VoiceRoomScreen() {
     diamondBalance,
     deductLocalBalance,
     onGiftSentSuccess: (data) => {
-      const giftName = data.gift?.name || 'Gift';
+      const giftName = sanitizeGiftName(data.gift?.name);
       const giftVisual = resolveGiftVisual(data.gift);
       const receiverNames = Array.isArray(data.receivers)
         ? data.receivers.map((r) => r.name).join(', ')
@@ -1046,8 +1064,8 @@ export default function VoiceRoomScreen() {
               type: 'gift',
               user: payload.sender.name || 'User',
               avatar: payload.sender.avatar || payload.sender.image || null,
-              gift: payload.gift.name || 'Gift',
-              giftName: payload.gift.name || 'Gift',
+              gift: sanitizeGiftName(payload.gift.name),
+              giftName: sanitizeGiftName(payload.gift.name),
               giftIcon: giftVisual.giftIcon,
               giftImage: giftVisual.giftImage || null,
               to: receiverText,
@@ -1239,7 +1257,22 @@ export default function VoiceRoomScreen() {
     }
   }, [currentTrack, startMusicMixing]);
 
+  const [dynamicVideoAccess, setDynamicVideoAccess] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    apiUtil.get('/user/profile').then(res => {
+      if (!alive) return;
+      const profile = res?.data?.data || res?.data?.user || res?.data;
+      if (profile && (profile.hasVideoAccess || profile.canWatchTogether || profile.videoAccess || profile.permissions?.hasVideoAccess)) {
+        setDynamicVideoAccess(true);
+      }
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
   const hasVideoAccess = Boolean(
+    dynamicVideoAccess ||
     user?.hasVideoAccess ||
     user?.canWatchTogether ||
     user?.videoAccess ||
@@ -1859,7 +1892,17 @@ export default function VoiceRoomScreen() {
       equippedBadges: Array.isArray(user?.equippedBadges) ? user.equippedBadges : [],
       text: trimmed,
       isBullet: isBulletMode,
+      ...(replyTargetMessage ? {
+        replyTo: {
+          id: replyTargetMessage.id,
+          user: replyTargetMessage.user || replyTargetMessage.senderName || 'User',
+          text: replyTargetMessage.text || replyTargetMessage.content || '',
+        },
+      } : {}),
     };
+    if (replyTargetMessage) {
+      setReplyTargetMessage(null);
+    }
 
     if (isBulletMode) {
       pendingBulletRef.current = { id: newMsg.id, text: trimmed, roomId: currentRoomId };
@@ -2317,7 +2360,7 @@ export default function VoiceRoomScreen() {
         roomUsers={onlineUsers}
         roomSeats={seats}
         currentUser={user}
-        onOpenGift={(targetUser) => {
+        onOpenGift={(targetUser, category = 'PK') => {
           if (!targetUser) return;
           const uid = String(targetUser.userId || targetUser.id || targetUser._id || '');
           giftHook.setSelectedReceivers([
@@ -2328,6 +2371,9 @@ export default function VoiceRoomScreen() {
               avatar: targetUser.avatar || targetUser.image || '',
             },
           ]);
+          if (giftHook?.setActiveCategory) {
+            giftHook.setActiveCategory(category || 'PK');
+          }
           setGiftModalVisible(true);
         }}
       />
@@ -2347,7 +2393,7 @@ export default function VoiceRoomScreen() {
           (seats?.[0]?.user && [String(user?._id || ''), String(user?.id || ''), String(user?.userId || '')].some(uid => uid && uid === String(seats[0].user.userId || seats[0].user.id || seats[0].user._id)))
         )}
         currentUser={user}
-        onOpenGift={(targetUser) => {
+        onOpenGift={(targetUser, category = 'PK') => {
           if (!targetUser) return;
           const uid = String(targetUser.userId || targetUser.id || targetUser._id || '');
           giftHook.setSelectedReceivers([
@@ -2358,6 +2404,9 @@ export default function VoiceRoomScreen() {
               avatar: targetUser.avatar || targetUser.coverImage || '',
             },
           ]);
+          if (giftHook?.setActiveCategory) {
+            giftHook.setActiveCategory(category || 'PK');
+          }
           setGiftModalVisible(true);
         }}
         onChatMessage={(text) => {
@@ -2541,18 +2590,25 @@ export default function VoiceRoomScreen() {
               );
             }
             return (
-              <ResponsiveChatBubble
-                availableWidth={chatContentWidth}
-                message={item}
-                sender={{ name: item.user, avatar: item.avatar }}
-                isVip={Boolean(item.isVip || item.vipLevel)}
-                isSvip={Boolean(item.isSvip || item.svipLevel)}
-                bubbleConfig={item.bubbleConfig}
-                onPressUser={(u) => {
-                  setSelectedProfileUser(u);
-                  setProfileModalVisible(true);
+              <TouchableOpacity
+                activeOpacity={0.88}
+                onLongPress={() => {
+                  setSelectedChatMessage(item);
                 }}
-              />
+              >
+                <ResponsiveChatBubble
+                  availableWidth={chatContentWidth}
+                  message={item}
+                  sender={{ name: item.user, avatar: item.avatar }}
+                  isVip={Boolean(item.isVip || item.vipLevel)}
+                  isSvip={Boolean(item.isSvip || item.svipLevel)}
+                  bubbleConfig={item.bubbleConfig}
+                  onPressUser={(u) => {
+                    setSelectedProfileUser(u);
+                    setProfileModalVisible(true);
+                  }}
+                />
+              </TouchableOpacity>
             );
           }}
         />
@@ -2806,61 +2862,166 @@ export default function VoiceRoomScreen() {
       {/* Single chat composer, positioned directly above the keyboard. */}
       {isChatBarExpanded && (
         <View style={[
-          styles.floatingChatInputBar,
+          styles.floatingChatInputBarContainer,
           {
             bottom: isKeyboardVisible
               ? keyboardLift
               : Math.max(6, (insets.bottom || 0) + 4),
           },
         ]}>
-          <TouchableOpacity
-            style={[styles.bulletToggleBtn, isBulletMode && styles.bulletToggleBtnActive]}
-            onPress={() => {
-              const next = !isBulletMode;
-              setIsBulletMode(next);
-            }}
-            activeOpacity={0.8}
-          >
-            <Text style={{ fontSize: 16 }}>🚀</Text>
-            {isBulletMode && <View style={styles.bulletActiveDot} />}
-          </TouchableOpacity>
-
-          <View style={styles.chatInputPill}>
-            <TextInput
-              ref={textInputRef}
-              style={styles.chatTextInput}
-              placeholder={isBulletMode ? 'Bullet message (1 coin)...' : 'Type a message...'}
-              placeholderTextColor="rgba(255, 255, 255, 0.45)"
-              value={inputText}
-              maxLength={500}
-              onChangeText={setInputText}
-              onSubmitEditing={handleSendMessage}
-              returnKeyType="send"
-              autoFocus
-            />
-            <TouchableOpacity onPress={handleSendMessage} disabled={sendingBullet} style={styles.sendMsgBtn} activeOpacity={0.85}>
-              <LinearGradient
-                colors={['#8B5CF6', '#6D28D9']}
-                style={styles.sendBtnGradient}
+          {/* WhatsApp-Style Reply Preview Bar */}
+          {Boolean(replyTargetMessage) && (
+            <View style={styles.replyPreviewHeader}>
+              <View style={styles.replyPreviewBarLine} />
+              <View style={{ flex: 1, paddingLeft: 8 }}>
+                <Text style={styles.replyPreviewUserText} numberOfLines={1}>
+                  Replying to {replyTargetMessage.user || replyTargetMessage.senderName || 'User'}
+                </Text>
+                <Text style={styles.replyPreviewSnippetText} numberOfLines={1}>
+                  {replyTargetMessage.text || replyTargetMessage.content || 'Message'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setReplyTargetMessage(null)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={{ padding: 4 }}
               >
-                {sendingBullet ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Icon name="send" size={13} color="#FFFFFF" />}
-              </LinearGradient>
+                <Icon name="close" size={16} color="#CBD5E1" />
+              </TouchableOpacity>
+            </View>
+          )}
+
+          <View style={styles.floatingChatInputBar}>
+            <TouchableOpacity
+              style={[styles.bulletToggleBtn, isBulletMode && styles.bulletToggleBtnActive]}
+              onPress={() => {
+                const next = !isBulletMode;
+                setIsBulletMode(next);
+              }}
+              activeOpacity={0.8}
+            >
+              <Text style={{ fontSize: 16 }}>🚀</Text>
+              {isBulletMode && <View style={styles.bulletActiveDot} />}
+            </TouchableOpacity>
+
+            <View style={styles.chatInputPill}>
+              <TextInput
+                ref={textInputRef}
+                style={styles.chatTextInput}
+                placeholder={isBulletMode ? 'Bullet message (1 coin)...' : 'Type a message...'}
+                placeholderTextColor="rgba(255, 255, 255, 0.45)"
+                value={inputText}
+                maxLength={500}
+                onChangeText={setInputText}
+                onSubmitEditing={handleSendMessage}
+                returnKeyType="send"
+                autoFocus
+              />
+              <TouchableOpacity onPress={handleSendMessage} disabled={sendingBullet} style={styles.sendMsgBtn} activeOpacity={0.85}>
+                <LinearGradient
+                  colors={['#8B5CF6', '#6D28D9']}
+                  style={styles.sendBtnGradient}
+                >
+                  {sendingBullet ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Icon name="send" size={13} color="#FFFFFF" />}
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              onPress={() => {
+                setIsChatBarExpanded(false);
+                Keyboard.dismiss();
+              }}
+              style={{ paddingHorizontal: 6 }}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              activeOpacity={0.8}
+            >
+              <Icon name="close-circle" size={22} color="rgba(255, 255, 255, 0.7)" />
             </TouchableOpacity>
           </View>
-
-          <TouchableOpacity
-            onPress={() => {
-              setIsChatBarExpanded(false);
-              Keyboard.dismiss();
-            }}
-            style={{ paddingHorizontal: 6 }}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            activeOpacity={0.8}
-          >
-            <Icon name="close-circle" size={22} color="rgba(255, 255, 255, 0.7)" />
-          </TouchableOpacity>
         </View>
       )}
+
+      {/* MESSAGE CONTEXT ACTION MODAL (COPY, REPLY, DELETE) */}
+      <Modal
+        visible={Boolean(selectedChatMessage)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedChatMessage(null)}
+      >
+        <TouchableOpacity
+          style={styles.messageActionBackdrop}
+          activeOpacity={1}
+          onPress={() => setSelectedChatMessage(null)}
+        >
+          <View style={styles.messageActionSheet}>
+            <View style={styles.messageActionHeader}>
+              <Text style={styles.messageActionTitle} numberOfLines={1}>
+                {selectedChatMessage?.user || selectedChatMessage?.senderName || 'Message'}
+              </Text>
+              <Text style={styles.messageActionPreview} numberOfLines={2}>
+                "{selectedChatMessage?.text || selectedChatMessage?.content || ''}"
+              </Text>
+            </View>
+
+            {/* 1. Copy Message */}
+            <TouchableOpacity
+              style={styles.messageActionBtn}
+              onPress={() => {
+                const txt = selectedChatMessage?.text || selectedChatMessage?.content || '';
+                Clipboard.setString(txt);
+                setSelectedChatMessage(null);
+                AlertService.show('Copied', 'Message copied to clipboard', 'info');
+              }}
+            >
+              <MaterialCommunityIcons name="content-copy" size={20} color="#38BDF8" style={{ marginRight: 12 }} />
+              <Text style={styles.messageActionBtnText}>Copy Text</Text>
+            </TouchableOpacity>
+
+            {/* 2. WhatsApp-Style Reply */}
+            <TouchableOpacity
+              style={styles.messageActionBtn}
+              onPress={() => {
+                const target = selectedChatMessage;
+                setSelectedChatMessage(null);
+                setReplyTargetMessage(target);
+                setIsChatBarExpanded(true);
+                setTimeout(() => textInputRef.current?.focus(), 150);
+              }}
+            >
+              <MaterialCommunityIcons name="reply" size={22} color="#A78BFA" style={{ marginRight: 12 }} />
+              <Text style={styles.messageActionBtnText}>Reply</Text>
+            </TouchableOpacity>
+
+            {/* 3. Delete Message */}
+            {Boolean(
+              isRoomOwner ||
+              isCurrentUserAdmin ||
+              String(selectedChatMessage?.senderId || selectedChatMessage?.userId) === String(user?._id || user?.userId || user?.id)
+            ) && (
+              <TouchableOpacity
+                style={styles.messageActionBtn}
+                onPress={() => {
+                  const msgId = selectedChatMessage?.id;
+                  setChatMessages(prev => prev.filter(m => m.id !== msgId));
+                  setSelectedChatMessage(null);
+                  AlertService.show('Deleted', 'Message deleted', 'info');
+                }}
+              >
+                <MaterialCommunityIcons name="delete-outline" size={20} color="#EF4444" style={{ marginRight: 12 }} />
+                <Text style={[styles.messageActionBtnText, { color: '#EF4444' }]}>Delete Message</Text>
+              </TouchableOpacity>
+            )}
+
+            <TouchableOpacity
+              style={[styles.messageActionBtn, { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.08)', marginTop: 4 }]}
+              onPress={() => setSelectedChatMessage(null)}
+            >
+              <Text style={[styles.messageActionBtnText, { color: '#94A3B8', textAlign: 'center', width: '100%' }]}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       {/* Flying Bullet Messages (Danmaku "udte udte jaye") Overlay */}
       {bulletMessages.length > 0 && (
@@ -2949,7 +3110,7 @@ export default function VoiceRoomScreen() {
         onLockSeats={toggleLockAllSeats}
         onClearChat={clearChat}
         onOpenMusic={() => {
-          if (isCurrentUserAdmin) setMusicModalVisible(true);
+          setMusicModalVisible(true);
         }}
         onOpenSeatSettings={() => setSeatLayoutModalVisible(true)}
         onOpenThemeModal={() => setThemeModalVisible(true)}
@@ -3047,6 +3208,18 @@ export default function VoiceRoomScreen() {
         onClose={() => setToolsModalVisible(false)}
         canModerate={isCurrentUserAdmin}
         isRoomOwner={isRoomOwner}
+        hasVideoAccess={hasVideoAccess}
+        onOpenWatchTogether={() => {
+          if (!hasVideoAccess) {
+            AlertService.show(
+              'Video Access Restricted',
+              'You do not have permission to start Video Mode. Please ask room host or administrator.',
+              'warning'
+            );
+            return;
+          }
+          setYtSearchModalVisible(true);
+        }}
         onOpenPK={() => setPkPanelTrigger(prev => prev + 1)}
         onOpenCrossRoomPK={() => setCrossRoomPkModalVisible(true)}
         onOpenCalculator={handleOpenCalculator}
@@ -5798,6 +5971,86 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(239, 68, 68, 0.2)',
     borderWidth: 1.5,
     borderColor: '#EF4444',
+  },
+  floatingChatInputBarContainer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    zIndex: 120,
+    elevation: 16,
+  },
+  replyPreviewHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.95)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(56, 189, 248, 0.3)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  replyPreviewBarLine: {
+    width: 3,
+    height: 28,
+    backgroundColor: '#38BDF8',
+    borderRadius: 2,
+  },
+  replyPreviewUserText: {
+    color: '#38BDF8',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  replyPreviewSnippetText: {
+    color: 'rgba(255, 255, 255, 0.75)',
+    fontSize: 11,
+    marginTop: 1,
+  },
+  messageActionBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    justifyContent: 'flex-end',
+  },
+  messageActionSheet: {
+    backgroundColor: '#0F172A',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  messageActionHeader: {
+    paddingBottom: 12,
+    marginBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  messageActionTitle: {
+    color: '#F8FAFC',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  messageActionPreview: {
+    color: '#94A3B8',
+    fontSize: 12,
+    marginTop: 3,
+    fontStyle: 'italic',
+  },
+  messageActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+  },
+  messageActionBtnText: {
+    color: '#F1F5F9',
+    fontSize: 14,
+    fontWeight: '700',
   },
   floatingChatInputBar: {
     position: 'absolute',

@@ -21,6 +21,7 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import { apiUtil } from '../../utils/apiUtil';
 import { getSocket } from '../../sockets';
 import { normalizePKRoomId, roomPKView } from '../../utils/roomPkState';
+import { giftMatchesCategory } from '../../utils/giftCatalog';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -123,10 +124,19 @@ export default function RoomPKPanel({
     const totalSeatsCount = Math.max(roomSeats?.length || 0, 10);
     for (let i = 0; i < totalSeatsCount; i++) {
       const seat = (roomSeats || []).find(s => (s?.seatIndex ?? s?.index) === i) || (roomSeats || [])[i];
-      const u = seat?.user || seat?.userInfo || (seat?.userId ? seat : null);
-      if (seat && u && (u.userId || u.id || u._id || u.name)) {
-        const uid = String(u.userId || u.id || u._id || '');
-        const isMe = [String(u._id || ''), String(u.id || ''), String(u.userId || '')].some(id => id && myIds.has(id));
+      let u = seat?.user || seat?.userInfo;
+      const rawId = typeof u === 'string' ? u : (u?._id || u?.id || u?.userId || seat?.userId || seat?.id);
+      let resolvedUser = typeof u === 'object' && u !== null ? u : null;
+      if (!resolvedUser && rawId) {
+        resolvedUser = (roomUsers || []).find(usr => String(usr._id || usr.id || usr.userId) === String(rawId));
+      }
+      if (!resolvedUser && rawId) {
+        resolvedUser = { id: rawId, _id: rawId, userId: rawId, name: seat?.name || `Seat ${i + 1}` };
+      }
+
+      if (seat && resolvedUser && (resolvedUser.userId || resolvedUser.id || resolvedUser._id || resolvedUser.name)) {
+        const uid = String(resolvedUser.userId || resolvedUser.id || resolvedUser._id || '');
+        const isMe = [String(resolvedUser._id || ''), String(resolvedUser.id || ''), String(resolvedUser.userId || '')].some(id => id && myIds.has(id));
         list.push({
           seatNumber: i + 1,
           seatIndex: i,
@@ -134,10 +144,10 @@ export default function RoomPKPanel({
           isMe,
           user: {
             id: uid,
-            _id: u._id || u.id,
-            userId: u.userId || uid,
-            name: isMe ? 'You' : (u.name || `User ${i + 1}`),
-            avatar: u.avatar || u.image || u.profilePic || '',
+            _id: resolvedUser._id || resolvedUser.id || uid,
+            userId: resolvedUser.userId || uid,
+            name: isMe ? 'You' : (resolvedUser.name || resolvedUser.nickname || `User ${i + 1}`),
+            avatar: resolvedUser.avatar || resolvedUser.image || resolvedUser.profilePic || '',
             seatIndex: i,
           },
         });
@@ -564,26 +574,30 @@ export default function RoomPKPanel({
                       </TouchableOpacity>
                     </View>
 
-                    {/* Member display */}
-                    <View style={styles.floatingTeamMemberRow}>
-                      <Text style={styles.floatingTeamRank}>1</Text>
-                      <Image
-                        source={
-                          (teamSubTab === 'yellow' ? match?.teamA?.[0]?.avatar : match?.teamB?.[0]?.avatar)
-                            ? { uri: teamSubTab === 'yellow' ? match?.teamA?.[0]?.avatar : match?.teamB?.[0]?.avatar }
-                            : require('../../assets/avtar.webp')
-                        }
-                        style={styles.floatingTeamMemberAvatar}
-                      />
-                      <View style={styles.floatingTeamMemberScorePill}>
-                        <View style={styles.miniPkCoinSmall}>
-                          <Text style={styles.miniPkCoinSmallText}>PK</Text>
+                    {/* Member display - Renders all team members */}
+                    <ScrollView style={{ maxHeight: 110 }} showsVerticalScrollIndicator={false}>
+                      {((teamSubTab === 'yellow' ? match?.teamA : match?.teamB) || []).map((member, idx) => (
+                        <View key={member?.userId || member?.id || idx} style={[styles.floatingTeamMemberRow, idx > 0 && { marginTop: 4 }]}>
+                          <Text style={styles.floatingTeamRank}>{idx + 1}</Text>
+                          <Image
+                            source={
+                              member?.avatar
+                                ? { uri: member?.avatar }
+                                : require('../../assets/avtar.webp')
+                            }
+                            style={styles.floatingTeamMemberAvatar}
+                          />
+                          <View style={styles.floatingTeamMemberScorePill}>
+                            <View style={styles.miniPkCoinSmall}>
+                              <Text style={styles.miniPkCoinSmallText}>PK</Text>
+                            </View>
+                            <Text style={styles.floatingTeamMemberScoreText}>
+                              {member?.score || 0}
+                            </Text>
+                          </View>
                         </View>
-                        <Text style={styles.floatingTeamMemberScoreText}>
-                          {teamSubTab === 'yellow' ? (match?.teamA?.[0]?.score || 0) : (match?.teamB?.[0]?.score || 0)}
-                        </Text>
-                      </View>
-                    </View>
+                      ))}
+                    </ScrollView>
                   </View>
                 </View>
               ) : (
@@ -745,7 +759,7 @@ export default function RoomPKPanel({
                     style={styles.supportButton}
                     onPress={() => {
                       setShowLiveBattleModal(false);
-                      onOpenGift && onOpenGift(match?.participantA);
+                      onOpenGift && onOpenGift(match?.participantA || match?.teamA?.[0], 'PK');
                     }}
                     activeOpacity={0.85}
                   >
@@ -786,7 +800,7 @@ export default function RoomPKPanel({
                     style={styles.supportButton}
                     onPress={() => {
                       setShowLiveBattleModal(false);
-                      onOpenGift && onOpenGift(match?.participantB);
+                      onOpenGift && onOpenGift(match?.participantB || match?.teamB?.[0], 'PK');
                     }}
                     activeOpacity={0.85}
                   >
@@ -1317,15 +1331,15 @@ export default function RoomPKPanel({
                   setGiftPickerVisible(false);
                 }}
               >
-                <Text style={{ fontSize: 26, marginVertical: 6 }}>✨</Text>
-                <Text style={styles.pickerGiftName}>All Gifts</Text>
+                <Text style={{ fontSize: 26, marginVertical: 6 }}>⚔️</Text>
+                <Text style={styles.pickerGiftName}>All PK Gifts</Text>
                 <Text style={styles.pickerGiftPrice}>Any</Text>
               </TouchableOpacity>
-              {giftCatalog.map(g => {
+              {giftCatalog.filter(g => giftMatchesCategory(g, 'pk')).map(g => {
                 const isSel = selectedGift?._id === g._id || selectedGift?.id === g._id;
                 return (
                   <TouchableOpacity
-                    key={g._id}
+                    key={g._id || g.id}
                     style={[styles.pickerGiftItem, isSel && styles.pickerGiftItemSelected]}
                     onPress={() => {
                       setSelectedGift(g);

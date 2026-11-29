@@ -129,8 +129,25 @@ export default function FloatingMusicWidget({
             </Text>
           </View>
 
-          {/* Controls: Change Song (Next) & Stop */}
+          {/* Controls: Play/Pause, Next Track, Close/Stop */}
           <View style={styles.controlsRow}>
+            {/* Play/Pause Button */}
+            <TouchableOpacity
+              onPress={(e) => {
+                e.stopPropagation();
+                onTogglePlay && onTogglePlay();
+              }}
+              style={styles.controlBtn}
+              hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
+              activeOpacity={0.75}
+            >
+              <MaterialCommunityIcons
+                name={isPlaying ? 'pause-circle' : 'play-circle'}
+                size={24}
+                color="#38BDF8"
+              />
+            </TouchableOpacity>
+
             {/* Change Song Button */}
             <TouchableOpacity
               onPress={(e) => {
@@ -144,7 +161,7 @@ export default function FloatingMusicWidget({
               <MaterialCommunityIcons name="skip-next" size={24} color="#FBBF24" />
             </TouchableOpacity>
 
-            {/* Stop Music Button */}
+            {/* Stop & Close Music Button */}
             <TouchableOpacity
               onPress={(e) => {
                 e.stopPropagation();
@@ -154,7 +171,7 @@ export default function FloatingMusicWidget({
               hitSlop={{ top: 10, bottom: 10, left: 6, right: 10 }}
               activeOpacity={0.75}
             >
-              <MaterialCommunityIcons name="stop-circle" size={24} color="#EF4444" />
+              <MaterialCommunityIcons name="close-circle" size={24} color="#EF4444" />
             </TouchableOpacity>
           </View>
         </LinearGradient>

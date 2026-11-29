@@ -31,6 +31,7 @@ import { ROOM_CATEGORY_TAGS, ROOM_SEAT_OPTIONS } from '../../constants/party';
 import AdminBannerCarousel from '../../components/AdminBannerCarousel';
 import CountryPickerModal from '../../components/party/CountryPickerModal';
 import CreateRoomModal from '../../components/party/CreateRoomModal';
+import DailyCheckinModal from '../../components/party/DailyCheckinModal';
 import RoomLockModal from '../../components/room/RoomLockModal';
 import SvgaView from '../../components/SvgaView';
 
@@ -99,6 +100,24 @@ export default function PartyScreen() {
   const [selectedCountry, setSelectedCountry] = useState('');
   const [countryPickerVisible, setCountryPickerVisible] = useState(false);
   const [countrySearch, setCountrySearch] = useState('');
+
+  // Daily Sign-In & Task Check-In State
+  const [dailyCheckinVisible, setDailyCheckinVisible] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const lastDate = await AsyncStorage.getItem('@daily_checkin_last_date');
+        if (lastDate !== todayStr) {
+          // User just entered app: show daily task reward / sign-in claim popup
+          setTimeout(() => {
+            setDailyCheckinVisible(true);
+          }, 1200);
+        }
+      } catch (_) {}
+    })();
+  }, []);
 
   // Go Live Room Creation Modal State
   const [goLiveModalVisible, setGoLiveModalVisible] = useState(false);
@@ -654,11 +673,30 @@ export default function PartyScreen() {
           setCountryPickerVisible(false);
         }}
       />
-      {/* FLOATING "GO LIVE" BUTTON (JUST ABOVE BOTTOM TAB BAR) */}
+      {/* FLOATING "DAILY TASK" & "GO LIVE" BUTTONS (JUST ABOVE BOTTOM TAB BAR) */}
       <View
         pointerEvents="box-none"
         style={[styles.floatingGoLiveWrapper, { bottom: bottomTabBarPadding + 14 }]}
       >
+        {/* Daily Task Button (Placed Right Above Go Live) */}
+        <TouchableOpacity
+          activeOpacity={0.88}
+          style={styles.floatingDailyTaskBtn}
+          onPress={() => setDailyCheckinVisible(true)}
+        >
+          <LinearGradient
+            colors={['#F59E0B', '#EF4444', '#EC4899']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.floatingDailyTaskGradient}
+          >
+            <MaterialCommunityIcons name="calendar-check" size={18} color="#FFF" style={{ marginRight: 5 }} />
+            <Text style={styles.floatingDailyTaskText}>Daily Task</Text>
+            <View style={styles.dailyTaskDot} />
+          </LinearGradient>
+        </TouchableOpacity>
+
+        {/* Go Live Button */}
         <TouchableOpacity
           activeOpacity={0.88}
           style={styles.floatingGoLiveBtn}
@@ -678,6 +716,14 @@ export default function PartyScreen() {
           </LinearGradient>
         </TouchableOpacity>
       </View>
+
+      {/* Daily Sign-In & Task Check-In Reward Modal */}
+      <DailyCheckinModal
+        visible={dailyCheckinVisible}
+        onClose={() => setDailyCheckinVisible(false)}
+        onOpenTasks={() => navigation.navigate('TasksScreen')}
+        user={user}
+      />
 
       {/* ============================================================== */}
       {/* GO LIVE: CREATE VOICE PARTY ROOM MODAL                          */}
@@ -1131,6 +1177,36 @@ const styles = StyleSheet.create({
     right: 18,
     alignItems: 'flex-end',
     zIndex: 999,
+    gap: 10,
+  },
+  floatingDailyTaskBtn: {
+    borderRadius: 24,
+    overflow: 'hidden',
+    shadowColor: '#F59E0B',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.45,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  floatingDailyTaskGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 24,
+  },
+  floatingDailyTaskText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
+  dailyTaskDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#FDE047',
+    marginLeft: 6,
   },
   floatingGoLiveBtn: {
     borderRadius: 30,

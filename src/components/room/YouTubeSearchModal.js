@@ -134,6 +134,35 @@ export default function YouTubeSearchModal({
           </View>
         </View>
 
+        {/* Quick Filter Category Pills */}
+        <View style={{ marginBottom: 6 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryPillsScroll}>
+            {['All', 'Trending', 'Hindi Hits', 'Punjabi', 'Party Songs', 'Romantic', 'Arijit Singh', 'Honey Singh', 'Lo-Fi', 'English'].map((cat) => (
+              <TouchableOpacity
+                key={cat}
+                style={[
+                  styles.categoryPill,
+                  (searchQuery === cat || (!searchQuery && cat === 'All')) && styles.categoryPillActive,
+                ]}
+                onPress={() => {
+                  const query = cat === 'All' ? '' : cat;
+                  setSearchQuery(query);
+                  fetchVideos(query);
+                }}
+              >
+                <Text
+                  style={[
+                    styles.categoryPillText,
+                    (searchQuery === cat || (!searchQuery && cat === 'All')) && styles.categoryPillTextActive,
+                  ]}
+                >
+                  {cat}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+
         {/* Section Heading */}
         <View style={styles.sectionHeadingRow}>
           <Text style={styles.sectionHeadingText}>
@@ -239,6 +268,32 @@ const styles = StyleSheet.create({
   searchBarContainer: {
     paddingHorizontal: 16,
     paddingVertical: 12,
+  },
+  categoryPillsScroll: {
+    paddingHorizontal: 16,
+    gap: 8,
+    paddingBottom: 6,
+  },
+  categoryPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 18,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  categoryPillActive: {
+    backgroundColor: '#EF4444',
+    borderColor: '#DC2626',
+  },
+  categoryPillText: {
+    color: '#475569',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  categoryPillTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '800',
   },
   searchInputRow: {
     flexDirection: 'row',

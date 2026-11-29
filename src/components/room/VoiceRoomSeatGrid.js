@@ -159,15 +159,15 @@ export default function VoiceRoomSeatGrid({
                       {seat.isLocked ? (
                         <Image
                           source={getDefaultSeatLockImage()}
-                          style={{ width: 56, height: 56, borderRadius: 28 }}
-                          resizeMode="cover"
+                          style={{ width: 56, height: 56 }}
+                          resizeMode="contain"
                         />
                       ) : activeSeatSkin?.animationUrl ? (
                         <SvgaView
                           source={activeSeatSkin.animationUrl}
                           fallbackImage={activeSeatSkin.imageUrl || getDefaultSeatMicImage()}
-                          style={{ width: 56, height: 56, borderRadius: 28 }}
-                          resizeMode="cover"
+                          style={{ width: 56, height: 56 }}
+                          resizeMode="contain"
                         />
                       ) : (
                         <Image
@@ -176,8 +176,8 @@ export default function VoiceRoomSeatGrid({
                               ? { uri: activeSeatSkin.imageUrl }
                               : getDefaultSeatMicImage()
                           }
-                          style={{ width: 56, height: 56, borderRadius: 28 }}
-                          resizeMode="cover"
+                          style={{ width: 56, height: 56 }}
+                          resizeMode="contain"
                         />
                       )}
                     </View>
@@ -298,9 +298,8 @@ export default function VoiceRoomSeatGrid({
                             style={{
                               width: circleSize,
                               height: circleSize,
-                              borderRadius: circleSize / 2,
                             }}
-                            resizeMode="cover"
+                            resizeMode="contain"
                           />
                         ) : activeSeatSkin?.animationUrl ? (
                           <SvgaView
@@ -309,9 +308,8 @@ export default function VoiceRoomSeatGrid({
                             style={{
                               width: circleSize,
                               height: circleSize,
-                              borderRadius: circleSize / 2,
                             }}
-                            resizeMode="cover"
+                            resizeMode="contain"
                           />
                         ) : (
                           <Image
@@ -323,9 +321,8 @@ export default function VoiceRoomSeatGrid({
                             style={{
                               width: circleSize,
                               height: circleSize,
-                              borderRadius: circleSize / 2,
                             }}
-                            resizeMode="cover"
+                            resizeMode="contain"
                           />
                         )}
                       </View>

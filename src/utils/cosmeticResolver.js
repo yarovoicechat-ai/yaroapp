@@ -300,11 +300,6 @@ export const DEFAULT_ROOM_BG = require('../assets/backgraund/default_room_bg.png
 // HD Seat Skin Assets
 export const DEFAULT_SEAT_IMAGE = require('../assets/seats/default_seat.png');
 export const LOCK_SEAT_IMAGE = require('../assets/seats/lock_seat.png');
-export const GOLDEN_THRONE_SEAT_IMAGE = require('../assets/seats/golden_throne.jpg');
-export const CYBER_POD_SEAT_IMAGE = require('../assets/seats/cyber_pod.jpg');
-export const LOTUS_THRONE_SEAT_IMAGE = require('../assets/seats/lotus_throne.jpg');
-export const PHOENIX_FIRE_SEAT_IMAGE = require('../assets/seats/phoenix_fire.jpg');
-export const MERMAID_PEARL_SEAT_IMAGE = require('../assets/seats/mermaid_pearl.jpg');
 
 let dynamicDefaultSeatMicImage = '';
 let dynamicDefaultSeatLockImage = '';
@@ -341,11 +336,6 @@ export const getDefaultRoomThemeImage = () => {
 export const SEAT_SKIN_ASSETS = {
   default: DEFAULT_SEAT_IMAGE,
   lock: LOCK_SEAT_IMAGE,
-  golden_throne: GOLDEN_THRONE_SEAT_IMAGE,
-  cyber_pod: CYBER_POD_SEAT_IMAGE,
-  lotus_throne: LOTUS_THRONE_SEAT_IMAGE,
-  phoenix_fire: PHOENIX_FIRE_SEAT_IMAGE,
-  mermaid_pearl: MERMAID_PEARL_SEAT_IMAGE,
 };
 
 // Purchasable themes/skins come from the API; only code-native defaults live here.
@@ -364,97 +354,22 @@ export const DEFAULT_ROOM_THEME = {
 export const DEFAULT_SEAT_SKIN = {
   id: 'default',
   itemId: 'default',
-  name: 'Golden Orb VIP Seat',
+  name: 'Default Seat',
   seatSkinType: 'default',
   imageUrl: DEFAULT_SEAT_IMAGE,
   image: DEFAULT_SEAT_IMAGE,
-  icon: 'chair-rolling',
-  previewColor: '#F59E0B',
-  borderColor: 'rgba(245, 158, 11, 0.85)',
-  bgColor: 'rgba(245, 158, 11, 0.20)',
-  ringColors: ['#F59E0B', '#FBBF24'],
-  desc: 'Royal Golden Armchair inside glowing crystal orb with golden reflections.',
+  icon: 'microphone',
+  previewColor: '#4B5563',
+  borderColor: 'rgba(75, 85, 99, 0.85)',
+  bgColor: 'rgba(75, 85, 99, 0.20)',
+  ringColors: ['#4B5563', '#9CA3AF'],
+  desc: 'Default Yaro room seat microphone skin',
   isPreset: true,
   isFree: true,
 };
 
 export const SEAT_SKIN_CATALOG = [
   DEFAULT_SEAT_SKIN,
-  {
-    id: 'golden_throne',
-    itemId: 'golden_throne',
-    name: 'Imperial Gold Throne',
-    seatSkinType: 'golden_throne',
-    imageUrl: GOLDEN_THRONE_SEAT_IMAGE,
-    image: GOLDEN_THRONE_SEAT_IMAGE,
-    icon: 'crown',
-    previewColor: '#F59E0B',
-    borderColor: 'rgba(245, 158, 11, 0.85)',
-    bgColor: 'rgba(245, 158, 11, 0.22)',
-    ringColors: ['#F59E0B', '#FBBF24'],
-    desc: 'Majestic 24k golden throne with carved royal lions, floating crown, and ruby velvet.',
-    isPreset: true,
-  },
-  {
-    id: 'cyber_pod',
-    itemId: 'cyber_pod',
-    name: 'Cyber Neon Pod',
-    seatSkinType: 'cyber_pod',
-    imageUrl: CYBER_POD_SEAT_IMAGE,
-    image: CYBER_POD_SEAT_IMAGE,
-    icon: 'lightning-bolt',
-    previewColor: '#06B6D4',
-    borderColor: 'rgba(6, 182, 212, 0.85)',
-    bgColor: 'rgba(6, 182, 212, 0.22)',
-    ringColors: ['#06B6D4', '#22D3EE'],
-    desc: 'Futuristic floating neon gaming pod with interactive soundwave visualization rings.',
-    isPreset: true,
-  },
-  {
-    id: 'lotus_throne',
-    itemId: 'lotus_throne',
-    name: 'Emerald Lotus Throne',
-    seatSkinType: 'lotus_throne',
-    imageUrl: LOTUS_THRONE_SEAT_IMAGE,
-    image: LOTUS_THRONE_SEAT_IMAGE,
-    icon: 'flower',
-    previewColor: '#10B981',
-    borderColor: 'rgba(16, 185, 129, 0.85)',
-    bgColor: 'rgba(16, 185, 129, 0.22)',
-    ringColors: ['#10B981', '#34D399'],
-    desc: 'Ethereal glowing jade crystal lotus blossom throne with celestial runes.',
-    isPreset: true,
-  },
-  {
-    id: 'phoenix_fire',
-    itemId: 'phoenix_fire',
-    name: 'Phoenix Dragon Throne',
-    seatSkinType: 'phoenix_fire',
-    imageUrl: PHOENIX_FIRE_SEAT_IMAGE,
-    image: PHOENIX_FIRE_SEAT_IMAGE,
-    icon: 'fire',
-    previewColor: '#EF4444',
-    borderColor: 'rgba(239, 68, 68, 0.85)',
-    bgColor: 'rgba(239, 68, 68, 0.22)',
-    ringColors: ['#EF4444', '#F59E0B'],
-    desc: 'Legendary sovereign throne sculpted with fiery dragon wings and blazing phoenix flames.',
-    isPreset: true,
-  },
-  {
-    id: 'mermaid_pearl',
-    itemId: 'mermaid_pearl',
-    name: 'Mermaid Pearl Seashell',
-    seatSkinType: 'mermaid_pearl',
-    imageUrl: MERMAID_PEARL_SEAT_IMAGE,
-    image: MERMAID_PEARL_SEAT_IMAGE,
-    icon: 'water',
-    previewColor: '#38BDF8',
-    borderColor: 'rgba(56, 189, 248, 0.85)',
-    bgColor: 'rgba(56, 189, 248, 0.22)',
-    ringColors: ['#38BDF8', '#818CF8'],
-    desc: 'Oceanic pearl oyster seashell throne with aquamarine water crystals and golden coral.',
-    isPreset: true,
-  },
 ];
 
 export const ROOM_THEME_CATALOG = [

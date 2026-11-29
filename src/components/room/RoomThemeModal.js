@@ -433,10 +433,10 @@ function RoomThemeModalInner({
                         <Image
                           source={imageSource}
                           style={styles.previewImage}
-                          resizeMode="cover"
+                          resizeMode="contain"
                         />
                       ) : (
-                        <MaterialCommunityIcons name={item.icon || 'chair-rolling'} size={52} color={item.previewColor || '#F59E0B'} />
+                        <MaterialCommunityIcons name={item.icon || 'microphone'} size={52} color={item.previewColor || '#9CA3AF'} />
                       )}
                       {isCurrentInUse && (
                         <View style={styles.inUseBadge}>

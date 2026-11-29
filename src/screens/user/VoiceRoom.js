@@ -3405,7 +3405,7 @@ export default function VoiceRoomScreen() {
 
       {/* MODAL: IN-ROOM MUSIC PLAYER MODAL */}
       <RoomMusicModal
-        visible={musicModalVisible && isCurrentUserAdmin}
+        visible={musicModalVisible}
         onClose={() => setMusicModalVisible(false)}
         isMusicPlaying={isMusicPlaying}
         isMusicLoading={isMusicLoading}
@@ -3417,20 +3417,20 @@ export default function VoiceRoomScreen() {
         bassLevel={bassLevel}
         micVolume={micVolume}
         onPlayTrack={(...args) => {
-          if (isCurrentUserAdmin) startMusicMixing(...args);
+          startMusicMixing(...args);
         }}
         onPauseTrack={() => {
-          if (isCurrentUserAdmin) pauseMusicMixing();
+          pauseMusicMixing();
         }}
         onResumeTrack={() => {
-          if (isCurrentUserAdmin) resumeMusicMixing();
+          resumeMusicMixing();
         }}
         onStopTrack={stopMusicMixing}
         onSetMusicVolume={(volume) => {
-          if (isCurrentUserAdmin) setMusicVolume(volume);
+          setMusicVolume(volume);
         }}
         onSetBassLevel={(level) => {
-          if (isCurrentUserAdmin) setBassLevel(level);
+          setBassLevel(level);
         }}
         registerOnSongEnded={registerOnSongEnded}
         onSetMicVolume={setMicVolume}

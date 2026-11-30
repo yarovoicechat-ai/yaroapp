@@ -343,9 +343,11 @@ export default function VoiceRoomScreen() {
   const [roomInboxModalVisible, setRoomInboxModalVisible] = useState(false);
   const { unreadCount: inboxUnreadCount } = useInboxMessages();
 
+  const currentRoomId = activeRoom?.id || activeRoom?.roomId || room?.id || room?.roomId || route?.params?.roomId || '';
+  const activeRoomId = currentRoomId;
+
   // Periodic on-mic heartbeat for Room Tasks (10 min, 30 min, 120 min)
   useEffect(() => {
-    const activeRoomId = room?.id || room?.roomId || route?.params?.roomId;
     if (!isUserOnSeat || isMuted || !activeRoomId) return;
 
     const micHeartbeatInterval = setInterval(() => {
@@ -353,11 +355,10 @@ export default function VoiceRoomScreen() {
     }, 60000);
 
     return () => clearInterval(micHeartbeatInterval);
-  }, [isUserOnSeat, isMuted, room?.id, room?.roomId, route?.params?.roomId]);
+  }, [isUserOnSeat, isMuted, activeRoomId]);
 
   // Periodic stay heartbeat for Fan Club EXP (1 min stay = 10 EXP)
   useEffect(() => {
-    const activeRoomId = currentRoomId || room?.id || room?.roomId || route?.params?.roomId;
     if (!activeRoomId) return;
 
     const stayInterval = setInterval(() => {
@@ -365,7 +366,7 @@ export default function VoiceRoomScreen() {
     }, 60000);
 
     return () => clearInterval(stayInterval);
-  }, [currentRoomId, room?.id, room?.roomId, route?.params?.roomId]);
+  }, [activeRoomId]);
 
   // Android Keyboard Tracker for clean chat positioning
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -899,7 +900,6 @@ export default function VoiceRoomScreen() {
   const { activeAnimation, completeAnimation, enqueue: enqueueGiftAnimation, clearQueue: clearGiftQueue } = useGiftQueue();
   const [roomGiftNotifications, setRoomGiftNotifications] = useState([]);
 
-  const currentRoomId = activeRoom?.id || activeRoom?.roomId || room?.id || room?.roomId || '';
   useEffect(() => {
     clearGiftQueue();
     setReactions([]);

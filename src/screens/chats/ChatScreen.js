@@ -27,6 +27,8 @@ import {
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/MaterialIcons';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
 import { apiUtil } from '../../utils/apiUtil';
 import { AuthContext } from '../../context/AuthProvider';
@@ -843,6 +845,154 @@ const Massage = ({ route }) => {
                       </Text>
                       {!!msgTime && <Text style={styles.giftMessageTime}>{msgTime}</Text>}
                     </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            }
+
+            // 🔗 RICH SHARE PREVIEW CARD (ROOM / USER PROFILE SHARE)
+            const isShareMsg = msg.type === 'share' || Boolean(msg.shareData) || (
+              typeof msg.content === 'string' && (msg.content.includes('yaroapp.in/room/') || msg.content.includes('yaroapp.in/user/'))
+            );
+
+            if (isShareMsg) {
+              const rawShare = msg.shareData || {};
+              let kind = rawShare.kind;
+              let targetId = rawShare.id;
+              let targetName = rawShare.name;
+              let targetImage = rawShare.image;
+
+              if (!kind) {
+                const roomMatch = msg.content?.match(/yaroapp\.in\/room\/([a-zA-Z0-9_-]+)/);
+                const userMatch = msg.content?.match(/yaroapp\.in\/user\/([a-zA-Z0-9_-]+)/);
+                if (roomMatch) {
+                  kind = 'room';
+                  targetId = roomMatch[1];
+                  const nameMatch = msg.content?.match(/I'm in room (.+?) ID /);
+                  targetName = nameMatch ? nameMatch[1] : `Voice Room #${targetId}`;
+                } else if (userMatch) {
+                  kind = 'user';
+                  targetId = userMatch[1];
+                  const nameMatch = msg.content?.match(/find me!\n(.+?) \| ID:/);
+                  targetName = nameMatch ? nameMatch[1] : `Yaro User #${targetId}`;
+                }
+              }
+
+              const isRoom = kind === 'room';
+              const displayName = targetName || (isRoom ? `Voice Room #${targetId}` : `User #${targetId}`);
+
+              return (
+                <View key={msg._id || index}>
+                  {isNewDay && Boolean(dateDividerText) && (
+                    <View style={styles.dateDividerPill}>
+                      <Text style={styles.dateDividerText}>{dateDividerText}</Text>
+                    </View>
+                  )}
+                  <View style={[styles.messageRow, isSent ? styles.messageRowRight : styles.messageRowLeft]}>
+                    <View style={[styles.shareCardBubble, isSent ? styles.shareCardBubbleRight : styles.shareCardBubbleLeft]}>
+                      {/* Top Header */}
+                      <LinearGradient
+                        colors={isRoom ? ['#7C3AED', '#6D28D9'] : ['#EC4899', '#DB2777']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={styles.shareCardHeader}
+                      >
+                        <MaterialCommunityIcons
+                          name={isRoom ? 'broadcast' : 'account-heart'}
+                          size={15}
+                          color="#FFF"
+                          style={{ marginRight: 5 }}
+                        />
+                        <Text style={styles.shareCardHeaderText}>
+                          {isRoom ? 'YARO VOICE ROOM' : 'YARO USER PROFILE'}
+                        </Text>
+                      </LinearGradient>
+
+                      {/* Card Content */}
+                      <View style={styles.shareCardContent}>
+                        {isRoom ? (
+                          <View style={styles.shareRoomPreviewRow}>
+                            <Image
+                              source={{
+                                uri: targetImage || 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=300&q=80',
+                              }}
+                              style={styles.shareRoomCover}
+                            />
+                            <View style={styles.shareRoomDetails}>
+                              <Text style={styles.shareCardTitle} numberOfLines={2}>
+                                {displayName}
+                              </Text>
+                              <Text style={styles.shareCardIdText}>
+                                ID: {targetId}
+                              </Text>
+                            </View>
+                          </View>
+                        ) : (
+                          <View style={styles.shareUserPreviewRow}>
+                            <Image
+                              source={{
+                                uri: targetImage || 'https://yaroapp.in/default-avatar.webp',
+                              }}
+                              style={styles.shareUserAvatar}
+                            />
+                            <View style={styles.shareUserDetails}>
+                              <Text style={styles.shareCardTitle} numberOfLines={1}>
+                                {displayName}
+                              </Text>
+                              <Text style={styles.shareCardIdText}>
+                                Yaro ID: {targetId}
+                              </Text>
+                            </View>
+                          </View>
+                        )}
+
+                        {/* Action Button */}
+                        <TouchableOpacity
+                          style={styles.shareCardActionBtn}
+                          activeOpacity={0.85}
+                          onPress={() => {
+                            if (isRoom) {
+                              navigation.navigate('VoiceRoom', {
+                                roomId: targetId,
+                                roomName: displayName,
+                              });
+                            } else {
+                              navigation.navigate('UserProfile', {
+                                userId: targetId,
+                                otherUser: { userId: targetId, name: displayName, image: targetImage },
+                              });
+                            }
+                          }}
+                        >
+                          <LinearGradient
+                            colors={isRoom ? ['#10B981', '#059669'] : ['#6366F1', '#4F46E5']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 0 }}
+                            style={styles.shareCardActionGradient}
+                          >
+                            <Icon
+                              name={isRoom ? 'play-arrow' : 'person'}
+                              size={16}
+                              color="#FFF"
+                              style={{ marginRight: 4 }}
+                            />
+                            <Text style={styles.shareCardActionText}>
+                              {isRoom ? 'Join Room Now' : 'View Profile'}
+                            </Text>
+                          </LinearGradient>
+                        </TouchableOpacity>
+
+                        {/* Time & status */}
+                        <View style={styles.shareCardMetaRow}>
+                          <Text style={styles.shareCardMetaTime}>{msgTime}</Text>
+                          {isSent && (
+                            <View style={{ marginLeft: 4 }}>
+                              <Icon name="done-all" size={13} color="#7C3AED" />
+                            </View>
+                          )}
+                        </View>
+                      </View>
+                    </View>
                   </View>
                 </View>
               );
@@ -1675,6 +1825,110 @@ const styles = StyleSheet.create({
   quotedContentBox: {
     flex: 1,
     justifyContent: 'center',
+  },
+
+  // Rich Share Preview Card Styles
+  shareCardBubble: {
+    width: 260,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  shareCardBubbleRight: {
+    borderBottomRightRadius: 4,
+  },
+  shareCardBubbleLeft: {
+    borderBottomLeftRadius: 4,
+  },
+  shareCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  shareCardHeaderText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.6,
+  },
+  shareCardContent: {
+    padding: 12,
+  },
+  shareRoomPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  shareRoomCover: {
+    width: 52,
+    height: 52,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    marginRight: 10,
+  },
+  shareRoomDetails: {
+    flex: 1,
+  },
+  shareUserPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  shareUserAvatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#F1F5F9',
+    marginRight: 10,
+  },
+  shareUserDetails: {
+    flex: 1,
+  },
+  shareCardTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 3,
+  },
+  shareCardIdText: {
+    fontSize: 11,
+    color: '#64748B',
+    fontWeight: '600',
+  },
+  shareCardActionBtn: {
+    borderRadius: 10,
+    overflow: 'hidden',
+    marginTop: 2,
+    marginBottom: 6,
+  },
+  shareCardActionGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+  },
+  shareCardActionText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  shareCardMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    marginTop: 2,
+  },
+  shareCardMetaTime: {
+    fontSize: 10,
+    color: '#94A3B8',
   },
 
   // Long-Press Message Action Modal

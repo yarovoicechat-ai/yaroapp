@@ -1,4 +1,5 @@
 import { buildProfileShare } from '../../utils/shareLinks';
+import UniversalShareModal from '../../components/share/UniversalShareModal';
 import React, { useContext, useEffect, useState, useCallback } from 'react';
 import {
   View,
@@ -70,13 +71,10 @@ export default function MeScreen() {
     }
   };
 
-  const handleShareProfile = async () => {
-    try {
-      const shareId = user?.userId || user?._id || '';
-      await Share.share(buildProfileShare(shareId, user?.name));
-    } catch (e) {
-      console.log('Share error:', e.message);
-    }
+  const [shareModalVisible, setShareModalVisible] = useState(false);
+
+  const handleShareProfile = () => {
+    setShareModalVisible(true);
   };
 
   const handleLogout = async () => {
@@ -851,6 +849,16 @@ export default function MeScreen() {
           </View>
         </View>
       </ScrollView>
+
+      {/* Universal Share Modal (Yaro Inbox, WhatsApp, Telegram, FB, Copy Link) */}
+      <UniversalShareModal
+        visible={shareModalVisible}
+        onClose={() => setShareModalVisible(false)}
+        kind="user"
+        targetId={user?.userId || user?._id || displayId}
+        targetName={user?.name || 'Yaro User'}
+        targetImage={user?.image}
+      />
     </View>
   );
 }

@@ -30,6 +30,7 @@ import { formatCompactBalance } from '../../utils/numberUtil';
 import { getUserAvatar } from '../../utils/avatarUtil';
 import AvatarWithFrame from '../../components/AvatarWithFrame';
 import { buildProfileShare } from '../../utils/shareLinks';
+import UniversalShareModal from '../../components/share/UniversalShareModal';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_PADDING = 12;
@@ -130,6 +131,7 @@ export default function UserProfileScreen() {
   const [isFollowing, setIsFollowing] = useState(Boolean(incomingUser?.isFollowing));
   const [followLoading, setFollowLoading] = useState(false);
   const [callingInProgress, setCallingInProgress] = useState(false);
+  const [shareModalVisible, setShareModalVisible] = useState(false);
 
   // Medal Target & Milestone Modal State
   const [showMedalModal, setShowMedalModal] = useState(false);
@@ -245,13 +247,8 @@ export default function UserProfileScreen() {
     AlertService.show('Success', `ID ${idToCopy} copied to clipboard!`, 'success');
   };
 
-  const handleShare = async () => {
-    try {
-      const shareId = targetUser.userId || targetUser._id || targetUser.id || targetUser.displayId;
-      await Share.share(buildProfileShare(shareId, targetUser.name));
-    } catch (e) {
-      console.log('Share error:', e.message);
-    }
+  const handleShare = () => {
+    setShareModalVisible(true);
   };
 
   const handleMoreOptions = () => {
@@ -1365,6 +1362,16 @@ export default function UserProfileScreen() {
           </ScrollView>
         </View>
       </Modal>
+
+      {/* Universal Share Modal (Yaro Inbox, WhatsApp, Telegram, FB, Copy Link) */}
+      <UniversalShareModal
+        visible={shareModalVisible}
+        onClose={() => setShareModalVisible(false)}
+        kind="user"
+        targetId={targetUser.userId || targetUser._id || targetUser.displayId}
+        targetName={targetUser.name || 'Yaro User'}
+        targetImage={targetUser.image}
+      />
 </View>
   );
 }

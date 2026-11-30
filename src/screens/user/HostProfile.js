@@ -1,4 +1,5 @@
 import { buildProfileShare } from '../../utils/shareLinks';
+import UniversalShareModal from '../../components/share/UniversalShareModal';
 import React, { useState, useEffect, useRef, useContext, useMemo } from 'react';
 import {
   View,
@@ -63,14 +64,10 @@ const HostProfile = () => {
     return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   }, [route.params?.host, fetchedHost]);
   const { user } = useContext(AuthContext);
+  const [shareModalVisible, setShareModalVisible] = useState(false);
 
-  const handleShareHost = async () => {
-    try {
-      const targetHostId = host._id || host.id || host.userId || route.params?.hostId || '';
-      await Share.share(buildProfileShare(targetHostId, host.name || 'Host'));
-    } catch (e) {
-      console.log('[HostProfile] Share error:', e.message);
-    }
+  const handleShareHost = () => {
+    setShareModalVisible(true);
   };
   
   const [calling, setCalling] = useState(false);
@@ -468,6 +465,16 @@ const HostProfile = () => {
           </View>
         </View>
       </Modal>
+
+      {/* Universal Share Modal (Yaro Inbox, WhatsApp, Telegram, FB, Copy Link) */}
+      <UniversalShareModal
+        visible={shareModalVisible}
+        onClose={() => setShareModalVisible(false)}
+        kind="user"
+        targetId={host.userId || host._id || route.params?.hostId}
+        targetName={host.name || 'Host'}
+        targetImage={host.avatar || host.image}
+      />
     </ScreenBackgroundView>
   );
 };

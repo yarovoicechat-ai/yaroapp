@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useContext } from 'react';
+import React, { useState, useCallback, useContext, useMemo } from 'react';
 import {
   View,
   Text,
@@ -133,11 +133,14 @@ export default function LiveListScreen({ navigation }) {
   if (category === 'New')
     filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   // Rows allow a full-width panel-managed banner after the first two live cards.
-  const rows = [];
-  for (let i = 0; i < filtered.length; i += 2) {
-    rows.push({ id: filtered[i]._id, rooms: filtered.slice(i, i + 2) });
-    if (i === 0 && banners[0]) rows.push({ id: 'banner', banner: banners[0] });
-  }
+  const rows = useMemo(() => {
+    const list = [];
+    for (let i = 0; i < filtered.length; i += 2) {
+      list.push({ id: filtered[i]._id, rooms: filtered.slice(i, i + 2) });
+      if (i === 0 && banners[0]) list.push({ id: 'banner', banner: banners[0] });
+    }
+    return list;
+  }, [filtered, banners]);
   const cardWidth = (width - 18) / 2;
   return (
     <View style={styles.screen}>
@@ -240,6 +243,10 @@ export default function LiveListScreen({ navigation }) {
         <FlatList
           data={rows}
           keyExtractor={item => item.id}
+          removeClippedSubviews={true}
+          maxToRenderPerBatch={6}
+          windowSize={5}
+          initialNumToRender={6}
           contentContainerStyle={{
             paddingTop: 6,
             paddingBottom: getTabScreenBottomPadding(insets.bottom) + 20,

@@ -314,10 +314,10 @@ export const VoiceRoomProvider = ({ children }) => {
       }
       if (!isCurrentSession()) return;
 
-      agoraPublisherAuthorizedRef.current = true;
-      credentials.token = refreshed.token;
-
       const desired = desiredLocalAudioRef.current;
+      const canPublish = Boolean(desired.isOnSeat && !desired.isMuted);
+      agoraPublisherAuthorizedRef.current = canPublish;
+      credentials.token = refreshed.token;
       const renewResult = engine.renewToken(refreshed.token);
       if (renewResult !== 0 && forceRejoin) {
         try { engine.leaveChannel(); } catch (_) {}

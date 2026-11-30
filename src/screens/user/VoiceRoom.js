@@ -1136,7 +1136,7 @@ export default function VoiceRoomScreen() {
       console.log('[VoiceRoom] Calculator started:', data);
       setCalculatorSession(data);
       const starter = data?.startedBy?.name || 'Host';
-      setMessages((prev) => [
+      setChatMessages((prev) => [
         ...prev,
         {
           id: `calc_start_${Date.now()}_${Math.random()}`,
@@ -1156,7 +1156,7 @@ export default function VoiceRoomScreen() {
       setCalculatorSession(data);
       const sup = data?.topSupporter?.name || 'None';
       const charm = data?.topCharming?.name || 'None';
-      setMessages((prev) => [
+      setChatMessages((prev) => [
         ...prev,
         {
           id: `calc_end_${Date.now()}_${Math.random()}`,
@@ -2431,7 +2431,7 @@ export default function VoiceRoomScreen() {
           setGiftModalVisible(true);
         }}
         onChatMessage={(text) => {
-          setMessages((prev) => [
+          setChatMessages((prev) => [
             ...prev,
             {
               id: `opp_voice_${Date.now()}_${Math.random()}`,
@@ -3080,8 +3080,6 @@ export default function VoiceRoomScreen() {
         onNextTrack={handleNextMusicTrack}
         onStopTrack={() => {
           if (stopMusicMixing) stopMusicMixing();
-          setCurrentTrack(null);
-          setIsMusicPlaying(false);
         }}
         onTogglePlay={() => {
           if (isMusicPlaying) {
@@ -3421,7 +3419,7 @@ export default function VoiceRoomScreen() {
         visible={roomEventModalVisible}
         onClose={() => setRoomEventModalVisible(false)}
         roomId={room?.id || room?.roomId || route?.params?.roomId}
-        channelName={currentRoom?.channelName}
+        channelName={room?.channelName || activeRoom?.channelName}
         isOwnerOrAdmin={Boolean(isRoomOwner || isCurrentUserAdmin || isContextOwnerMatch)}
       />
 

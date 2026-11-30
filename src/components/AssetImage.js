@@ -46,7 +46,7 @@ export default function AssetImage({ source, fallbackSource, style, onError, onL
         source={{
           ...(typeof source === 'object' ? source : {}),
           uri,
-          ...(current.attempt > 0 ? { cache: 'reload' } : {}),
+          ...(current.attempt > 0 ? { cache: 'reload' } : { cache: 'force-cache' }),
         }}
         style={[StyleSheet.absoluteFillObject, { borderRadius }]}
         fadeDuration={0}

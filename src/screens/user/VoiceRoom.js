@@ -351,7 +351,7 @@ export default function VoiceRoomScreen() {
     if (!isUserOnSeat || isMuted || !activeRoomId) return;
 
     const micHeartbeatInterval = setInterval(() => {
-      apiUtil.post(`/voice-club/rooms/${activeRoomId}/tasks/mic-heartbeat`, { minutes: 1 }).catch(() => {});
+      apiUtil.post(`/voice-club/rooms/${activeRoomId}/tasks/mic-heartbeat`, { minutes: 1 }, { suppressGlobalError: true }).catch(() => {});
     }, 60000);
 
     return () => clearInterval(micHeartbeatInterval);
@@ -362,7 +362,7 @@ export default function VoiceRoomScreen() {
     if (!activeRoomId) return;
 
     const stayInterval = setInterval(() => {
-      apiUtil.post(`/voice-club/rooms/${activeRoomId}/fan-club/stay`, { minutes: 1 }).catch(() => {});
+      apiUtil.post(`/voice-club/rooms/${activeRoomId}/fan-club/stay`, { minutes: 1 }, { suppressGlobalError: true }).catch(() => {});
     }, 60000);
 
     return () => clearInterval(stayInterval);
@@ -929,7 +929,7 @@ export default function VoiceRoomScreen() {
     const activeRoomId = currentRoomId || room?.id || room?.roomId || route?.params?.roomId;
     if (!activeRoomId) return;
     try {
-      const res = await apiUtil.get(`/voice-club/rooms/${activeRoomId}/contributors?period=daily`);
+      const res = await apiUtil.get(`/voice-club/rooms/${activeRoomId}/contributors?period=daily`, { suppressGlobalError: true });
       if (version === contributorsRequest.current && res?.data?.success && Array.isArray(res.data.data?.contributors)) {
         setRoomContributors(res.data.data.contributors);
       }
@@ -1322,7 +1322,7 @@ export default function VoiceRoomScreen() {
     const targetRoomId = currentRoomId || room?.id || room?.roomId;
     if (!targetRoomId) return;
     let alive = true;
-    apiUtil.get(`/voice-club/rooms/${targetRoomId}/watch`).then((res) => {
+    apiUtil.get(`/voice-club/rooms/${targetRoomId}/watch`, { suppressGlobalError: true }).then((res) => {
       if (!alive) return;
       const data = res?.data?.data || res?.data;
       if (data && data.videoId && data.isActive !== false) {
@@ -2479,29 +2479,12 @@ export default function VoiceRoomScreen() {
           </View>
         </View>
 
-        {/* Room Support shortcut - only visible to users with room hosting */}
-        {hasRoomHosting && (
-          <TouchableOpacity
-            style={styles.sideEventCard}
-            activeOpacity={0.85}
-            onPress={() => setRoomSupportVisible(true)}
-          >
-            <LinearGradient
-              colors={['#0F766E', '#2563EB']}
-              style={styles.sideEventGradient}
-            >
-              <MaterialCommunityIcons name="hand-heart" size={20} color="#CCFBF1" />
-              <Text style={styles.sideEventTitle}>Room</Text>
-              <Text style={styles.sideEventSub}>Support</Text>
-            </LinearGradient>
-          </TouchableOpacity>
-        )}
-
-        {/* Auto-sliding Room Event Banner Widget */}
+        {/* Auto-sliding Room Support & Event Side Card */}
         <FloatingEventBannerWidget
+          hasRoomHosting={Boolean(hasRoomHosting)}
           roomId={activeRoomId}
+          onPressSupport={() => setRoomSupportVisible(true)}
           onPressEvent={() => setRoomEventModalVisible(true)}
-          style={{ marginLeft: 6 }}
         />
       </View>
 

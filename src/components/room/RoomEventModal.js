@@ -53,7 +53,7 @@ export default function RoomEventModal({
   const fetchEvents = async () => {
     try {
       setLoading(true);
-      const res = await apiUtil.get(`/room-events/room/${roomId}`);
+      const res = await apiUtil.get(`/room-events/room/${roomId}`, { suppressGlobalError: true });
       if (res.data?.success && res.data.data?.events) {
         setEvents(res.data.data.events);
       }

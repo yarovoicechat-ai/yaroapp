@@ -86,7 +86,7 @@ export default function RoomSupportModal({ visible, onClose, roomId, canManageAu
     setLoading(true);
     setSupportError('');
     try {
-      const res = await apiUtil.get(`/voice-club/rooms/${roomId}/support`);
+      const res = await apiUtil.get(`/voice-club/rooms/${roomId}/support`, { suppressGlobalError: true });
       if (!res.data?.success || !res.data?.data) {
         throw new Error(res.data?.message || 'Room Support information could not be loaded.');
       }

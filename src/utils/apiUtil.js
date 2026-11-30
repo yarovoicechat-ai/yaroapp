@@ -259,6 +259,17 @@ apiUtil.interceptors.response.use(
       return Promise.reject(error);
     }
 
+    const reqUrl = String(error.config?.url || '').toLowerCase();
+    const isBackgroundOrRoomApi =
+      Boolean(error.config?.suppressGlobalError) ||
+      reqUrl.includes('/tasks/') ||
+      reqUrl.includes('/mic-heartbeat') ||
+      reqUrl.includes('/fan-club/') ||
+      reqUrl.includes('/contributors') ||
+      reqUrl.includes('/watch') ||
+      reqUrl.includes('/room-events') ||
+      reqUrl.includes('/support');
+
     if (error.response?.status === 401) {
       const code = error.response?.data?.code;
       const msg = error.response?.data?.message || '';
@@ -270,7 +281,7 @@ apiUtil.interceptors.response.use(
           'error'
         );
       }
-    } else if (error.response?.status === 500 && !error.config?.suppressGlobalError) {
+    } else if (error.response?.status === 500 && !isBackgroundOrRoomApi) {
       AlertService.show(
         i18next.t('error.server_busy_title') || 'Server Busy',
         i18next.t('error.server_busy_msg') || 'Something went wrong. Please try again after some time.',

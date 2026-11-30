@@ -262,6 +262,16 @@ export default function MeScreen() {
     ...(isApprovedHost
       ? [
           {
+            id: 'hostCenter',
+            label: 'Host Center',
+            icon: (
+              <View style={[styles.serviceIconCircle, { backgroundColor: '#ECFDF5' }]}>
+                <MaterialCommunityIcons name="account-star" size={26} color="#059669" />
+              </View>
+            ),
+            onPress: () => navigation.navigate('HostCenter'),
+          },
+          {
             id: 'dataCenter',
             label: 'Data Center',
             icon: (
@@ -284,6 +294,16 @@ export default function MeScreen() {
             onPress: () => navigation.navigate('HostApply'),
           },
         ]),
+    {
+      id: 'coinSeller',
+      label: 'Coin Seller',
+      icon: (
+        <View style={[styles.serviceIconCircle, { backgroundColor: '#FEF3C7' }]}>
+          <MaterialCommunityIcons name="hand-coin" size={26} color="#D97706" />
+        </View>
+      ),
+      onPress: () => navigation.navigate('CoinSeller'),
+    },
     {
       id: 'verification',
       label: 'Verification',
@@ -391,6 +411,16 @@ export default function MeScreen() {
     ...(hasAgencyPrivilege
       ? [
           {
+            id: 'agencyCenter',
+            label: 'Agency Center',
+            icon: (
+              <View style={[styles.serviceIconCircle, { backgroundColor: '#FAF5FF' }]}>
+                <MaterialCommunityIcons name="shield-crown" size={26} color="#7C3AED" />
+              </View>
+            ),
+            onPress: () => navigation.navigate('AgencyCenter'),
+          },
+          {
             id: 'agency',
             label: 'Agency Hub',
             icon: (
@@ -402,11 +432,21 @@ export default function MeScreen() {
           },
         ]
       : []),
+    {
+      id: 'bdCenter',
+      label: 'BD Center',
+      icon: (
+        <View style={[styles.serviceIconCircle, { backgroundColor: '#EEF2FF' }]}>
+          <MaterialCommunityIcons name="briefcase-account" size={26} color="#4F46E5" />
+        </View>
+      ),
+      onPress: () => navigation.navigate('BDCenter'),
+    },
     ...(hasBdPrivilege
       ? [
           {
             id: 'bdPortal',
-            label: isBdLeader ? 'BD Leader' : 'BD Center',
+            label: isBdLeader ? 'BD Leader' : 'BD Portal',
             icon: (
               <View style={[styles.serviceIconCircle, { backgroundColor: '#FEF3C7' }]}>
                 <MaterialCommunityIcons name="account-tie" size={26} color="#D97706" />

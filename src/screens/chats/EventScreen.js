@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,60 +6,50 @@ import {
   ScrollView,
   StyleSheet,
   StatusBar,
+  ActivityIndicator,
+  Image,
   Alert,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
+import { apiUtil } from '../../utils/apiUtil';
+import { AlertService } from '../../utils/AlertService';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 
-const EVENTS_LIST = [
+const DEFAULT_EVENTS = [
   {
-    id: '1',
-    title: 'Carrom Championship 🎯',
-    tag: 'Game Arena',
-    status: 'In Progress 🟢',
-    description: 'Play live Carrom with friends in voice party rooms! Compete for the weekly 100,000 diamond pool prize.',
-    gradient: ['#3B82F6', '#1D4ED8'],
-    date: 'Active until Sunday',
-  },
-  {
-    id: '2',
-    title: 'Blind Date Audio Party ❤️',
-    tag: 'Party Event',
-    status: 'In Progress 🟢',
-    description: 'Find your romantic partner on 8-seat audio stage! Confess feelings, send couple gifts, and activate CP space.',
-    gradient: ['#EC4899', '#DB2777'],
-    date: 'Daily 8:00 PM - 12:00 AM',
-  },
-  {
-    id: '3',
-    title: 'Truth Or Dare Showdown 🎲',
-    tag: 'Fun Game',
-    status: 'Daily Event ⚡',
-    description: 'Exciting questions and hilarious dares on microphone! Spin the wheel and challenge your friends.',
-    gradient: ['#8B5CF6', '#6D28D9'],
-    date: 'Always Available',
-  },
-  {
-    id: '4',
+    _id: 'def-1',
     title: 'Voice Idol Singing Contest 🎤',
-    tag: 'Talent Show',
-    status: 'Upcoming 🕒',
     description: 'Showcase your vocal talents! Top singers voted by audience with gifts receive exclusive SVIP & Crown avatar frame.',
-    gradient: ['#F59E0B', '#B45309'],
-    date: 'Starts Next Monday',
+    imageUrl: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&q=80',
+    startAt: new Date(Date.now() + 4 * 3600000).toISOString(),
+    subscribersCount: 142,
+    isSubscribed: false,
+    status: 'upcoming'
   },
   {
-    id: '5',
-    title: 'Lucky Wheel Jackpot 🎡',
-    tag: 'Reward Pool',
-    status: 'In Progress 🟢',
-    description: 'Spin the wheel daily for a chance to win up to 50,000 gold coins, take-mic cards, and rare room themes.',
-    gradient: ['#10B981', '#047857'],
-    date: 'Daily Spins Available',
+    _id: 'def-2',
+    title: 'Blind Date Audio Party ❤️',
+    description: 'Find your romantic partner on 8-seat audio stage! Confess feelings, send couple gifts, and activate CP space.',
+    imageUrl: 'https://images.unsplash.com/photo-1518199266791-5375a83190b7?w=600&q=80',
+    startAt: new Date(Date.now() + 7 * 3600000).toISOString(),
+    subscribersCount: 98,
+    isSubscribed: false,
+    status: 'upcoming'
   },
+  {
+    _id: 'def-3',
+    title: 'Truth Or Dare Showdown 🎲',
+    description: 'Exciting questions and hilarious dares on microphone! Spin the wheel and challenge your friends.',
+    imageUrl: 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=600&q=80',
+    startAt: new Date(Date.now() + 12 * 3600000).toISOString(),
+    subscribersCount: 215,
+    isSubscribed: true,
+    status: 'upcoming'
+  }
 ];
 
 export default function EventScreen() {
@@ -68,20 +58,76 @@ export default function EventScreen() {
   const topSafeInset = getAppTopSafeInset(insets.top);
   const bottomPadding = getStackScreenBottomPadding(insets.bottom, 16);
 
-  const handleCardPress = (event) => {
-    Alert.alert(event.title, `${event.description}\n\nSchedule: ${event.date}`);
+  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'subscribed'
+  const [events, setEvents] = useState(DEFAULT_EVENTS);
+  const [loading, setLoading] = useState(true);
+  const [subscribingId, setSubscribingId] = useState(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchEvents();
+      return () => {};
+    }, [activeTab])
+  );
+
+  const fetchEvents = async () => {
+    try {
+      setLoading(true);
+      const endpoint = activeTab === 'subscribed' ? '/room-events/subscribed' : '/room-events/all';
+      const res = await apiUtil.get(endpoint);
+      if (res.data?.success && res.data.data?.events) {
+        if (res.data.data.events.length > 0) {
+          setEvents(res.data.data.events);
+        } else if (activeTab === 'all') {
+          setEvents(DEFAULT_EVENTS);
+        } else {
+          setEvents([]);
+        }
+      }
+    } catch (err) {
+      console.warn("Failed to fetch events:", err?.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleUserGuide = () => {
-    Alert.alert(
-      'Events Guide',
-      'Participate in platform activities, voice room games, and talent contests to earn diamonds, badges, and recognition on the weekly leaderboard!'
-    );
+  const handleToggleSubscribe = async (event) => {
+    try {
+      setSubscribingId(event._id);
+      const res = await apiUtil.post(`/room-events/${event._id}/subscribe`);
+      if (res.data?.success) {
+        const { isSubscribed, subscribersCount } = res.data.data;
+        setEvents(prev =>
+          prev.map(ev =>
+            ev._id === event._id
+              ? { ...ev, isSubscribed, subscribersCount }
+              : ev
+          )
+        );
+        AlertService.showSuccess(
+          isSubscribed ? "Subscribed to Event!" : "Unsubscribed",
+          isSubscribed
+            ? `You will get a reminder notification when "${event.title}" starts!`
+            : "Reminder removed."
+        );
+      }
+    } catch (err) {
+      // Local toggle fallback for preview events
+      setEvents(prev =>
+        prev.map(ev =>
+          ev._id === event._id
+            ? { ...ev, isSubscribed: !ev.isSubscribed, subscribersCount: (ev.subscribersCount || 0) + (ev.isSubscribed ? -1 : 1) }
+            : ev
+        )
+      );
+    } finally {
+      setSubscribingId(null);
+    }
   };
 
   return (
     <View style={[styles.container, { paddingTop: topSafeInset }]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F8FAFC" />
+      <StatusBar barStyle="light-content" backgroundColor="#0B0F19" />
 
       {/* Header */}
       <View style={styles.header}>
@@ -90,57 +136,125 @@ export default function EventScreen() {
           style={styles.backBtn}
           activeOpacity={0.7}
         >
-          <Icon name="arrow-back" size={24} color="#1E293B" />
+          <Icon name="arrow-back" size={24} color="#FFF" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Event</Text>
-        <View style={styles.headerRightSpacer} />
+        <Text style={styles.headerTitle}>Events & Activities</Text>
+        <View style={{ width: 40 }} />
+      </View>
+
+      {/* Tabs */}
+      <View style={styles.tabBar}>
+        <TouchableOpacity
+          style={[styles.tabBtn, activeTab === 'all' && styles.tabBtnActive]}
+          onPress={() => setActiveTab('all')}
+        >
+          <Text style={[styles.tabText, activeTab === 'all' && styles.tabTextActive]}>
+            All Events
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.tabBtn, activeTab === 'subscribed' && styles.tabBtnActive]}
+          onPress={() => setActiveTab('subscribed')}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text style={[styles.tabText, activeTab === 'subscribed' && styles.tabTextActive]}>
+              Subscribed
+            </Text>
+            <View style={styles.remindBadge}>
+              <Icon name="notifications" size={10} color="#FFF" />
+            </View>
+          </View>
+        </TouchableOpacity>
       </View>
 
       <ScrollView
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding + 80 }]}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding + 40 }]}
         showsVerticalScrollIndicator={false}
       >
-        {EVENTS_LIST.map((item) => (
-          <TouchableOpacity
-            key={item.id}
-            style={styles.card}
-            activeOpacity={0.9}
-            onPress={() => handleCardPress(item)}
-          >
-            <LinearGradient
-              colors={item.gradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.cardBanner}
-            >
-              <View style={styles.tagBadge}>
-                <Text style={styles.tagBadgeText}>{item.tag}</Text>
-              </View>
-              <Text style={styles.bannerTitle}>{item.title}</Text>
-              <Text style={styles.statusText}>{item.status}</Text>
-            </LinearGradient>
+        {loading ? (
+          <ActivityIndicator size="large" color="#F59E0B" style={{ marginTop: 40 }} />
+        ) : events.length === 0 ? (
+          <View style={styles.emptyContainer}>
+            <MaterialCommunityIcons name="calendar-heart" size={54} color="#64748B" />
+            <Text style={styles.emptyTitle}>
+              {activeTab === 'subscribed' ? 'No Subscribed Events' : 'No Events Scheduled'}
+            </Text>
+            <Text style={styles.emptySub}>
+              {activeTab === 'subscribed'
+                ? 'Subscribe to upcoming room events to receive start reminders and alerts in your inbox!'
+                : 'Stay tuned for upcoming platform activities and voice party celebrations.'}
+            </Text>
+          </View>
+        ) : (
+          events.map((item) => (
+            <View key={item._id} style={styles.card}>
+              <Image
+                source={{ uri: item.imageUrl || 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&q=80' }}
+                style={styles.cardBanner}
+              />
 
-            <View style={styles.cardBody}>
-              <Text style={styles.cardDescription}>{item.description}</Text>
-              <View style={styles.cardFooter}>
-                <Text style={styles.scheduleText}>{item.date}</Text>
-                <Text style={styles.actionLink}>Check details &gt;</Text>
+              <View style={styles.cardBody}>
+                <View style={styles.tagRow}>
+                  <View style={styles.statusBadge}>
+                    <Text style={styles.statusBadgeText}>
+                      {item.status === 'live' ? '🟢 Live Now' : '🕒 Upcoming'}
+                    </Text>
+                  </View>
+                  <Text style={styles.timeText}>
+                    {new Date(item.startAt).toLocaleString('en-IN', {
+                      weekday: 'short',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                      hour12: true
+                    })}
+                  </Text>
+                </View>
+
+                <Text style={styles.cardTitle}>{item.title}</Text>
+                <Text style={styles.cardDescription} numberOfLines={2}>
+                  {item.description}
+                </Text>
+
+                <View style={styles.cardFooter}>
+                  <View style={styles.subscriberRow}>
+                    <MaterialCommunityIcons name="account-group" size={16} color="#94A3B8" />
+                    <Text style={styles.subscriberText}>
+                      {(item.subscribersCount || 0).toLocaleString()} subscribed
+                    </Text>
+                  </View>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.subscribeBtn,
+                      item.isSubscribed && styles.subscribedBtn
+                    ]}
+                    onPress={() => handleToggleSubscribe(item)}
+                    disabled={subscribingId === item._id}
+                    activeOpacity={0.85}
+                  >
+                    {subscribingId === item._id ? (
+                      <ActivityIndicator size="small" color="#FFF" />
+                    ) : (
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <Icon
+                          name={item.isSubscribed ? "checkmark-circle" : "notifications"}
+                          size={14}
+                          color="#FFF"
+                          style={{ marginRight: 4 }}
+                        />
+                        <Text style={styles.subscribeBtnText}>
+                          {item.isSubscribed ? "Subscribed" : "Subscribe"}
+                        </Text>
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
-          </TouchableOpacity>
-        ))}
+          ))
+        )}
       </ScrollView>
-
-      {/* Sticky Bottom User guide Button */}
-      <View style={[styles.bottomBar, { paddingBottom: bottomPadding }]}>
-        <TouchableOpacity
-          style={styles.guideBtn}
-          onPress={handleUserGuide}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.guideBtnText}>User guide</Text>
-        </TouchableOpacity>
-      </View>
     </View>
   );
 }
@@ -148,7 +262,7 @@ export default function EventScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#0B0F19',
   },
   header: {
     height: 52,
@@ -156,9 +270,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E2E8F0',
+    borderBottomWidth: 1,
+    borderBottomColor: '#1E293B',
   },
   backBtn: {
     width: 40,
@@ -168,111 +281,142 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#0F172A',
+    color: '#FFF',
   },
-  headerRightSpacer: {
-    width: 40,
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: '#1E293B',
+    marginHorizontal: 16,
+    marginTop: 14,
+    borderRadius: 12,
+    padding: 4,
+  },
+  tabBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: 9,
+  },
+  tabBtnActive: {
+    backgroundColor: '#0F172A',
+  },
+  tabText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#94A3B8',
+  },
+  tabTextActive: {
+    color: '#F59E0B',
+  },
+  remindBadge: {
+    backgroundColor: '#F59E0B',
+    borderRadius: 7,
+    padding: 3,
+    marginLeft: 6,
   },
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 16,
   },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    backgroundColor: '#131B2E',
+    borderRadius: 18,
     marginBottom: 16,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 3,
+    borderWidth: 1,
+    borderColor: '#1E293B',
   },
   cardBanner: {
-    height: 110,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    position: 'relative',
-  },
-  tagBadge: {
-    position: 'absolute',
-    top: 10,
-    left: 12,
-    backgroundColor: 'rgba(255,255,255,0.25)',
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  tagBadgeText: {
-    fontSize: 11,
-    color: '#FFFFFF',
-    fontWeight: '600',
-  },
-  bannerTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
-    textAlign: 'center',
-    marginBottom: 4,
-  },
-  statusText: {
-    fontSize: 12,
-    color: '#E0E7FF',
-    fontWeight: '600',
+    height: 120,
+    width: '100%',
+    backgroundColor: '#1E293B',
   },
   cardBody: {
     padding: 16,
   },
+  tagRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  statusBadge: {
+    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  statusBadgeText: {
+    fontSize: 11,
+    color: '#F59E0B',
+    fontWeight: 'bold',
+  },
+  timeText: {
+    fontSize: 11,
+    color: '#CBD5E1',
+    fontWeight: '600',
+  },
+  cardTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#FFF',
+    marginBottom: 4,
+  },
   cardDescription: {
-    fontSize: 13,
-    color: '#64748B',
-    lineHeight: 19,
+    fontSize: 12,
+    color: '#94A3B8',
+    lineHeight: 18,
     marginBottom: 12,
   },
   cardFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#F1F5F9',
+    borderTopWidth: 1,
+    borderTopColor: '#1E293B',
     paddingTop: 10,
   },
-  scheduleText: {
-    fontSize: 11,
+  subscriberRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  subscriberText: {
+    fontSize: 12,
     color: '#94A3B8',
+    marginLeft: 4,
   },
-  actionLink: {
-    fontSize: 13,
-    color: '#3B82F6',
-    fontWeight: '600',
+  subscribeBtn: {
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 8,
   },
-  bottomBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: '#FFFFFF',
-    paddingTop: 12,
-    paddingHorizontal: 24,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#E2E8F0',
+  subscribedBtn: {
+    backgroundColor: '#059669',
   },
-  guideBtn: {
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: '#7C3AED',
+  subscribeBtnText: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#FFF',
+  },
+  emptyContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#7C3AED',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
+    paddingVertical: 60,
   },
-  guideBtnText: {
+  emptyTitle: {
     fontSize: 16,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    fontWeight: 'bold',
+    color: '#FFF',
+    marginTop: 12,
+  },
+  emptySub: {
+    fontSize: 12,
+    color: '#94A3B8',
+    textAlign: 'center',
+    marginTop: 4,
+    maxWidth: 260,
+    lineHeight: 18,
   },
 });

@@ -88,6 +88,8 @@ import RoomThemeModal from '../../components/room/RoomThemeModal';
 import RoomSeatSkinModal from '../../components/room/RoomSeatSkinModal';
 import RoomTasksModal from '../../components/room/RoomTasksModal';
 import RoomSupportModal from '../../components/room/RoomSupportModal';
+import RoomEventModal from '../../components/room/RoomEventModal';
+import FloatingEventBannerWidget from '../../components/room/FloatingEventBannerWidget';
 import RoomSettingsModal from '../../components/room/RoomSettingsModal';
 import SelfSeatOptionsModal from '../../components/room/SelfSeatOptionsModal';
 import RoomReportModal from '../../components/room/RoomReportModal';
@@ -332,6 +334,7 @@ export default function VoiceRoomScreen() {
   const [seatSkinModalVisible, setSeatSkinModalVisible] = useState(false);
   const [roomTasksVisible, setRoomTasksVisible] = useState(false);
   const [roomSupportVisible, setRoomSupportVisible] = useState(false);
+  const [roomEventModalVisible, setRoomEventModalVisible] = useState(false);
   const [adminListModalVisible, setAdminListModalVisible] = useState(false);
   const [roomLockModalVisible, setRoomLockModalVisible] = useState(false);
   const [roomLockModalMode, setRoomLockModalMode] = useState('set_pin');
@@ -2197,15 +2200,26 @@ export default function VoiceRoomScreen() {
 
       {/* Sub-Header Row: Group Tag & Top 3 Contributors (Image 1 & 2) */}
       <View style={styles.subHeaderRow}>
-        {/* Left: Group Badge */}
-        <TouchableOpacity
-          style={styles.groupPillBadge}
-          activeOpacity={0.8}
-          onPress={() => setGroupModalVisible(true)}
-        >
-          <Text style={{ fontSize: 11, marginRight: 3 }}>💜</Text>
-          <Text style={styles.groupPillText}>Fan Club</Text>
-        </TouchableOpacity>
+        {/* Left: Group Badge & Event Badge */}
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <TouchableOpacity
+            style={styles.groupPillBadge}
+            activeOpacity={0.8}
+            onPress={() => setGroupModalVisible(true)}
+          >
+            <Text style={{ fontSize: 11, marginRight: 3 }}>💜</Text>
+            <Text style={styles.groupPillText}>Fan Club</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.groupPillBadge, { backgroundColor: 'rgba(245, 158, 11, 0.22)', borderColor: 'rgba(245, 158, 11, 0.45)', marginLeft: 6 }]}
+            activeOpacity={0.8}
+            onPress={() => setRoomEventModalVisible(true)}
+          >
+            <Text style={{ fontSize: 11, marginRight: 3 }}>🎪</Text>
+            <Text style={[styles.groupPillText, { color: '#FDE68A' }]}>Event</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Keep Top 3 and place Tasks directly underneath it. */}
         <View style={styles.topContribActions}>
@@ -2482,6 +2496,13 @@ export default function VoiceRoomScreen() {
             </LinearGradient>
           </TouchableOpacity>
         )}
+
+        {/* Auto-sliding Room Event Banner Widget */}
+        <FloatingEventBannerWidget
+          roomId={activeRoomId}
+          onPressEvent={() => setRoomEventModalVisible(true)}
+          style={{ marginLeft: 6 }}
+        />
       </View>
 
       {/* Floating Reaction Emojis Overlay (Audience only, seated users show on avatar) */}
@@ -3393,6 +3414,15 @@ export default function VoiceRoomScreen() {
         onClose={() => setRoomSupportVisible(false)}
         roomId={room?.id || room?.roomId || route?.params?.roomId}
         canManageAutoSend={Boolean(isRoomOwner || isContextOwnerMatch)}
+      />
+
+      {/* MODAL: ROOM EVENT MODAL (CREATE EVENT & SUBSCRIBE) */}
+      <RoomEventModal
+        visible={roomEventModalVisible}
+        onClose={() => setRoomEventModalVisible(false)}
+        roomId={room?.id || room?.roomId || route?.params?.roomId}
+        channelName={currentRoom?.channelName}
+        isOwnerOrAdmin={Boolean(isRoomOwner || isCurrentUserAdmin || isContextOwnerMatch)}
       />
 
       {/* MODAL: ROOM THEME (OWNER TOOLS) */}

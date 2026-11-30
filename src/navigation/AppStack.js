@@ -54,6 +54,10 @@ import GiftsScreen from "../screens/chats/GiftsScreen";
 import SystemNoticeScreen from "../screens/chats/SystemNoticeScreen";
 import AgencyDetails from "../screens/user/AgencyDetails";
 import AgencyDashboard from "../screens/user/AgencyDashboard";
+import CoinSellerScreen from "../screens/user/CoinSellerScreen";
+import AgencyCenterScreen from "../screens/user/AgencyCenterScreen";
+import HostCenterScreen from "../screens/user/HostCenterScreen";
+import BDCenterScreen from "../screens/user/BDCenterScreen";
 import VoiceRoom from "../screens/user/VoiceRoom";
 import BDDashboard from "../screens/user/BDDashboard";
 import SVIP from "../screens/user/SVIP";
@@ -156,6 +160,10 @@ export default function AppStack() {
       <Stack.Screen name="TeamDashboard" component={TeamDashboard} />
       <Stack.Screen name="TeamInvitationForm" component={TeamInvitationForm} />
       <Stack.Screen name="AgencyDashboard" component={AgencyDashboard} />
+      <Stack.Screen name="CoinSeller" component={CoinSellerScreen} />
+      <Stack.Screen name="AgencyCenter" component={AgencyCenterScreen} />
+      <Stack.Screen name="HostCenter" component={HostCenterScreen} />
+      <Stack.Screen name="BDCenter" component={BDCenterScreen} />
       <Stack.Screen name="VoiceRoom" component={VoiceRoom} />
       <Stack.Screen name="BDDashboard" component={BDDashboard} />
       <Stack.Screen name="SVIP" component={SVIP} />

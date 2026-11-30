@@ -22,6 +22,7 @@ import { AuthContext } from '../../context/AuthProvider';
 import useInboxMessages from '../../hooks/useInboxMessages';
 import { formatConversationTime } from '../../utils/chatTimeUtil';
 import { AlertService } from '../../utils/AlertService';
+import LinearGradient from 'react-native-linear-gradient';
 
 const monthlyCardFloatImg = require('../../assets/card/monthly_card_float.png');
 
@@ -77,8 +78,12 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
   const openScreen = (name, params) => (onNavigate ? onNavigate(name, params) : navigation.navigate(name, params));
   const { user } = useContext(AuthContext);
 
-  const [mainTab, setMainTab] = useState('chats'); // 'chats' | 'contacts'
+  const [mainTab, setMainTab] = useState('chats'); // 'chats' | 'events' | 'contacts'
   const [searchQuery, setSearchQuery] = useState('');
+  const [eventsList, setEventsList] = useState([]);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const [eventFilter, setEventFilter] = useState('all'); // 'all' | 'subscribed'
+  const [subscribingId, setSubscribingId] = useState(null);
 
   const { conversations, loading, refresh: fetchConversations } = useInboxMessages();
 
@@ -113,13 +118,53 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
     } catch (_) {}
   }, [user]);
 
+  const fetchEventsList = useCallback(async () => {
+    try {
+      setEventsLoading(true);
+      const endpoint = eventFilter === 'subscribed' ? '/room-events/subscribed' : '/room-events/all';
+      const res = await apiUtil.get(endpoint);
+      if (res.data?.success && res.data.data?.events) {
+        setEventsList(res.data.data.events);
+      }
+    } catch (_) {}
+    finally {
+      setEventsLoading(false);
+    }
+  }, [eventFilter]);
+
+  const handleToggleEventSubscribe = async (item) => {
+    try {
+      setSubscribingId(item._id);
+      const res = await apiUtil.post(`/room-events/${item._id}/subscribe`);
+      if (res.data?.success) {
+        const { isSubscribed, subscribersCount } = res.data.data;
+        setEventsList(prev =>
+          prev.map(ev =>
+            ev._id === item._id ? { ...ev, isSubscribed, subscribersCount } : ev
+          )
+        );
+        AlertService.showSuccess(
+          isSubscribed ? "Subscribed!" : "Unsubscribed",
+          isSubscribed ? `Reminder set for "${item.title}"` : "Reminder removed"
+        );
+      }
+    } catch (err) {
+      AlertService.showError("Subscription Failed", err?.response?.data?.message || "Failed to update subscription");
+    } finally {
+      setSubscribingId(null);
+    }
+  };
+
   useEffect(() => {
     if (isFocused) {
       fetchConversations();
       fetchContactsSummary();
       fetchFamilyInfo();
+      if (mainTab === 'events') {
+        fetchEventsList();
+      }
     }
-  }, [isFocused, fetchConversations, fetchContactsSummary, fetchFamilyInfo]);
+  }, [isFocused, mainTab, fetchConversations, fetchContactsSummary, fetchFamilyInfo, fetchEventsList]);
 
   // Filtered direct conversations
   const filteredConversations = (conversations || []).filter((conv) => {
@@ -357,6 +402,142 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
     </ScrollView>
   );
 
+  // Events View matching Module 8 requirements
+  const renderEventsView = () => (
+    <ScrollView
+      contentContainerStyle={[styles.contactsContent, { paddingBottom: bottomTabBarPadding + 80 }]}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Event Sub-Tabs: All / Subscribed */}
+      <View style={styles.eventFilterRow}>
+        <TouchableOpacity
+          style={[styles.eventFilterChip, eventFilter === 'all' && styles.eventFilterChipActive]}
+          onPress={() => setEventFilter('all')}
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.eventFilterText, eventFilter === 'all' && styles.eventFilterTextActive]}>
+            All Events
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.eventFilterChip, eventFilter === 'subscribed' && styles.eventFilterChipActive]}
+          onPress={() => setEventFilter('subscribed')}
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.eventFilterText, eventFilter === 'subscribed' && styles.eventFilterTextActive]}>
+            Subscribed
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.moreEventsBtn}
+          onPress={() => openScreen('EventScreen')}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.moreEventsText}>All Activities →</Text>
+        </TouchableOpacity>
+      </View>
+
+      {eventsLoading ? (
+        <ActivityIndicator size="small" color="#7C3AED" style={{ marginTop: 30 }} />
+      ) : eventsList.length === 0 ? (
+        <View style={styles.eventEmptyBox}>
+          <Icon name="calendar-outline" size={44} color="#94A3B8" />
+          <Text style={styles.eventEmptyTitle}>
+            {eventFilter === 'subscribed' ? 'No Subscribed Events' : 'No Events Scheduled'}
+          </Text>
+          <Text style={styles.eventEmptySub}>
+            {eventFilter === 'subscribed'
+              ? 'Subscribe to platform events to receive starting alerts!'
+              : 'New voice activities and competitions will appear here.'}
+          </Text>
+        </View>
+      ) : (
+        eventsList.map((item) => (
+          <View key={String(item._id || item.id)} style={styles.inboxEventCard}>
+            {item.imageUrl ? (
+              <Image
+                source={{ uri: item.imageUrl }}
+                style={styles.inboxEventBanner}
+                resizeMode="cover"
+              />
+            ) : null}
+            <View style={styles.inboxEventBody}>
+              <View style={styles.inboxEventTagRow}>
+                <View style={[styles.inboxStatusBadge, item.status === 'live' && styles.inboxStatusBadgeLive]}>
+                  <Text style={[styles.inboxStatusText, item.status === 'live' && styles.inboxStatusTextLive]}>
+                    {item.status === 'live' ? '🟢 Live Now' : '🕒 Upcoming'}
+                  </Text>
+                </View>
+                <Text style={styles.inboxEventTime}>
+                  {new Date(item.startAt).toLocaleString('en-IN', {
+                    weekday: 'short',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                    hour12: true,
+                  })}
+                </Text>
+              </View>
+
+              <Text style={styles.inboxEventTitle}>{item.title}</Text>
+              {item.description ? (
+                <Text style={styles.inboxEventDesc} numberOfLines={2}>{item.description}</Text>
+              ) : null}
+
+              <View style={styles.inboxEventFooter}>
+                <Text style={styles.inboxSubCount}>
+                  {(item.subscribersCount || 0).toLocaleString()} subscribed
+                </Text>
+
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  {Boolean(item.status === 'live' || item.roomId) && (
+                    <TouchableOpacity
+                      style={styles.inboxJoinBtn}
+                      activeOpacity={0.85}
+                      onPress={() => {
+                        if (item.roomId) {
+                          navigation.navigate('VoiceRoom', { roomId: item.roomId, roomName: item.title });
+                        } else {
+                          openScreen('EventScreen');
+                        }
+                      }}
+                    >
+                      <LinearGradient
+                        colors={['#10B981', '#059669']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={styles.inboxJoinGradient}
+                      >
+                        <Icon name="play" size={11} color="#FFF" style={{ marginRight: 2 }} />
+                        <Text style={styles.inboxJoinText}>Join</Text>
+                      </LinearGradient>
+                    </TouchableOpacity>
+                  )}
+
+                  <TouchableOpacity
+                    style={[styles.inboxSubBtn, item.isSubscribed && styles.inboxSubBtnActive]}
+                    activeOpacity={0.85}
+                    onPress={() => handleToggleEventSubscribe(item)}
+                    disabled={subscribingId === item._id}
+                  >
+                    {subscribingId === item._id ? (
+                      <ActivityIndicator size="small" color="#FFF" />
+                    ) : (
+                      <Text style={[styles.inboxSubText, item.isSubscribed && styles.inboxSubTextActive]}>
+                        {item.isSubscribed ? '✓ Subscribed' : '+ Subscribe'}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          </View>
+        ))
+      )}
+    </ScrollView>
+  );
+
   return (
     <View style={[styles.container, { paddingTop: topSafeInset }]}>
       <StatusBar barStyle="dark-content" backgroundColor="#F4F1FA" />
@@ -374,6 +555,21 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
               Chats
             </Text>
             {mainTab === 'chats' && <View style={styles.tabUnderline} />}
+          </TouchableOpacity>
+
+          {/* Events Tab */}
+          <TouchableOpacity
+            style={styles.tabBtn}
+            activeOpacity={0.8}
+            onPress={() => {
+              setMainTab('events');
+              fetchEventsList();
+            }}
+          >
+            <Text style={[styles.tabBtnText, mainTab === 'events' && styles.tabBtnTextActive]}>
+              Events
+            </Text>
+            {mainTab === 'events' && <View style={styles.tabUnderline} />}
           </TouchableOpacity>
 
           {/* Contacts Tab */}
@@ -416,6 +612,8 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
 
       {mainTab === 'contacts' ? (
         renderContactsView()
+      ) : mainTab === 'events' ? (
+        renderEventsView()
       ) : (
         <FlatList
           data={filteredConversations}
@@ -661,5 +859,164 @@ const styles = StyleSheet.create({
   monthlyCardImg: {
     width: 84,
     height: 84,
+  },
+  eventFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 14,
+    gap: 8,
+  },
+  eventFilterChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: '#E2E8F0',
+  },
+  eventFilterChipActive: {
+    backgroundColor: '#7C3AED',
+  },
+  eventFilterText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  eventFilterTextActive: {
+    color: '#FFFFFF',
+  },
+  moreEventsBtn: {
+    marginLeft: 'auto',
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+  },
+  moreEventsText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#7C3AED',
+  },
+  eventEmptyBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 40,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingHorizontal: 20,
+  },
+  eventEmptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#1E293B',
+    marginTop: 10,
+  },
+  eventEmptySub: {
+    fontSize: 12,
+    color: '#94A3B8',
+    textAlign: 'center',
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  inboxEventCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    overflow: 'hidden',
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  inboxEventBanner: {
+    width: '100%',
+    height: 110,
+  },
+  inboxEventBody: {
+    padding: 12,
+  },
+  inboxEventTagRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  inboxStatusBadge: {
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  inboxStatusBadgeLive: {
+    backgroundColor: '#D1FAE5',
+  },
+  inboxStatusText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#D97706',
+  },
+  inboxStatusTextLive: {
+    color: '#059669',
+  },
+  inboxEventTime: {
+    fontSize: 11,
+    color: '#94A3B8',
+    fontWeight: '600',
+  },
+  inboxEventTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 4,
+  },
+  inboxEventDesc: {
+    fontSize: 11,
+    color: '#64748B',
+    lineHeight: 16,
+    marginBottom: 8,
+  },
+  inboxEventFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    paddingTop: 8,
+    marginTop: 4,
+  },
+  inboxSubCount: {
+    fontSize: 11,
+    color: '#94A3B8',
+  },
+  inboxJoinBtn: {
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  inboxJoinGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  inboxJoinText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  inboxSubBtn: {
+    backgroundColor: '#7C3AED',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  inboxSubBtnActive: {
+    backgroundColor: '#10B981',
+  },
+  inboxSubText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  inboxSubTextActive: {
+    color: '#FFFFFF',
   },
 });

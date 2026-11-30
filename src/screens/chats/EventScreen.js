@@ -224,31 +224,57 @@ export default function EventScreen() {
                     </Text>
                   </View>
 
-                  <TouchableOpacity
-                    style={[
-                      styles.subscribeBtn,
-                      item.isSubscribed && styles.subscribedBtn
-                    ]}
-                    onPress={() => handleToggleSubscribe(item)}
-                    disabled={subscribingId === item._id}
-                    activeOpacity={0.85}
-                  >
-                    {subscribingId === item._id ? (
-                      <ActivityIndicator size="small" color="#FFF" />
-                    ) : (
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Icon
-                          name={item.isSubscribed ? "checkmark-circle" : "notifications"}
-                          size={14}
-                          color="#FFF"
-                          style={{ marginRight: 4 }}
-                        />
-                        <Text style={styles.subscribeBtnText}>
-                          {item.isSubscribed ? "Subscribed" : "Subscribe"}
-                        </Text>
-                      </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {Boolean(item.status === 'live' || item.roomId) && (
+                      <TouchableOpacity
+                        style={styles.joinBtn}
+                        onPress={() => {
+                          if (item.roomId) {
+                            navigation.navigate('VoiceRoom', { roomId: item.roomId, roomName: item.title });
+                          } else {
+                            AlertService.showSuccess("Event Active", `Event "${item.title}" is happening now!`);
+                          }
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <LinearGradient
+                          colors={['#10B981', '#059669']}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 0 }}
+                          style={styles.joinGradient}
+                        >
+                          <Icon name="play" size={13} color="#FFF" style={{ marginRight: 3 }} />
+                          <Text style={styles.joinBtnText}>Join Event</Text>
+                        </LinearGradient>
+                      </TouchableOpacity>
                     )}
-                  </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.subscribeBtn,
+                        item.isSubscribed && styles.subscribedBtn
+                      ]}
+                      onPress={() => handleToggleSubscribe(item)}
+                      disabled={subscribingId === item._id}
+                      activeOpacity={0.85}
+                    >
+                      {subscribingId === item._id ? (
+                        <ActivityIndicator size="small" color="#FFF" />
+                      ) : (
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          <Icon
+                            name={item.isSubscribed ? "checkmark-circle" : "notifications"}
+                            size={14}
+                            color="#FFF"
+                            style={{ marginRight: 4 }}
+                          />
+                          <Text style={styles.subscribeBtnText}>
+                            {item.isSubscribed ? "Subscribed" : "Subscribe"}
+                          </Text>
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                  </View>
                 </View>
               </View>
             </View>
@@ -391,6 +417,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 8,
+  },
+  joinBtn: {
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  joinGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  joinBtnText: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#FFF',
   },
   subscribedBtn: {
     backgroundColor: '#059669',

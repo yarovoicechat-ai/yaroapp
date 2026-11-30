@@ -11,13 +11,12 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import { apiUtil } from '../../utils/apiUtil';
 
 export default function FloatingEventBannerWidget({
-  hasRoomHosting = false,
   roomId,
   onPressSupport,
   onPressEvent,
   style,
 }) {
-  const [activeSlide, setActiveSlide] = useState(hasRoomHosting ? 'support' : 'event');
+  const [activeSlide, setActiveSlide] = useState('support');
   const [currentEvent, setCurrentEvent] = useState(null);
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
@@ -38,30 +37,23 @@ export default function FloatingEventBannerWidget({
 
   // Auto slide between Room Support and Event every 4.5 seconds
   useEffect(() => {
-    if (!hasRoomHosting) {
-      setActiveSlide('event');
-      return;
-    }
-
     const interval = setInterval(() => {
-      Animated.sequence([
-        Animated.timing(fadeAnim, {
-          toValue: 0,
-          duration: 300,
-          useNativeDriver: true,
-        }),
+      Animated.timing(fadeAnim, {
+        toValue: 0,
+        duration: 250,
+        useNativeDriver: true,
+      }).start(() => {
+        setActiveSlide(prev => (prev === 'support' ? 'event' : 'support'));
         Animated.timing(fadeAnim, {
           toValue: 1,
-          duration: 300,
+          duration: 250,
           useNativeDriver: true,
-        }),
-      ]).start();
-
-      setActiveSlide(prev => (prev === 'support' ? 'event' : 'support'));
+        }).start();
+      });
     }, 4500);
 
     return () => clearInterval(interval);
-  }, [hasRoomHosting, fadeAnim]);
+  }, [fadeAnim]);
 
   const isSupport = activeSlide === 'support';
   const handlePress = () => {
@@ -78,11 +70,16 @@ export default function FloatingEventBannerWidget({
 
   return (
     <TouchableOpacity
-      style={[styles.sideEventCard, style]}
+      style={[
+        styles.sideEventCard,
+        { borderColor: isSupport ? '#38BDF8' : '#EC4899' },
+        style,
+      ]}
       activeOpacity={0.85}
       onPress={handlePress}
     >
       <LinearGradient
+        key={activeSlide}
         colors={gradientColors}
         style={styles.sideEventGradient}
       >

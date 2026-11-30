@@ -2200,26 +2200,15 @@ export default function VoiceRoomScreen() {
 
       {/* Sub-Header Row: Group Tag & Top 3 Contributors (Image 1 & 2) */}
       <View style={styles.subHeaderRow}>
-        {/* Left: Group Badge & Event Badge */}
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <TouchableOpacity
-            style={styles.groupPillBadge}
-            activeOpacity={0.8}
-            onPress={() => setGroupModalVisible(true)}
-          >
-            <Text style={{ fontSize: 11, marginRight: 3 }}>💜</Text>
-            <Text style={styles.groupPillText}>Fan Club</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.groupPillBadge, { backgroundColor: 'rgba(245, 158, 11, 0.22)', borderColor: 'rgba(245, 158, 11, 0.45)', marginLeft: 6 }]}
-            activeOpacity={0.8}
-            onPress={() => setRoomEventModalVisible(true)}
-          >
-            <Text style={{ fontSize: 11, marginRight: 3 }}>🎪</Text>
-            <Text style={[styles.groupPillText, { color: '#FDE68A' }]}>Event</Text>
-          </TouchableOpacity>
-        </View>
+        {/* Left: Group Badge */}
+        <TouchableOpacity
+          style={styles.groupPillBadge}
+          activeOpacity={0.8}
+          onPress={() => setGroupModalVisible(true)}
+        >
+          <Text style={{ fontSize: 11, marginRight: 3 }}>💜</Text>
+          <Text style={styles.groupPillText}>Fan Club</Text>
+        </TouchableOpacity>
 
         {/* Keep Top 3 and place Tasks directly underneath it. */}
         <View style={styles.topContribActions}>
@@ -2481,7 +2470,6 @@ export default function VoiceRoomScreen() {
 
         {/* Auto-sliding Room Support & Event Side Card */}
         <FloatingEventBannerWidget
-          hasRoomHosting={Boolean(hasRoomHosting)}
           roomId={activeRoomId}
           onPressSupport={() => setRoomSupportVisible(true)}
           onPressEvent={() => setRoomEventModalVisible(true)}

@@ -137,7 +137,8 @@ export default function MeScreen() {
     user?.isHostApproved ||
     user?.hostingApproved ||
     user?.hostingStatus === 'approved' ||
-    (user?.hasAppOption && (user?.appRole === 'host' || user?.appFeatures?.hostCenter))
+    user?.appFeatures?.hostCenter ||
+    (user?.hasAppOption && user?.appRole === 'host')
   );
   const hasAgencyPrivilege = Boolean(
     user?.isAgency ||
@@ -146,7 +147,9 @@ export default function MeScreen() {
     user?.hasAgency ||
     user?.role === 'owner' ||
     user?.role === 'operator' ||
-    (user?.hasAppOption && (user?.appRole === 'agency' || user?.appFeatures?.agencyPortal))
+    user?.appFeatures?.agencyPortal ||
+    user?.appFeatures?.agencyDashboard ||
+    (user?.hasAppOption && user?.appRole === 'agency')
   );
   const isBdLeader = Boolean(
     user?.isBdLeader ||
@@ -163,7 +166,15 @@ export default function MeScreen() {
     user?.role === 'admin' ||
     user?.role === 'superAdmin' ||
     user?.isBD ||
-    (user?.hasAppOption && (user?.appRole === 'bd' || user?.appRole === 'bdLeader' || user?.appRole === 'bd-leader' || user?.appFeatures?.bdCenter))
+    user?.appFeatures?.bdCenter ||
+    user?.appFeatures?.bdDashboard ||
+    (user?.hasAppOption && (user?.appRole === 'bd' || user?.appRole === 'bdLeader' || user?.appRole === 'bd-leader'))
+  );
+  const hasCoinSellerPrivilege = Boolean(
+    user?.isCoinSeller ||
+    user?.role === 'coinSeller' ||
+    user?.role === 'owner' ||
+    user?.appFeatures?.coinSeller
   );
 
   const [appConfig, setAppConfig] = useState({ isFamilyEnabled: true, isCpEnabled: true, isInviteEarnEnabled: false });
@@ -292,16 +303,68 @@ export default function MeScreen() {
             onPress: () => navigation.navigate('HostApply'),
           },
         ]),
-    {
-      id: 'coinSeller',
-      label: 'Coin Seller',
-      icon: (
-        <View style={[styles.serviceIconCircle, { backgroundColor: '#FEF3C7' }]}>
-          <MaterialCommunityIcons name="hand-coin" size={26} color="#D97706" />
-        </View>
-      ),
-      onPress: () => navigation.navigate('CoinSeller'),
-    },
+    ...(hasAgencyPrivilege
+      ? [
+          {
+            id: 'agencyCenter',
+            label: 'Agency Center',
+            icon: (
+              <View style={[styles.serviceIconCircle, { backgroundColor: '#FAF5FF' }]}>
+                <MaterialCommunityIcons name="shield-crown" size={26} color="#7C3AED" />
+              </View>
+            ),
+            onPress: () => navigation.navigate('AgencyCenter'),
+          },
+          {
+            id: 'agency',
+            label: 'Agency Hub',
+            icon: (
+              <View style={[styles.serviceIconCircle, { backgroundColor: '#FAF5FF' }]}>
+                <MaterialCommunityIcons name="shield-crown-outline" size={26} color="#7C3AED" />
+              </View>
+            ),
+            onPress: () => navigation.navigate('AgencyDashboard'),
+          },
+        ]
+      : []),
+    ...(hasBdPrivilege
+      ? [
+          {
+            id: 'bdCenter',
+            label: 'BD Center',
+            icon: (
+              <View style={[styles.serviceIconCircle, { backgroundColor: '#EEF2FF' }]}>
+                <MaterialCommunityIcons name="briefcase-account" size={26} color="#4F46E5" />
+              </View>
+            ),
+            onPress: () => navigation.navigate('BDCenter'),
+          },
+          {
+            id: 'bdPortal',
+            label: isBdLeader ? 'BD Leader' : 'BD Portal',
+            icon: (
+              <View style={[styles.serviceIconCircle, { backgroundColor: '#FEF3C7' }]}>
+                <MaterialCommunityIcons name="account-tie" size={26} color="#D97706" />
+              </View>
+            ),
+            onPress: () => navigation.navigate('BDDashboard'),
+          },
+        ]
+      : []),
+    ...(hasCoinSellerPrivilege
+      ? [
+          {
+            id: 'coinSeller',
+            label: 'Coin Seller',
+            icon: (
+              <View style={[styles.serviceIconCircle, { backgroundColor: '#FEF3C7' }]}>
+                <MaterialCommunityIcons name="hand-coin" size={26} color="#D97706" />
+              </View>
+            ),
+            onPress: () => navigation.navigate('CoinSeller'),
+          },
+        ]
+      : []),
     {
       id: 'verification',
       label: 'Verification',
@@ -406,54 +469,6 @@ export default function MeScreen() {
       ),
       onPress: confirmLogout,
     },
-    ...(hasAgencyPrivilege
-      ? [
-          {
-            id: 'agencyCenter',
-            label: 'Agency Center',
-            icon: (
-              <View style={[styles.serviceIconCircle, { backgroundColor: '#FAF5FF' }]}>
-                <MaterialCommunityIcons name="shield-crown" size={26} color="#7C3AED" />
-              </View>
-            ),
-            onPress: () => navigation.navigate('AgencyCenter'),
-          },
-          {
-            id: 'agency',
-            label: 'Agency Hub',
-            icon: (
-              <View style={[styles.serviceIconCircle, { backgroundColor: '#FAF5FF' }]}>
-                <MaterialCommunityIcons name="shield-crown-outline" size={26} color="#7C3AED" />
-              </View>
-            ),
-            onPress: () => navigation.navigate('AgencyDashboard'),
-          },
-        ]
-      : []),
-    {
-      id: 'bdCenter',
-      label: 'BD Center',
-      icon: (
-        <View style={[styles.serviceIconCircle, { backgroundColor: '#EEF2FF' }]}>
-          <MaterialCommunityIcons name="briefcase-account" size={26} color="#4F46E5" />
-        </View>
-      ),
-      onPress: () => navigation.navigate('BDCenter'),
-    },
-    ...(hasBdPrivilege
-      ? [
-          {
-            id: 'bdPortal',
-            label: isBdLeader ? 'BD Leader' : 'BD Portal',
-            icon: (
-              <View style={[styles.serviceIconCircle, { backgroundColor: '#FEF3C7' }]}>
-                <MaterialCommunityIcons name="account-tie" size={26} color="#D97706" />
-              </View>
-            ),
-            onPress: () => navigation.navigate('BDDashboard'),
-          },
-        ]
-      : []),
   ];
 
   return (

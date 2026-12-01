@@ -60,16 +60,32 @@ export default function CoinSellerScreen() {
       setLoading(true);
       const res = await apiUtil.get('/seller/dashboard');
       if (res.data?.success && res.data.data) {
-        setSellerDashboard(res.data.data);
+        const d = res.data.data;
+        const dedicatedSellerCoins = Number(
+          d.sellerCoins ?? d.stats?.sellerCoins ?? d.stats?.stockBalance ?? d.stockBalance ?? 0
+        );
+        setSellerDashboard({
+          sellerId: d.sellerId || user?.userId || 0,
+          sellerCoins: dedicatedSellerCoins,
+          stockBalance: dedicatedSellerCoins,
+          totalRechargesCount: Number(d.totalRechargesCount ?? d.stats?.totalRechargesCount ?? 0),
+          totalRechargedCoins: Number(d.totalRechargedCoins ?? d.stats?.totalRechargedCoins ?? d.totalRechargedDiamonds ?? 0),
+          todaySales: Number(d.todaySales ?? d.stats?.todaySalesDiamonds ?? 0),
+          monthlySales: Number(d.monthlySales ?? d.stats?.monthlySalesDiamonds ?? 0),
+        });
       }
     } catch (err) {
-      console.warn("Seller dashboard fallback to user data:", err?.message);
-      // Fallback seller stats from Auth user
+      console.warn('Seller dashboard load notice:', err?.response?.data?.message || err?.message);
+      // STRICT WALLET SEGREGATION: Never fall back to personal user.diamonds or user.coins wallet!
+      const fallbackSellerStock = Number(user?.sellerCoins || 0);
       setSellerDashboard({
         sellerId: user?.userId || 0,
-        diamonds: user?.diamonds || user?.coins || 0,
+        sellerCoins: fallbackSellerStock,
+        stockBalance: fallbackSellerStock,
         totalRechargesCount: 0,
-        totalRechargedDiamonds: 0,
+        totalRechargedCoins: 0,
+        todaySales: 0,
+        monthlySales: 0,
       });
     } finally {
       setLoading(false);
@@ -125,9 +141,9 @@ export default function CoinSellerScreen() {
       return;
     }
 
-    const currentStock = sellerDashboard?.diamonds ?? (user?.diamonds || 0);
+    const currentStock = Number(sellerDashboard?.sellerCoins ?? sellerDashboard?.stockBalance ?? 0);
     if (amt > currentStock) {
-      AlertService.showError("Insufficient Balance", `You have ${currentStock.toLocaleString()} coins in stock. Contact panel admin to top-up seller coins.`);
+      AlertService.showError("Insufficient Seller Stock", `You have ${currentStock.toLocaleString()} Seller Stock coins available. Request seller stock top-up from Admin Panel.`);
       return;
     }
 
@@ -148,19 +164,28 @@ export default function CoinSellerScreen() {
               });
 
               if (res.data?.success) {
+                const updatedStock = Number(
+                  res.data.data?.sellerCoins ??
+                  res.data.data?.receipt?.sellerRemainingStock ??
+                  res.data.data?.sellerBalance ??
+                  Math.max(0, currentStock - amt)
+                );
                 setSuccessReceipt({
                   recipientName: verifiedRecipient.name,
                   recipientId: verifiedRecipient.userId,
                   amount: amt,
-                  txId: res.data.data?.transaction?.transactionId || `TX_${Date.now()}`,
-                  newBalance: res.data.data?.sellerBalance ?? (currentStock - amt)
+                  txId: res.data.data?.receipt?.txId || res.data.data?.transaction?.transactionId || `TX_${Date.now()}`,
+                  newBalance: updatedStock
                 });
-                // Update local dashboard
+                // Update local dashboard strictly on sellerCoins
                 setSellerDashboard(prev => ({
                   ...prev,
-                  diamonds: res.data.data?.sellerBalance ?? (currentStock - amt),
-                  totalRechargedDiamonds: (prev?.totalRechargedDiamonds || 0) + amt,
-                  totalRechargesCount: (prev?.totalRechargesCount || 0) + 1,
+                  sellerCoins: updatedStock,
+                  stockBalance: updatedStock,
+                  totalRechargedCoins: Number(prev?.totalRechargedCoins || 0) + amt,
+                  totalRechargesCount: Number(prev?.totalRechargesCount || 0) + 1,
+                  todaySales: Number(prev?.todaySales || 0) + amt,
+                  monthlySales: Number(prev?.monthlySales || 0) + amt,
                 }));
                 setRechargeAmount('');
                 setTargetUserId('');
@@ -411,11 +436,11 @@ export default function CoinSellerScreen() {
         >
           <View style={styles.balanceTopRow}>
             <View>
-              <Text style={styles.balanceLabel}>Seller Stock Balance</Text>
+              <Text style={styles.balanceLabel}>Seller Stock Balance (Separate Wallet)</Text>
               <View style={styles.balanceRow}>
                 <Text style={styles.balanceCurrency}>🪙</Text>
                 <Text style={styles.balanceValue}>
-                  {(sellerDashboard?.diamonds ?? (user?.diamonds || 0)).toLocaleString()}
+                  {Number(sellerDashboard?.sellerCoins ?? sellerDashboard?.stockBalance ?? 0).toLocaleString()}
                 </Text>
               </View>
             </View>
@@ -427,13 +452,18 @@ export default function CoinSellerScreen() {
 
           <View style={styles.statsRow}>
             <View style={styles.statCol}>
-              <Text style={styles.statLabel}>Total Recharges</Text>
-              <Text style={styles.statVal}>{(sellerDashboard?.totalRechargesCount || 0).toLocaleString()}</Text>
+              <Text style={styles.statLabel}>Today Sales</Text>
+              <Text style={styles.statVal}>{Number(sellerDashboard?.todaySales || 0).toLocaleString()}</Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statCol}>
-              <Text style={styles.statLabel}>Distributed Coins</Text>
-              <Text style={styles.statVal}>{(sellerDashboard?.totalRechargedDiamonds || 0).toLocaleString()}</Text>
+              <Text style={styles.statLabel}>Monthly Sales</Text>
+              <Text style={styles.statVal}>{Number(sellerDashboard?.monthlySales || 0).toLocaleString()}</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statCol}>
+              <Text style={styles.statLabel}>Total Sold</Text>
+              <Text style={styles.statVal}>{Number(sellerDashboard?.totalRechargedCoins || 0).toLocaleString()}</Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statCol}>

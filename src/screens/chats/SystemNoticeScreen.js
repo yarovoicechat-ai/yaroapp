@@ -34,11 +34,15 @@ export default function SystemNoticeScreen() {
     const fetchNotices = async () => {
       try {
         setLoading(true);
-        const response = await apiUtil.get('/notifications', { params: { limit: 100, type: 'system' } });
+        const response = await apiUtil.get('/notifications', { params: { limit: 100 } });
         const payload = response.data?.data || {};
         const list = Array.isArray(payload.notifications) ? payload.notifications : [];
         if (isMounted) {
-          const systemMessages = list.filter((notice) => String(notice?.type || '').toLowerCase() === 'system');
+          const systemMessages = list.filter((notice) => {
+            const typeLower = String(notice?.type || '').toLowerCase();
+            if (isAssetGrantNotification(notice?.data)) return true;
+            return !['follow', 'call', 'like', 'comment'].includes(typeLower);
+          });
           setNotices(systemMessages.map((notice) => {
             const dataObj = notice.data || {};
             const isAssetGrant = isAssetGrantNotification(dataObj);
@@ -58,6 +62,11 @@ export default function SystemNoticeScreen() {
               data: dataObj,
             };
           }));
+          // Mark unread system notifications as read when opening System inbox
+          const unreadSystem = systemMessages.filter((n) => !n.isRead && (n._id || n.id));
+          unreadSystem.slice(0, 20).forEach((n) => {
+            apiUtil.patch(`/notifications/${n._id || n.id}/read`).catch(() => {});
+          });
         }
       } catch (error) {
         if (isMounted) {
@@ -137,11 +146,11 @@ export default function SystemNoticeScreen() {
         {/* Content Details */}
         <View style={styles.noticeContent}>
           <View style={styles.topRow}>
-            <Text style={styles.systemTitle}>System</Text>
+            <Text style={styles.systemTitle} numberOfLines={1}>{item.title || 'System'}</Text>
             <Text style={styles.timeAgo}>{item.timeAgo}</Text>
           </View>
 
-          <Text style={styles.noticeBody} numberOfLines={3}>
+          <Text style={styles.noticeBody} numberOfLines={6}>
             {item.subtitle || item.title}
           </Text>
 
@@ -274,6 +283,8 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: '#0F172A',
+    flex: 1,
+    marginRight: 8,
   },
   timeAgo: {
     fontSize: 12,

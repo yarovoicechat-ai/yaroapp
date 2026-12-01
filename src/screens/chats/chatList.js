@@ -28,6 +28,16 @@ const monthlyCardFloatImg = require('../../assets/card/monthly_card_float.png');
 
 const OFFICIAL_CHANNELS = [
   {
+    id: 'official_system',
+    title: 'System',
+    subtitle: 'Official notices & asset rewards',
+    time: '',
+    unreadCount: 0,
+    iconName: 'notifications',
+    iconBg: '#F59E0B',
+    route: 'SystemNoticeScreen',
+  },
+  {
     id: 'official_event',
     title: 'Event',
     subtitle: '[Activity]',
@@ -98,6 +108,32 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
     Boolean(user?.familyId || user?.family || user?.hasFamily || user?.family_id)
   );
 
+  const [systemSummary, setSystemSummary] = useState({
+    subtitle: 'Official notices & asset rewards',
+    time: '',
+    unreadCount: 0,
+  });
+
+  const fetchSystemSummary = useCallback(async () => {
+    try {
+      const res = await apiUtil.get('/notifications', {
+        params: { limit: 1, type: 'system' },
+        suppressGlobalError: true,
+      });
+      const payload = res?.data?.data || {};
+      const list = Array.isArray(payload.notifications) ? payload.notifications : [];
+      const latest = list[0];
+      const unread = Number(payload.unreadCount || 0);
+      setSystemSummary({
+        subtitle: latest
+          ? String(latest.message || latest.title || latest.body || 'Official notices & asset rewards')
+          : 'Official notices & asset rewards',
+        time: latest?.createdAt ? (formatConversationTime(latest.createdAt) || '') : '',
+        unreadCount: unread,
+      });
+    } catch (_) {}
+  }, []);
+
   const fetchContactsSummary = useCallback(async () => {
     try {
       const res = await apiUtil.get('/user/contacts-summary');
@@ -160,11 +196,12 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
       fetchConversations();
       fetchContactsSummary();
       fetchFamilyInfo();
+      fetchSystemSummary();
       if (mainTab === 'events') {
         fetchEventsList();
       }
     }
-  }, [isFocused, mainTab, fetchConversations, fetchContactsSummary, fetchFamilyInfo, fetchEventsList]);
+  }, [isFocused, mainTab, fetchConversations, fetchContactsSummary, fetchFamilyInfo, fetchSystemSummary, fetchEventsList]);
 
   // Filtered direct conversations
   const filteredConversations = (conversations || []).filter((conv) => {
@@ -632,7 +669,18 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
               </View>
 
               {/* Official System Channels */}
-              {OFFICIAL_CHANNELS.filter(item => item.id !== 'official_team_black' || Boolean(hasFamily)).map(renderOfficialChannel)}
+              {OFFICIAL_CHANNELS.filter(item => item.id !== 'official_team_black' || Boolean(hasFamily))
+                .map((item) =>
+                  item.id === 'official_system'
+                    ? {
+                        ...item,
+                        subtitle: systemSummary.subtitle,
+                        time: systemSummary.time,
+                        unreadCount: systemSummary.unreadCount,
+                      }
+                    : item
+                )
+                .map(renderOfficialChannel)}
             </View>
           }
           ListEmptyComponent={

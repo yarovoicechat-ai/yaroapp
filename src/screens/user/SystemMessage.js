@@ -12,6 +12,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import { apiUtil } from '../../utils/apiUtil';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
+import AssetRewardNotificationCard, { isAssetGrantNotification } from '../../components/notifications/AssetRewardNotificationCard';
 
 const { width, height } = Dimensions.get('window');
 
@@ -40,14 +41,19 @@ const SystemMessage = () => {
             const res = await apiUtil.get('/notifications', { params: { page: requestedPage, limit: 50, type: 'system' } });
             if (!res.data?.success) throw new Error(res.data?.message || 'Could not load system messages.');
             const dataArray = res.data.data?.notifications || [];
-            const formattedData = dataArray.map(item => ({
-                id: String(item._id || item.id),
-                title: item.title || 'System Alert',
-                body: item.message || item.body || item.content,
-                date: item.createdAt ? dayjs(item.createdAt).format('DD/MM/YYYY HH:mm') : '',
-                isRead: Boolean(item.isRead),
-                invitationId: item.data?.action === 'team_invitation' ? item.data.invitationId : null,
-            }));
+            const formattedData = dataArray.map(item => {
+                const dataObj = item.data || {};
+                return {
+                    id: String(item._id || item.id),
+                    title: item.title || 'System Alert',
+                    body: item.message || item.body || item.content,
+                    date: item.createdAt ? dayjs(item.createdAt).format('DD/MM/YYYY HH:mm') : '',
+                    isRead: Boolean(item.isRead),
+                    invitationId: dataObj.action === 'team_invitation' ? dataObj.invitationId : null,
+                    isAssetGrant: isAssetGrantNotification(dataObj),
+                    data: dataObj,
+                };
+            });
             setMessages((previous) => {
                 const merged = new Map((append ? previous : []).map((item) => [item.id, item]));
                 formattedData.forEach((item) => merged.set(item.id, item));
@@ -107,6 +113,9 @@ const SystemMessage = () => {
                         <Text style={styles.date}>{item.date}</Text>
                     </View>
                     <Text style={styles.body}>{item.body}</Text>
+                    {item.isAssetGrant ? (
+                        <AssetRewardNotificationCard data={item.data} navigation={navigation} />
+                    ) : null}
                     {item.invitationId && (
                         <View style={{ marginTop: 10, padding: 12, backgroundColor: '#f0fdf4', borderRadius: 12, borderWidth: 1, borderColor: '#86efac' }}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>

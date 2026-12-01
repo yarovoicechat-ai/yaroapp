@@ -2048,33 +2048,57 @@ export default function VoiceRoomScreen() {
     bottomSeatRows.push(bottomRemainingSeats.slice(i, i + bottomSeatsPerRow));
   }
 
+  const normalizeThemeMediaUrl = (rawVal) => {
+    if (!rawVal) return '';
+    if (typeof rawVal === 'object' && rawVal?.uri) {
+      return normalizeThemeMediaUrl(rawVal.uri);
+    }
+    if (typeof rawVal !== 'string') return '';
+    const u = rawVal.trim();
+    if (!u || u === 'null' || u === 'undefined' || u === '[object Object]') return '';
+    if (u.startsWith('http://') || u.startsWith('https://') || u.startsWith('data:') || u.startsWith('file:') || u.startsWith('content:') || u.startsWith('asset://')) {
+      return u;
+    }
+    const clean = u.startsWith('/') ? u : `/${u}`;
+    return `https://api.yaroapp.in${clean}`;
+  };
+
+  const resolvedThemeAnimationUrl = (() => {
+    const candidates = [
+      activeTheme?.animationUrl,
+      activeTheme?.metadata?.animationUrl,
+      activeTheme?.svgaUrl,
+      activeTheme?.imageUrl,
+      activeTheme?.coverImage,
+    ];
+    for (const candidate of candidates) {
+      const url = normalizeThemeMediaUrl(candidate);
+      if (url && /\.(svga|mp4|webm|gif|webp)(?:[?#]|$)/i.test(url)) {
+        return url;
+      }
+    }
+    return '';
+  })();
+
   const resolvedThemeImage = (() => {
-    const raw = activeTheme?.coverImage;
+    const raw = activeTheme?.coverImage || activeTheme?.imageUrl;
     if (raw) {
       if (typeof raw === 'number') return raw;
-      if (typeof raw === 'object' && raw?.uri) {
-        const u = String(raw.uri).trim();
-        if (u.startsWith('http://') || u.startsWith('https://') || u.startsWith('data:') || u.startsWith('file:') || u.startsWith('content:')) {
-          return { uri: u };
-        }
-        const clean = u.startsWith('/') ? u : `/${u}`;
-        return { uri: `https://api.yaroapp.in${clean}` };
-      }
-      if (typeof raw === 'string') {
-        const u = raw.trim();
-        if (u && u !== 'null' && u !== 'undefined' && u !== '[object Object]') {
-          if (u.startsWith('http://') || u.startsWith('https://') || u.startsWith('data:') || u.startsWith('file:') || u.startsWith('content:')) {
-            return { uri: u };
-          }
-          const clean = u.startsWith('/') ? u : `/${u}`;
-          return { uri: `https://api.yaroapp.in${clean}` };
-        }
+      const normalizedUrl = normalizeThemeMediaUrl(raw);
+      if (normalizedUrl && !/\.(svga|mp4|webm)(?:[?#]|$)/i.test(normalizedUrl)) {
+        return { uri: normalizedUrl };
       }
     }
     return (activeTheme?.id === 'default' || !activeTheme?.id) ? getDefaultRoomThemeImage() : null;
   })();
 
-  const hasThemeWallpaper = Boolean(resolvedThemeImage);
+  const resolvedThemeStaticUri =
+    resolvedThemeImage && typeof resolvedThemeImage === 'object' && resolvedThemeImage?.uri
+      ? resolvedThemeImage.uri
+      : '';
+
+  const hasAnimatedTheme = Boolean(resolvedThemeAnimationUrl);
+  const hasThemeWallpaper = Boolean(resolvedThemeImage || hasAnimatedTheme);
 
   return (
     <KeyboardAvoidingView style={styles.screenContainer} enabled={Platform.OS === 'ios'} behavior="padding">
@@ -2093,17 +2117,36 @@ export default function VoiceRoomScreen() {
       }}
       resizeMode="cover"
     >
+      {/* Full-Screen Animated Room Theme Layer (.svga / .gif / .webp / .mp4) */}
+      {hasAnimatedTheme ? (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, { overflow: 'hidden' }]}>
+          <SvgaView
+            source={resolvedThemeAnimationUrl}
+            fallbackImage={resolvedThemeStaticUri || undefined}
+            loops={0}
+            autoPlay={true}
+            resizeMode="cover"
+            scaleMode="aspectFill"
+            muteBuiltInAudio={true}
+            style={StyleSheet.absoluteFillObject}
+          />
+        </View>
+      ) : null}
+
       <StatusBar translucent backgroundColor="transparent" barStyle="light-content" />
 
-      {/* Ambient Gradient Overlay tuned for wallpaper clarity while preserving seat & chat readability */}
+      {/* Ambient Gradient Overlay tuned for wallpaper & SVGA clarity while preserving seat & chat readability */}
       <LinearGradient
         colors={
-          hasThemeWallpaper
+          hasAnimatedTheme
+            ? ['rgba(10, 4, 22, 0.22)', 'rgba(10, 4, 22, 0.05)', 'rgba(8, 2, 18, 0.50)']
+            : hasThemeWallpaper
             ? ['rgba(15, 7, 32, 0.35)', 'rgba(10, 4, 22, 0.15)', 'rgba(8, 2, 18, 0.65)']
             : (Array.isArray(activeTheme?.bgColors) && activeTheme.bgColors.length >= 2
                 ? activeTheme.bgColors
                 : ['rgba(15, 7, 32, 0.40)', 'rgba(10, 4, 22, 0.25)', 'rgba(8, 2, 18, 0.70)'])
         }
+        pointerEvents="none"
         style={StyleSheet.absoluteFillObject}
       />
 

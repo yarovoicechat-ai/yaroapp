@@ -31,8 +31,31 @@ const CARD_WIDTH = (width - 48) / 2;
 const ItemAsset = CosmeticAsset;
 
 
-const CATEGORIES = ['All', 'Frame', 'Mic Wave', 'Entry', 'Entrance', 'Vehicle', 'Badge', 'Tag', 'Theme', 'Seat Skin', 'Unique ID', 'Profile Border', 'VIP', 'King of Kings', 'Chat Bubble'];
+const CATEGORIES = ['All', 'Frame', 'Mic Wave', 'Entry', 'Entrance', 'Vehicle', 'Badge', 'Tag', 'Theme', 'Tassel', 'Seat Skin', 'Unique ID', 'Profile Border', 'VIP', 'King of Kings', 'Chat Bubble'];
 const EQUIPPABLE_TYPES = ['Frame', 'Mic Wave', 'Entry', 'Entrance', 'Vehicle', 'Badge', 'Tag', 'VIP', 'Chat Bubble', 'Tassel', 'Theme', 'Profile Border', 'Unique ID'];
+
+const normalizeCategoryTabName = (rawCategory) => {
+  const raw = String(rawCategory || '').trim().toLowerCase();
+  if (!raw) return null;
+  if (raw === 'frames' || raw === 'frame' || raw === 'avatar frame') return 'Frame';
+  if (raw === 'badge' || raw === 'badges' || raw === 'medal' || raw === 'medals') return 'Badge';
+  if (raw === 'tag' || raw === 'tags' || raw === 'name effect' || raw === 'name effects') return 'Tag';
+  if (raw === 'theme' || raw === 'themes' || raw === 'room theme' || raw === 'room card') return 'Theme';
+  if (raw.startsWith('entry')) return 'Entry';
+  if (['entrance', 'ride', 'rides', 'profile entry'].includes(raw)) return 'Entrance';
+  if (['vehicle', 'vehicles', 'car', 'cars'].includes(raw)) return 'Vehicle';
+  if (raw.startsWith('mic wave') || raw === 'micwave') return 'Mic Wave';
+  if (raw.startsWith('chat bubble') || raw === 'bubble') return 'Chat Bubble';
+  if (raw.startsWith('tassel')) return 'Tassel';
+  if (['profile border', 'profile borders', 'profile card', 'border'].includes(raw)) return 'Profile Border';
+  if (['custom id', 'unique id'].includes(raw)) return 'Unique ID';
+  if (raw === 'vip' || raw === 'svip') return 'VIP';
+  if (raw === 'king of kings' || raw === 'kok') return 'King of Kings';
+  if (raw.startsWith('seat')) return 'Seat Skin';
+  return CATEGORIES.find(
+    (c) => c.toLowerCase() === raw || raw.includes(c.toLowerCase()) || c.toLowerCase().includes(raw)
+  ) || null;
+};
 
 export default function MyItems() {
   const insets = useSafeAreaInsets() || { top: 0, bottom: 0, left: 0, right: 0 };
@@ -47,10 +70,7 @@ export default function MyItems() {
 
   useEffect(() => {
     if (route.params?.selectedCategory) {
-      const rawCat = String(route.params.selectedCategory).toLowerCase();
-      const matched = CATEGORIES.find(
-        (c) => c.toLowerCase() === rawCat || rawCat.includes(c.toLowerCase()) || c.toLowerCase().includes(rawCat)
-      );
+      const matched = normalizeCategoryTabName(route.params.selectedCategory);
       if (matched) {
         setSelectedCategory(matched);
       }
@@ -59,11 +79,13 @@ export default function MyItems() {
 
   useEffect(() => {
     if (route.params?.assetId && items.length > 0) {
+      const wanted = String(route.params.assetId).trim().toLowerCase();
       const target = items.find(
         (it) =>
-          String(it.id) === String(route.params.assetId) ||
-          String(it.itemId) === String(route.params.assetId) ||
-          String(it.uniqueId) === String(route.params.assetId)
+          String(it.id || '').toLowerCase() === wanted ||
+          String(it.itemId || '').toLowerCase() === wanted ||
+          String(it.uniqueId || '').toLowerCase() === wanted ||
+          String(it.name || '').toLowerCase() === wanted
       );
       if (target) {
         setPreviewModalItem(target);
@@ -104,29 +126,7 @@ export default function MyItems() {
             const catalog =
               rawCatalog && typeof rawCatalog === 'object' ? rawCatalog : {};
             const category = catalog.category || entry.category || '';
-            const normalized = String(category).toLowerCase();
-            const type =
-              normalized === 'frames' || normalized === 'frame'
-                ? 'Frame'
-                : normalized.startsWith('entry')
-                  ? 'Entry'
-                  : normalized.startsWith('mic wave')
-                    ? 'Mic Wave'
-                    : normalized.startsWith('chat bubble')
-                      ? 'Chat Bubble'
-                      : normalized.startsWith('tassel')
-                        ? 'Tassel'
-                        : ['entrance', 'ride', 'profile entry'].includes(normalized)
-                          ? 'Entrance'
-                          : ['vehicle'].includes(normalized)
-                            ? 'Vehicle'
-                            : ['profile border', 'border'].includes(normalized)
-                              ? 'Profile Border'
-                              : ['custom id', 'unique id'].includes(normalized)
-                                ? 'Unique ID'
-                                : normalized === 'badge'
-                                  ? 'Badge'
-                                  : category;
+            const type = normalizeCategoryTabName(category) || category;
             const metadata = catalog.metadata || entry.metadata || {};
             const itemId = String(catalog._id || catalog.id || entry.itemId || entry._id);
             const uniqueDisplayId = String(metadata.uniqueDisplayId || metadata.displayId || metadata.number || '').trim();

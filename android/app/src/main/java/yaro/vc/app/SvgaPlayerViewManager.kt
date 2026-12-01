@@ -20,6 +20,13 @@ class ResumableSVGAImageView(context: Context) : SVGAImageView(context) {
   var lastVideoItem: SVGAVideoEntity? = null
   var isAutoPlaying: Boolean = true
   var savedCallback: SVGACallback? = null
+  var desiredScaleType: android.widget.ImageView.ScaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+
+  fun applyDesiredScaleType() {
+    scaleType = desiredScaleType
+    (drawable as? SVGADrawable)?.scaleType = desiredScaleType
+    invalidate()
+  }
 
   companion object {
     fun ensureDurationScale() {
@@ -47,8 +54,10 @@ class ResumableSVGAImageView(context: Context) : SVGAImageView(context) {
         if (drawable == null) {
           setVideoItem(item)
         }
+        applyDesiredScaleType()
         startAnimation()
       } else if (drawable != null) {
+        applyDesiredScaleType()
         startAnimation()
       }
     }
@@ -155,25 +164,33 @@ class SvgaPlayerViewManager : SimpleViewManager<SVGAImageView>() {
 
   @ReactProp(name = "scaleMode")
   fun setScaleMode(view: SVGAImageView, scaleMode: String?) {
+    val targetScale = when (scaleMode?.lowercase()) {
+      "aspectfill", "centercrop", "cover" -> android.widget.ImageView.ScaleType.CENTER_CROP
+      "fill", "fitxy", "stretch" -> android.widget.ImageView.ScaleType.FIT_XY
+      "center" -> android.widget.ImageView.ScaleType.CENTER
+      else -> android.widget.ImageView.ScaleType.FIT_CENTER
+    }
+    (view as? ResumableSVGAImageView)?.desiredScaleType = targetScale
     mainHandler.post {
-      when (scaleMode?.lowercase()) {
-        "aspectfill", "centercrop" -> view.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-        "fill", "fitxy" -> view.scaleType = android.widget.ImageView.ScaleType.FIT_XY
-        "center" -> view.scaleType = android.widget.ImageView.ScaleType.CENTER
-        else -> view.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-      }
+      view.scaleType = targetScale
+      (view.drawable as? SVGADrawable)?.scaleType = targetScale
+      view.invalidate()
     }
   }
 
   @ReactProp(name = "resizeMode")
   fun setResizeMode(view: SVGAImageView, resizeMode: String?) {
+    val targetScale = when (resizeMode?.lowercase()) {
+      "cover", "aspectfill", "centercrop" -> android.widget.ImageView.ScaleType.CENTER_CROP
+      "stretch", "fill", "fitxy" -> android.widget.ImageView.ScaleType.FIT_XY
+      "center" -> android.widget.ImageView.ScaleType.CENTER
+      else -> android.widget.ImageView.ScaleType.FIT_CENTER
+    }
+    (view as? ResumableSVGAImageView)?.desiredScaleType = targetScale
     mainHandler.post {
-      when (resizeMode?.lowercase()) {
-        "cover" -> view.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-        "stretch" -> view.scaleType = android.widget.ImageView.ScaleType.FIT_XY
-        "center" -> view.scaleType = android.widget.ImageView.ScaleType.CENTER
-        else -> view.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-      }
+      view.scaleType = targetScale
+      (view.drawable as? SVGADrawable)?.scaleType = targetScale
+      view.invalidate()
     }
   }
 
@@ -216,6 +233,7 @@ class SvgaPlayerViewManager : SimpleViewManager<SVGAImageView>() {
           loadingSources.remove(view)
           rView?.lastVideoItem = videoItem
           view.setVideoItem(videoItem)
+          rView?.applyDesiredScaleType()
           emit(view, "topPlaybackReady")
           if (rView?.isAutoPlaying != false) {
             ResumableSVGAImageView.ensureDurationScale()

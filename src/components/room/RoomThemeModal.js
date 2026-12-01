@@ -18,6 +18,7 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiUtil } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
+import SvgaView from '../SvgaView';
 import { ROOM_THEME_CATALOG, DEFAULT_ROOM_BG, SEAT_SKIN_CATALOG } from '../../utils/cosmeticResolver';
 
 const { width } = Dimensions.get('window');
@@ -102,6 +103,13 @@ const normalizeTheme = (inventoryItem) => {
   const coverImage = typeof rawCover === 'string' && rawCover.trim()
     ? rawCover.trim()
     : (typeof rawCover === 'number' ? rawCover : (typeof rawCover === 'object' && rawCover?.uri ? rawCover.uri : null));
+  const rawAnim =
+    catalog.animationUrl ||
+    metadata.animationUrl ||
+    inventoryItem.animationUrl ||
+    (typeof coverImage === 'string' && /\.(svga|gif|webp|mp4|webm)(?:[?#]|$)/i.test(coverImage) ? coverImage : '') ||
+    '';
+  const animationUrl = typeof rawAnim === 'string' ? rawAnim.trim() : '';
 
   const resolvedId = String(catalog._id || catalog.id || inventoryItem.itemId || inventoryItem.id || '');
   return {
@@ -111,6 +119,8 @@ const normalizeTheme = (inventoryItem) => {
     name: catalog.name || inventoryItem.name || 'Theme',
     category: catalog.category || inventoryItem.category || 'Theme',
     coverImage,
+    imageUrl: typeof coverImage === 'string' ? coverImage : (catalog.imageUrl || ''),
+    animationUrl,
     bgColors: safeBg,
     previewColor: catalog.previewColor || metadata.previewColor || '#8B5CF6',
     desc: catalog.desc || metadata.description || inventoryItem.desc || '',
@@ -373,6 +383,15 @@ function RoomThemeModalInner({
                   const isCurrentInUse = String(currentTheme?.itemId || currentTheme?.id || 'default') === itemId;
                   const safeBgColors = resolveSafeBgColors(item.bgColors, ['#3A0E5C', '#1E0A3C']);
                   const imageSource = resolveThemeImageSource(item.coverImage);
+                  const animSource = resolveThemeImageSource(item.animationUrl);
+                  const isSvgaTheme = Boolean(
+                    (animSource?.uri && /\.svga(?:[?#]|$)/i.test(animSource.uri)) ||
+                    (imageSource?.uri && /\.svga(?:[?#]|$)/i.test(imageSource.uri))
+                  );
+                  const staticPreviewImage =
+                    imageSource && !(imageSource?.uri && /\.(svga|mp4|webm)(?:[?#]|$)/i.test(imageSource.uri))
+                      ? imageSource
+                      : null;
 
                   return (
                     <TouchableOpacity
@@ -381,14 +400,30 @@ function RoomThemeModalInner({
                       activeOpacity={0.85}
                     >
                       <View style={styles.imagePreviewWrap}>
-                        {imageSource ? (
+                        {isSvgaTheme ? (
+                          <SvgaView
+                            source={animSource?.uri || imageSource?.uri}
+                            fallbackImage={staticPreviewImage?.uri}
+                            loops={0}
+                            autoPlay={true}
+                            resizeMode="cover"
+                            scaleMode="aspectFill"
+                            muteBuiltInAudio={true}
+                            style={styles.previewImage}
+                          />
+                        ) : staticPreviewImage ? (
                           <Image
-                            source={imageSource}
+                            source={staticPreviewImage}
                             style={styles.previewImage}
                             resizeMode="cover"
                           />
                         ) : (
                           <LinearGradient colors={safeBgColors} style={styles.previewImage} />
+                        )}
+                        {isSvgaTheme && (
+                          <View style={{ position: 'absolute', left: 6, top: 6, backgroundColor: 'rgba(124, 58, 237, 0.9)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                            <Text style={{ color: '#FFF', fontSize: 9, fontWeight: '800' }}>SVGA</Text>
+                          </View>
                         )}
                         {isCurrentInUse && (
                           <View style={styles.inUseBadge}>

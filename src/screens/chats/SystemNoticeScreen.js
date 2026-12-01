@@ -16,6 +16,7 @@ import relativeTime from 'dayjs/plugin/relativeTime';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 import { AuthContext } from '../../context/AuthProvider';
 import { apiUtil } from '../../utils/apiUtil';
+import AssetRewardNotificationCard, { isAssetGrantNotification, getAssetCategoryMeta } from '../../components/notifications/AssetRewardNotificationCard';
 
 dayjs.extend(relativeTime);
 
@@ -40,7 +41,7 @@ export default function SystemNoticeScreen() {
           const systemMessages = list.filter((notice) => String(notice?.type || '').toLowerCase() === 'system');
           setNotices(systemMessages.map((notice) => {
             const dataObj = notice.data || {};
-            const isAssetGrant = dataObj.action === 'MyItems' || dataObj.screen === 'MyItems';
+            const isAssetGrant = isAssetGrantNotification(dataObj);
             const invitationId =
               dataObj.action === 'team_invitation' || dataObj.invitationId || notice.invitationId
                 ? (dataObj.invitationId || notice.invitationId || dataObj.id)
@@ -99,9 +100,11 @@ export default function SystemNoticeScreen() {
 
     // 3. Asset Grant / My Items Handler
     if (item.isAssetGrant) {
+      const firstGranted = Array.isArray(item.data?.grantedAssets) ? item.data.grantedAssets[0] : null;
+      const meta = getAssetCategoryMeta(firstGranted?.category || item.data?.category);
       navigation.navigate('MyItems', {
-        selectedCategory: item.data?.category,
-        assetId: item.data?.assetId || item.data?.uniqueId,
+        selectedCategory: meta.tab,
+        assetId: firstGranted?.assetId || firstGranted?.uniqueId || item.data?.assetId || item.data?.uniqueId || firstGranted?.name || item.data?.assetName,
       });
       return;
     }
@@ -154,19 +157,9 @@ export default function SystemNoticeScreen() {
             </TouchableOpacity>
           ) : null}
 
-          {/* Action button if asset grant */}
+          {/* Rich asset reward preview & category viewer */}
           {item.isAssetGrant ? (
-            <TouchableOpacity
-              style={styles.assetActionBtn}
-              activeOpacity={0.8}
-              onPress={() => navigation.navigate('MyItems', {
-                selectedCategory: item.data?.category,
-                assetId: item.data?.assetId || item.data?.uniqueId,
-              })}
-            >
-              <Text style={styles.assetActionBtnText}>View in My Items</Text>
-              <Icon name="arrow-forward" size={13} color="#F59E0B" />
-            </TouchableOpacity>
+            <AssetRewardNotificationCard data={item.data} navigation={navigation} />
           ) : null}
         </View>
       </TouchableOpacity>

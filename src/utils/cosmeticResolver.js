@@ -400,16 +400,34 @@ const normalizeTheme = (value) => {
   const isDefault = (base.id === 'default' || base.id === 'theme_1' || rawId === 'default' || rawId === 'theme_1' || !rawId);
   const metadata = asset.metadata || {};
 
+  const rawAnimCandidate =
+    asset.animationUrl ||
+    metadata.animationUrl ||
+    asset.svgaUrl ||
+    metadata.svgaUrl ||
+    '';
+  const rawCoverCandidate =
+    asset.coverImage !== undefined
+      ? asset.coverImage
+      : (asset.imageUrl || asset.backgroundImage || metadata.coverImage || (isDefault ? getDefaultRoomThemeImage() : base.coverImage));
+  const coverStr = typeof rawCoverCandidate === 'string'
+    ? rawCoverCandidate
+    : (typeof rawCoverCandidate === 'object' && rawCoverCandidate?.uri ? String(rawCoverCandidate.uri) : '');
+  const resolvedAnimUrl = resolveAssetUrl(
+    rawAnimCandidate || (/\.(svga|mp4|webm|gif|webp)(?:[?#]|$)/i.test(coverStr) ? coverStr : '')
+  );
+
   return {
     ...base,
     ...asset,
     id: asset.id || asset.itemId || asset._id || base.id,
     itemId: asset.itemId || asset.id || asset._id || base.itemId,
     name: asset.name || base.name,
-    coverImage:
-      asset.coverImage !== undefined
-        ? asset.coverImage
-        : (asset.imageUrl || asset.animationUrl || asset.backgroundImage || metadata.coverImage || (isDefault ? getDefaultRoomThemeImage() : base.coverImage)),
+    coverImage: rawCoverCandidate,
+    imageUrl: typeof (asset.imageUrl || coverStr) === 'string' && (asset.imageUrl || coverStr)
+      ? resolveAssetUrl(asset.imageUrl || coverStr)
+      : (asset.imageUrl || rawCoverCandidate),
+    animationUrl: resolvedAnimUrl || '',
     bgColors:
       (Array.isArray(asset.bgColors) && asset.bgColors.length >= 2 ? asset.bgColors : null) ||
       (Array.isArray(asset.backgroundColors) && asset.backgroundColors.length >= 2 ? asset.backgroundColors : null) ||

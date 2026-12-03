@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,17 +9,13 @@ import {
   TextInput,
   Image,
   ActivityIndicator,
-  Alert,
-  Dimensions,
-  Linking,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
+import Svg, { Defs, LinearGradient as SvgGradient, Stop, Rect, Path, Ellipse, Circle } from 'react-native-svg';
 import Icon from 'react-native-vector-icons/Ionicons';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { apiUtil } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
-import EventBannerSlider from './EventBannerSlider';
 
 const PRESET_BANNERS = [
   { label: 'Singing 🎤', url: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&q=80' },
@@ -27,6 +23,59 @@ const PRESET_BANNERS = [
   { label: 'Romantic CP ❤️', url: 'https://images.unsplash.com/photo-1518199266791-5375a83190b7?w=600&q=80' },
   { label: 'Championship 🏆', url: 'https://images.unsplash.com/photo-1511193311914-0346f16efe90?w=600&q=80' },
 ];
+
+function EmptyEventIllustration() {
+  return (
+    <Svg width={190} height={140} viewBox="0 0 190 140">
+      <Defs>
+        <SvgGradient id="cubeFront" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0%" stopColor="#D8C9FF" />
+          <Stop offset="100%" stopColor="#9B7CFF" />
+        </SvgGradient>
+        <SvgGradient id="cubeTop" x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0%" stopColor="#EFE9FF" />
+          <Stop offset="100%" stopColor="#CBB6FF" />
+        </SvgGradient>
+        <SvgGradient id="moundGrad" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0%" stopColor="#EDE8FF" stopOpacity="0.95" />
+          <Stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.1" />
+        </SvgGradient>
+        <SvgGradient id="leafGrad" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0%" stopColor="#E1D6FF" />
+          <Stop offset="100%" stopColor="#B8A2FF" />
+        </SvgGradient>
+      </Defs>
+
+      {/* Soft lavender mound */}
+      <Ellipse cx="95" cy="112" rx="74" ry="20" fill="url(#moundGrad)" />
+      {/* Cube drop shadow */}
+      <Ellipse cx="95" cy="108" rx="34" ry="6" fill="#C4B5FD" opacity="0.45" />
+
+      {/* Decorative floating leaf accents */}
+      <Path d="M138 106 C135 86 144 68 153 60 C158 74 152 94 143 108 Z" fill="url(#leafGrad)" opacity="0.8" />
+      <Path d="M144 107 C148 92 158 82 166 78 C164 90 156 102 146 109 Z" fill="#D5C6FF" opacity="0.7" />
+      <Path d="M40 94 C44 88 50 86 52 91 C48 95 43 97 40 94 Z" fill="#D8CCFF" opacity="0.85" />
+      <Path d="M136 42 C140 36 145 36 144 42 C141 46 136 46 136 42 Z" fill="#DDD3FF" opacity="0.8" />
+
+      {/* Cube Top Face */}
+      <Path d="M62 40 L74 30 L116 30 L128 40 Z" fill="url(#cubeTop)" />
+      {/* Cube Front Face */}
+      <Rect x="62" y="39" width="66" height="62" rx="10" fill="url(#cubeFront)" />
+      {/* Cute white eyes */}
+      <Rect x="81" y="57" width="6.5" height="12" rx="3.25" fill="#FFFFFF" />
+      <Rect x="103" y="57" width="6.5" height="12" rx="3.25" fill="#FFFFFF" />
+      {/* Cute sad mouth */}
+      <Path
+        d="M84 84 Q95 74 106 84"
+        stroke="#FFFFFF"
+        strokeWidth="4.2"
+        strokeLinecap="round"
+        fill="none"
+      />
+      <Circle cx="130" cy="48" r="2.2" fill="#EDE9FE" opacity="0.7" />
+    </Svg>
+  );
+}
 
 export default function RoomEventModal({
   visible,
@@ -50,6 +99,8 @@ export default function RoomEventModal({
   useEffect(() => {
     if (visible && roomId) {
       fetchEvents();
+    } else if (visible) {
+      setLoading(false);
     }
   }, [visible, roomId]);
 
@@ -57,11 +108,13 @@ export default function RoomEventModal({
     try {
       setLoading(true);
       const res = await apiUtil.get(`/room-events/room/${roomId}`, { suppressGlobalError: true });
-      if (res.data?.success && res.data.data?.events) {
+      if (res.data?.success && Array.isArray(res.data.data?.events)) {
         setEvents(res.data.data.events);
+      } else {
+        setEvents([]);
       }
     } catch (err) {
-      console.warn("Failed to fetch room events:", err?.message);
+      console.warn('Failed to fetch room events:', err?.message);
     } finally {
       setLoading(false);
     }
@@ -73,22 +126,22 @@ export default function RoomEventModal({
       const res = await apiUtil.post(`/room-events/${eventId}/subscribe`);
       if (res.data?.success) {
         const { isSubscribed, subscribersCount } = res.data.data;
-        setEvents(prev =>
-          prev.map(ev =>
+        setEvents((prev) =>
+          prev.map((ev) =>
             ev._id === eventId
               ? { ...ev, isSubscribed, subscribersCount }
               : ev
           )
         );
         AlertService.showSuccess(
-          isSubscribed ? "Subscribed!" : "Unsubscribed",
+          isSubscribed ? 'Subscribed!' : 'Unsubscribed',
           isSubscribed
-            ? "You will receive a notification reminder when this event starts."
-            : "Reminder cancelled."
+            ? 'You will receive a notification reminder when this event starts.'
+            : 'Reminder cancelled.'
         );
       }
     } catch (err) {
-      AlertService.showError("Error", err?.response?.data?.message || "Failed to update subscription");
+      AlertService.showError('Error', err?.response?.data?.message || 'Failed to update subscription');
     } finally {
       setSubscribingId(null);
     }
@@ -96,70 +149,78 @@ export default function RoomEventModal({
 
   const handleCreateEvent = async () => {
     if (!eventName.trim()) {
-      AlertService.showError("Required", "Please enter an Event Name.");
+      AlertService.showError('Required', 'Please enter an Event Name.');
       return;
     }
 
     try {
       setSubmitting(true);
-      // Calculate startAt from input or default 2 hours from now
       const startAtDate = new Date(Date.now() + 2 * 3600000);
 
       const res = await apiUtil.post('/room-events', {
         roomId,
         title: eventName.trim(),
-        description: eventDesc.trim() || `Exciting voice party event in room: ${channelName || 'our party room'}! Join and celebrate with us.`,
+        description:
+          eventDesc.trim() ||
+          `Exciting voice party event in room: ${channelName || 'our party room'}! Join and celebrate with us.`,
         imageUrl: eventImage,
         startAt: startAtDate.toISOString(),
       });
 
       if (res.data?.success) {
-        AlertService.showSuccess("Event Created!", "Your room event has been scheduled. Users can now subscribe!");
+        AlertService.showSuccess('Event Created!', 'Your room event has been scheduled. Users can now subscribe!');
         setShowCreateForm(false);
         setEventName('');
         setEventDesc('');
         fetchEvents();
       } else {
-        AlertService.showError("Failed", res.data?.message || "Could not create event.");
+        AlertService.showError('Failed', res.data?.message || 'Could not create event.');
       }
     } catch (err) {
-      AlertService.showError("Error", err?.response?.data?.message || err?.message || "Failed to create event.");
+      AlertService.showError('Error', err?.response?.data?.message || err?.message || 'Failed to create event.');
     } finally {
       setSubmitting(false);
     }
   };
 
+  const handleClose = () => {
+    setShowCreateForm(false);
+    onClose();
+  };
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
       <View style={styles.modalOverlay}>
+        <TouchableOpacity style={styles.backdropTouch} activeOpacity={1} onPress={handleClose} />
+
         <View style={styles.modalContainer}>
-          {/* Header */}
+          {/* Header: ONLY "Event" centered with purple underline & left X close */}
           <View style={styles.header}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={{ fontSize: 20, marginRight: 8 }}>🎪</Text>
-              <Text style={styles.headerTitle}>Room Events</Text>
-            </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Icon name="close" size={22} color="#94A3B8" />
+            <TouchableOpacity
+              onPress={showCreateForm ? () => setShowCreateForm(false) : handleClose}
+              style={styles.closeBtn}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Icon name={showCreateForm ? 'chevron-back' : 'close'} size={24} color="#9CA3AF" />
             </TouchableOpacity>
+
+            <View style={styles.headerCenter}>
+              <Text style={styles.headerTitle}>Event</Text>
+              <View style={styles.headerUnderline} />
+            </View>
+
+            <View style={styles.headerRightSpacer} />
           </View>
 
-          {/* Create Form vs List */}
+          {/* Create Event Form */}
           {showCreateForm ? (
             <ScrollView contentContainerStyle={styles.formScroll} showsVerticalScrollIndicator={false}>
-              <View style={styles.formHeaderRow}>
-                <Text style={styles.formSectionTitle}>Create New Event</Text>
-                <TouchableOpacity onPress={() => setShowCreateForm(false)}>
-                  <Text style={styles.cancelFormText}>Cancel</Text>
-                </TouchableOpacity>
-              </View>
-
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Event Name *</Text>
                 <TextInput
                   style={styles.textInput}
                   placeholder="e.g. Saturday Night Singing Idol"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor="#9CA3AF"
                   value={eventName}
                   onChangeText={setEventName}
                 />
@@ -170,13 +231,12 @@ export default function RoomEventModal({
                 <TextInput
                   style={styles.textInput}
                   placeholder="e.g. Today 8:00 PM / Tonight"
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor="#9CA3AF"
                   value={eventTime}
                   onChangeText={setEventTime}
                 />
               </View>
 
-              {/* Event Image Theme Selector */}
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Select Event Banner Theme</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.themeRow}>
@@ -185,12 +245,17 @@ export default function RoomEventModal({
                       key={idx}
                       style={[
                         styles.themeItem,
-                        eventImage === theme.url && styles.themeItemActive
+                        eventImage === theme.url && styles.themeItemActive,
                       ]}
                       onPress={() => setEventImage(theme.url)}
                     >
                       <Image source={{ uri: theme.url }} style={styles.themeImage} />
-                      <Text style={[styles.themeLabel, eventImage === theme.url && { color: '#F59E0B', fontWeight: 'bold' }]}>
+                      <Text
+                        style={[
+                          styles.themeLabel,
+                          eventImage === theme.url && { color: '#7C3AED', fontWeight: '700' },
+                        ]}
+                      >
                         {theme.label}
                       </Text>
                     </TouchableOpacity>
@@ -201,9 +266,9 @@ export default function RoomEventModal({
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Description (Optional)</Text>
                 <TextInput
-                  style={[styles.textInput, { height: 70, textAlignVertical: 'top', paddingTop: 10 }]}
+                  style={[styles.textInput, { height: 84, textAlignVertical: 'top', paddingTop: 12 }]}
                   placeholder="Tell users what will happen in this event..."
-                  placeholderTextColor="#94A3B8"
+                  placeholderTextColor="#9CA3AF"
                   value={eventDesc}
                   onChangeText={setEventDesc}
                   multiline
@@ -211,73 +276,58 @@ export default function RoomEventModal({
               </View>
 
               <TouchableOpacity
-                style={[styles.createSubmitBtn, (!eventName.trim() || submitting) && { opacity: 0.6 }]}
+                style={[styles.primaryPillWrap, (!eventName.trim() || submitting) && { opacity: 0.6 }]}
                 onPress={handleCreateEvent}
                 disabled={!eventName.trim() || submitting}
+                activeOpacity={0.88}
               >
-                {submitting ? (
-                  <ActivityIndicator size="small" color="#FFF" />
-                ) : (
-                  <Text style={styles.createSubmitText}>Publish Event & Notify</Text>
-                )}
+                <LinearGradient
+                  colors={['#7C3AED', '#6D28D9']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.primaryPillBtn}
+                >
+                  {submitting ? (
+                    <ActivityIndicator size="small" color="#FFF" />
+                  ) : (
+                    <Text style={styles.primaryPillText}>Create my event</Text>
+                  )}
+                </LinearGradient>
               </TouchableOpacity>
             </ScrollView>
-          ) : (
-            <ScrollView contentContainerStyle={styles.listScroll} showsVerticalScrollIndicator={false}>
-              {/* Official Management Panel Sliding Event Banners */}
-              <EventBannerSlider
-                variant="banner"
-                cardWidth={Dimensions.get('window').width - 32}
-                onPressEvent={(ev) => {
-                  if (ev?.actionUrl && (ev.actionUrl.startsWith('http://') || ev.actionUrl.startsWith('https://'))) {
-                    Linking.openURL(ev.actionUrl).catch(() => {});
-                  } else if (ev?.title) {
-                    AlertService.showSuccess(ev.title, ev.description || 'Official Event is Live!');
-                  }
-                }}
-              />
+          ) : loading ? (
+            <View style={styles.centerState}>
+              <ActivityIndicator size="large" color="#7C3AED" />
+            </View>
+          ) : events.length === 0 ? (
+            /* Exact Screenshot Empty State */
+            <View style={styles.emptyState}>
+              <View style={styles.emptyVisualGroup}>
+                <EmptyEventIllustration />
+                <Text style={styles.emptyLabel}>No content here</Text>
+              </View>
 
-              {/* Admin Create Event CTA */}
-              {isOwnerOrAdmin && (
+              {isOwnerOrAdmin ? (
                 <TouchableOpacity
-                  style={styles.createBannerBtn}
+                  style={styles.emptyActionWrap}
+                  activeOpacity={0.88}
                   onPress={() => setShowCreateForm(true)}
-                  activeOpacity={0.85}
                 >
                   <LinearGradient
-                    colors={['#F59E0B', '#D97706']}
+                    colors={['#7C3AED', '#6D28D9']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
-                    style={styles.createBannerGradient}
+                    style={styles.primaryPillBtn}
                   >
-                    <MaterialCommunityIcons name="calendar-plus" size={20} color="#000" style={{ marginRight: 8 }} />
-                    <Text style={styles.createBannerText}>+ Create Room Event (Admin & Owner)</Text>
+                    <Text style={styles.primaryPillText}>Create my event</Text>
                   </LinearGradient>
                 </TouchableOpacity>
-              )}
-
-              {loading ? (
-                <ActivityIndicator size="large" color="#F59E0B" style={{ marginVertical: 40 }} />
-              ) : events.length === 0 ? (
-                <View style={styles.emptyContainer}>
-                  <MaterialCommunityIcons name="calendar-blank" size={54} color="#64748B" />
-                  <Text style={styles.emptyTitle}>No Events Scheduled</Text>
-                  <Text style={styles.emptySub}>
-                    {isOwnerOrAdmin
-                      ? 'As room owner/admin, you can create exciting events and invite listeners!'
-                      : 'Stay tuned! The host will schedule events soon.'}
-                  </Text>
-                  {isOwnerOrAdmin && (
-                    <TouchableOpacity
-                      style={styles.emptyCreateBtn}
-                      onPress={() => setShowCreateForm(true)}
-                    >
-                      <Text style={styles.emptyCreateBtnText}>Create Event</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              ) : (
-                events.map((ev, idx) => (
+              ) : null}
+            </View>
+          ) : (
+            <View style={{ flex: 1 }}>
+              <ScrollView contentContainerStyle={styles.listScroll} showsVerticalScrollIndicator={false}>
+                {events.map((ev, idx) => (
                   <View key={ev._id || idx} style={styles.eventCard}>
                     <Image
                       source={{ uri: ev.imageUrl || PRESET_BANNERS[0].url }}
@@ -287,14 +337,16 @@ export default function RoomEventModal({
                     <View style={styles.eventCardBody}>
                       <View style={styles.eventTagRow}>
                         <View style={styles.eventLiveTag}>
-                          <Text style={styles.eventLiveTagText}>Upcoming</Text>
+                          <Text style={styles.eventLiveTagText}>
+                            {ev.status === 'live' ? 'Live Now' : 'Upcoming'}
+                          </Text>
                         </View>
                         <Text style={styles.eventTimeText}>
-                          🕒 {new Date(ev.startAt).toLocaleString('en-IN', {
+                          {new Date(ev.startAt).toLocaleString('en-IN', {
                             weekday: 'short',
                             hour: 'numeric',
                             minute: '2-digit',
-                            hour12: true
+                            hour12: true,
                           })}
                         </Text>
                       </View>
@@ -308,33 +360,33 @@ export default function RoomEventModal({
 
                       <View style={styles.eventFooterRow}>
                         <View style={styles.subscriberCountWrap}>
-                          <MaterialCommunityIcons name="account-multiple-check" size={16} color="#94A3B8" />
+                          <MaterialCommunityIcons name="account-multiple-check" size={16} color="#6B7280" />
                           <Text style={styles.subscriberCountText}>
                             {(ev.subscribersCount || 0).toLocaleString()} Subscribed
                           </Text>
                         </View>
 
-                        {/* CRUCIAL REQUIREMENT: event subscribe option dena hai */}
                         <TouchableOpacity
                           style={[
                             styles.subscribeBtn,
-                            ev.isSubscribed && styles.subscribedBtn
+                            ev.isSubscribed && styles.subscribedBtn,
                           ]}
                           onPress={() => handleToggleSubscribe(ev._id)}
                           disabled={subscribingId === ev._id}
+                          activeOpacity={0.85}
                         >
                           {subscribingId === ev._id ? (
                             <ActivityIndicator size="small" color="#FFF" />
                           ) : (
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                               <Icon
-                                name={ev.isSubscribed ? "checkmark-circle" : "notifications"}
+                                name={ev.isSubscribed ? 'checkmark-circle' : 'notifications'}
                                 size={14}
                                 color="#FFF"
                                 style={{ marginRight: 4 }}
                               />
                               <Text style={styles.subscribeBtnText}>
-                                {ev.isSubscribed ? "Subscribed" : "Subscribe"}
+                                {ev.isSubscribed ? 'Subscribed' : 'Subscribe'}
                               </Text>
                             </View>
                           )}
@@ -342,9 +394,28 @@ export default function RoomEventModal({
                       </View>
                     </View>
                   </View>
-                ))
-              )}
-            </ScrollView>
+                ))}
+              </ScrollView>
+
+              {isOwnerOrAdmin ? (
+                <View style={styles.bottomCtaBar}>
+                  <TouchableOpacity
+                    style={styles.bottomCtaWrap}
+                    activeOpacity={0.88}
+                    onPress={() => setShowCreateForm(true)}
+                  >
+                    <LinearGradient
+                      colors={['#7C3AED', '#6D28D9']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.primaryPillBtn}
+                    >
+                      <Text style={styles.primaryPillText}>Create my event</Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+            </View>
           )}
         </View>
       </View>
@@ -355,69 +426,138 @@ export default function RoomEventModal({
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
     justifyContent: 'flex-end',
   },
+  backdropTouch: {
+    flex: 1,
+  },
   modalContainer: {
-    backgroundColor: '#111827',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '85%',
-    minHeight: '55%',
-    paddingBottom: 24,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    height: '86%',
+    overflow: 'hidden',
   },
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1F2937',
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#FFF',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 10,
+    backgroundColor: '#FFFFFF',
   },
   closeBtn: {
-    padding: 4,
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerCenter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#111827',
+    letterSpacing: 0.1,
+  },
+  headerUnderline: {
+    width: 24,
+    height: 3.5,
+    borderRadius: 2,
+    backgroundColor: '#7C3AED',
+    marginTop: 5,
+  },
+  headerRightSpacer: {
+    width: 36,
+  },
+  centerState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+    paddingBottom: 56,
+  },
+  emptyVisualGroup: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyLabel: {
+    fontSize: 14,
+    color: '#9CA3AF',
+    fontWeight: '400',
+    marginTop: 14,
+  },
+  emptyActionWrap: {
+    width: '82%',
+    marginTop: 72,
+    borderRadius: 28,
+    overflow: 'hidden',
+    elevation: 3,
+    shadowColor: '#7C3AED',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+  },
+  primaryPillWrap: {
+    width: '100%',
+    marginTop: 12,
+    borderRadius: 28,
+    overflow: 'hidden',
+  },
+  primaryPillBtn: {
+    height: 50,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryPillText: {
+    fontSize: 15.5,
+    fontWeight: '600',
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
   },
   listScroll: {
     padding: 16,
+    paddingBottom: 24,
   },
-  formScroll: {
-    padding: 16,
+  bottomCtaBar: {
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
+    backgroundColor: '#FFFFFF',
   },
-  createBannerBtn: {
-    borderRadius: 14,
+  bottomCtaWrap: {
+    width: '100%',
+    borderRadius: 28,
     overflow: 'hidden',
-    marginBottom: 16,
-  },
-  createBannerGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-  },
-  createBannerText: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#000',
   },
   eventCard: {
-    backgroundColor: '#1F2937',
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     overflow: 'hidden',
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#374151',
+    borderColor: '#E5E7EB',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
   },
   eventBannerImage: {
     width: '100%',
-    height: 100,
-    backgroundColor: '#374151',
+    height: 112,
+    backgroundColor: '#F3F4F6',
   },
   eventCardBody: {
     padding: 14,
@@ -429,38 +569,41 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   eventLiveTag: {
-    backgroundColor: 'rgba(245, 158, 11, 0.2)',
+    backgroundColor: '#F3E8FF',
     paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingVertical: 3,
     borderRadius: 6,
   },
   eventLiveTagText: {
-    fontSize: 10,
-    fontWeight: 'bold',
-    color: '#F59E0B',
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#7C3AED',
   },
   eventTimeText: {
-    fontSize: 11,
-    color: '#CBD5E1',
+    fontSize: 11.5,
+    color: '#6B7280',
     fontWeight: '600',
   },
   eventTitleText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FFF',
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#111827',
     marginBottom: 4,
   },
   eventDescText: {
-    fontSize: 12,
-    color: '#94A3B8',
-    lineHeight: 17,
+    fontSize: 12.5,
+    color: '#6B7280',
+    lineHeight: 18,
     marginBottom: 12,
   },
   eventFooterRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 6,
+    marginTop: 4,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
   },
   subscriberCountWrap: {
     flexDirection: 'row',
@@ -468,123 +611,71 @@ const styles = StyleSheet.create({
   },
   subscriberCountText: {
     fontSize: 12,
-    color: '#94A3B8',
-    marginLeft: 4,
+    color: '#6B7280',
+    marginLeft: 5,
+    fontWeight: '500',
   },
   subscribeBtn: {
-    backgroundColor: '#2563EB',
+    backgroundColor: '#7C3AED',
     paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingVertical: 7,
+    borderRadius: 18,
   },
   subscribedBtn: {
-    backgroundColor: '#059669',
+    backgroundColor: '#10B981',
   },
   subscribeBtnText: {
     fontSize: 12,
-    fontWeight: 'bold',
-    color: '#FFF',
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
-  formHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  formSectionTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FFF',
-  },
-  cancelFormText: {
-    fontSize: 13,
-    color: '#94A3B8',
-    fontWeight: '600',
+  formScroll: {
+    padding: 18,
+    paddingBottom: 32,
   },
   inputGroup: {
-    marginBottom: 14,
+    marginBottom: 16,
   },
   inputLabel: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#CBD5E1',
+    color: '#374151',
     marginBottom: 6,
   },
   textInput: {
     height: 46,
-    backgroundColor: '#1F2937',
-    borderRadius: 10,
+    backgroundColor: '#F9FAFB',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#374151',
-    paddingHorizontal: 12,
+    borderColor: '#E5E7EB',
+    paddingHorizontal: 14,
     fontSize: 14,
-    color: '#FFF',
+    color: '#111827',
   },
   themeRow: {
     flexDirection: 'row',
   },
   themeItem: {
-    width: 80,
+    width: 86,
     marginRight: 10,
-    borderRadius: 8,
+    borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#374151',
+    borderColor: '#E5E7EB',
     overflow: 'hidden',
     alignItems: 'center',
+    backgroundColor: '#F9FAFB',
   },
   themeItemActive: {
-    borderColor: '#F59E0B',
+    borderColor: '#7C3AED',
+    backgroundColor: '#F5F3FF',
   },
   themeImage: {
     width: '100%',
-    height: 50,
+    height: 52,
   },
   themeLabel: {
-    fontSize: 10,
-    color: '#CBD5E1',
-    paddingVertical: 4,
-  },
-  createSubmitBtn: {
-    height: 48,
-    backgroundColor: '#F59E0B',
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 8,
-  },
-  createSubmitText: {
-    fontSize: 15,
-    fontWeight: 'bold',
-    color: '#000',
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 40,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FFF',
-    marginTop: 10,
-  },
-  emptySub: {
-    fontSize: 12,
-    color: '#94A3B8',
-    textAlign: 'center',
-    marginTop: 4,
-    maxWidth: 240,
-  },
-  emptyCreateBtn: {
-    marginTop: 16,
-    backgroundColor: '#F59E0B',
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  emptyCreateBtnText: {
-    fontSize: 13,
-    fontWeight: 'bold',
-    color: '#000',
+    fontSize: 10.5,
+    color: '#4B5563',
+    paddingVertical: 5,
   },
 });

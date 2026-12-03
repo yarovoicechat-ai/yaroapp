@@ -20,6 +20,7 @@ export default function FloatingEventBannerWidget({
   roomId,
   onPressSupport,
   onPressEvent,
+  onPressVolunteer,
   style,
 }) {
   const { events: publishedEvents } = usePublishedEvents();
@@ -48,7 +49,14 @@ export default function FloatingEventBannerWidget({
   const slides = useMemo(() => {
     const items = [];
 
-    // 1. All published Management Panel events (each slides like a banner)
+    // 1. Become the Event Volunteer permanent featured slide
+    items.push({
+      id: 'event-volunteer-featured',
+      type: 'volunteer',
+      title: 'Volunteer',
+    });
+
+    // 2. All published Management Panel events (each slides like a banner)
     if (publishedEvents.length > 0) {
       publishedEvents.forEach((ev) => {
         items.push({
@@ -60,7 +68,7 @@ export default function FloatingEventBannerWidget({
           event: ev,
         });
       });
-    } else {
+    } else if (roomEvent) {
       items.push({
         id: 'room-event-default',
         type: 'room_event',
@@ -70,7 +78,7 @@ export default function FloatingEventBannerWidget({
       });
     }
 
-    // 2. Room Support slide
+    // 3. Room Support slide
     items.push({
       id: 'room-support',
       type: 'support',
@@ -106,6 +114,14 @@ export default function FloatingEventBannerWidget({
   }, [slides.length]);
 
   const handleSlidePress = async (slide) => {
+    if (slide.type === 'volunteer') {
+      if (onPressVolunteer) {
+        onPressVolunteer();
+        return;
+      }
+      if (onPressEvent) onPressEvent(null);
+      return;
+    }
     if (slide.type === 'support') {
       if (onPressSupport) onPressSupport();
       return;
@@ -143,6 +159,22 @@ export default function FloatingEventBannerWidget({
           setActiveIndex(bounded);
         }}
         renderItem={({ item }) => {
+          if (item.type === 'volunteer') {
+            return (
+              <TouchableOpacity
+                style={styles.slideItem}
+                activeOpacity={0.85}
+                onPress={() => handleSlidePress(item)}
+              >
+                <LinearGradient colors={['#DC2626', '#EA580C', '#F59E0B']} style={styles.sideEventGradient}>
+                  <MaterialCommunityIcons name="trophy-award" size={19} color="#FEF08A" />
+                  <Text style={styles.sideEventTitle}>Event</Text>
+                  <Text style={styles.sideEventSub} numberOfLines={1}>Volunteer</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            );
+          }
+
           if (item.type === 'support') {
             return (
               <TouchableOpacity

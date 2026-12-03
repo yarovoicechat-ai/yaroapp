@@ -34,7 +34,7 @@ import { getUserAvatar } from '../../utils/avatarUtil';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CROP_BOX_WIDTH = SCREEN_WIDTH;
 const CROP_BOX_HEIGHT = Math.round(SCREEN_WIDTH * 0.625); // 16:10 event cover ratio
-const EVENT_DIAMOND_FEE = 15;
+const EVENT_COIN_FEE = 50;
 
 const EVENT_TAGS = [
   'Talent show',
@@ -425,6 +425,8 @@ export default function RoomEventModal({
   roomDisplayId,
   currentUser,
   isOwnerOrAdmin,
+  initialMode = 'list',
+  onOpenVolunteer,
 }) {
   // Navigation state inside modal: 'list' | 'create' | 'detail'
   const [viewMode, setViewMode] = useState('list');
@@ -478,14 +480,18 @@ export default function RoomEventModal({
 
   useEffect(() => {
     if (visible) {
-      setViewMode('list');
+      if (initialMode === 'create' && isOwnerOrAdmin) {
+        openCreateWizard();
+      } else {
+        setViewMode('list');
+      }
       if (roomId) {
         fetchEvents();
       } else {
         setLoading(false);
       }
     }
-  }, [visible, roomId]);
+  }, [visible, roomId, initialMode]);
 
   const fetchEvents = async () => {
     try {
@@ -707,6 +713,14 @@ export default function RoomEventModal({
 
               <Text style={styles.detailTitle}>{ev.title}</Text>
               {ev.description ? <Text style={styles.detailDesc}>{ev.description}</Text> : null}
+
+              {/* Live Event Coins Sending Tracker */}
+              <View style={styles.sendingStatsBanner}>
+                <MaterialCommunityIcons name="fire" size={18} color="#EA580C" />
+                <Text style={styles.sendingStatsText}>
+                  Event Sending: <Text style={styles.sendingStatsValue}>{Number(ev.totalCoinsSent || 0).toLocaleString()} Coins</Text>
+                </Text>
+              </View>
 
               {/* Creator Row */}
               <View style={styles.detailCreatorRow}>
@@ -1051,7 +1065,7 @@ export default function RoomEventModal({
                     <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
                     <Text style={styles.primaryPillText}>
-                      Create({EVENT_DIAMOND_FEE} Diamonds)
+                      Create({EVENT_COIN_FEE} Coins)
                     </Text>
                   )}
                 </LinearGradient>
@@ -1207,6 +1221,20 @@ export default function RoomEventModal({
                   </LinearGradient>
                 </TouchableOpacity>
               ) : null}
+
+              {onOpenVolunteer ? (
+                <TouchableOpacity
+                  style={styles.volunteerLinkPill}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    handleCloseAll();
+                    onOpenVolunteer();
+                  }}
+                >
+                  <MaterialCommunityIcons name="trophy" size={16} color="#B45309" />
+                  <Text style={styles.volunteerLinkText}>Become the Event Volunteer Rewards →</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           ) : (
             /* Screenshot 7: Event Cards List + Create my event CTA */
@@ -1248,10 +1276,17 @@ export default function RoomEventModal({
                           colors={['transparent', 'rgba(0,0,0,0.68)']}
                           style={styles.cardCoverBottomScrim}
                         >
-                          <Icon name="time-outline" size={14} color="#E5E7EB" />
-                          <Text style={styles.cardCoverTimeText}>
-                            {formatDateTimeLabel(ev.startAt)}
-                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1 }}>
+                            <Icon name="time-outline" size={14} color="#E5E7EB" />
+                            <Text style={styles.cardCoverTimeText}>
+                              {formatDateTimeLabel(ev.startAt)}
+                            </Text>
+                          </View>
+                          <View style={styles.cardCoinsSentPill}>
+                            <Text style={styles.cardCoinsSentText}>
+                              🪙 {Number(ev.totalCoinsSent || 0).toLocaleString()}
+                            </Text>
+                          </View>
                         </LinearGradient>
                       </View>
 
@@ -1308,6 +1343,19 @@ export default function RoomEventModal({
 
               {isOwnerOrAdmin ? (
                 <View style={styles.bottomCtaBar}>
+                  {onOpenVolunteer ? (
+                    <TouchableOpacity
+                      style={[styles.volunteerLinkPill, { marginTop: 0, marginBottom: 10 }]}
+                      activeOpacity={0.85}
+                      onPress={() => {
+                        handleCloseAll();
+                        onOpenVolunteer();
+                      }}
+                    >
+                      <MaterialCommunityIcons name="trophy" size={15} color="#B45309" />
+                      <Text style={styles.volunteerLinkText}>Event Volunteer Rewards →</Text>
+                    </TouchableOpacity>
+                  ) : null}
                   <TouchableOpacity
                     style={styles.bottomCtaWrap}
                     activeOpacity={0.88}
@@ -2182,5 +2230,55 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 10,
     backgroundColor: '#E5E7EB',
+  },
+  sendingStatsBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFF7ED',
+    borderWidth: 1,
+    borderColor: '#FED7AA',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 14,
+  },
+  sendingStatsText: {
+    fontSize: 13,
+    color: '#9A3412',
+    fontWeight: '600',
+  },
+  sendingStatsValue: {
+    color: '#EA580C',
+    fontWeight: '800',
+  },
+  cardCoinsSentPill: {
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+  },
+  cardCoinsSentText: {
+    color: '#FDE047',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  volunteerLinkPill: {
+    marginTop: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 20,
+  },
+  volunteerLinkText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#92400E',
   },
 });

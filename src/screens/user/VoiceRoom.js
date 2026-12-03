@@ -91,6 +91,7 @@ import RoomSupportModal from '../../components/room/RoomSupportModal';
 import RoomEventModal from '../../components/room/RoomEventModal';
 import FloatingEventBannerWidget from '../../components/room/FloatingEventBannerWidget';
 import EventBannerSlider from '../../components/room/EventBannerSlider';
+import EventVolunteerModal from '../../components/room/EventVolunteerModal';
 import RoomSettingsModal from '../../components/room/RoomSettingsModal';
 import SelfSeatOptionsModal from '../../components/room/SelfSeatOptionsModal';
 import RoomReportModal from '../../components/room/RoomReportModal';
@@ -336,6 +337,8 @@ export default function VoiceRoomScreen() {
   const [roomTasksVisible, setRoomTasksVisible] = useState(false);
   const [roomSupportVisible, setRoomSupportVisible] = useState(false);
   const [roomEventModalVisible, setRoomEventModalVisible] = useState(false);
+  const [roomEventInitialMode, setRoomEventInitialMode] = useState('list');
+  const [eventVolunteerModalVisible, setEventVolunteerModalVisible] = useState(false);
   const [adminListModalVisible, setAdminListModalVisible] = useState(false);
   const [roomLockModalVisible, setRoomLockModalVisible] = useState(false);
   const [roomLockModalMode, setRoomLockModalMode] = useState('set_pin');
@@ -2523,7 +2526,11 @@ export default function VoiceRoomScreen() {
         <FloatingEventBannerWidget
           roomId={activeRoomId}
           onPressSupport={() => setRoomSupportVisible(true)}
-          onPressEvent={() => setRoomEventModalVisible(true)}
+          onPressEvent={() => {
+            setRoomEventInitialMode('list');
+            setRoomEventModalVisible(true);
+          }}
+          onPressVolunteer={() => setEventVolunteerModalVisible(true)}
         />
       </View>
 
@@ -3439,14 +3446,30 @@ export default function VoiceRoomScreen() {
       {/* MODAL: ROOM EVENT MODAL (CREATE EVENT & SUBSCRIBE) */}
       <RoomEventModal
         visible={roomEventModalVisible}
-        onClose={() => setRoomEventModalVisible(false)}
+        onClose={() => {
+          setRoomEventModalVisible(false);
+          setRoomEventInitialMode('list');
+        }}
         roomId={room?.id || room?.roomId || route?.params?.roomId}
         channelName={room?.channelName || activeRoom?.channelName}
         roomTitle={room?.title || room?.name || activeRoom?.title || 'Voice Room'}
         roomCoverImage={room?.coverImage || room?.image || activeRoom?.coverImage || ''}
         roomDisplayId={room?.roomId || room?.channelName || room?.id || ''}
         currentUser={user}
+        initialMode={roomEventInitialMode}
+        onOpenVolunteer={() => setEventVolunteerModalVisible(true)}
         isOwnerOrAdmin={Boolean(isRoomOwner || isCurrentUserAdmin || isContextOwnerMatch)}
+      />
+
+      {/* MODAL: BECOME THE EVENT VOLUNTEER (BASIC & ADVANCE TASKS + REWARDS) */}
+      <EventVolunteerModal
+        visible={eventVolunteerModalVisible}
+        onClose={() => setEventVolunteerModalVisible(false)}
+        isOwnerOrAdmin={Boolean(isRoomOwner || isCurrentUserAdmin || isContextOwnerMatch)}
+        onPressCreateEvent={() => {
+          setRoomEventInitialMode('create');
+          setRoomEventModalVisible(true);
+        }}
       />
 
       {/* MODAL: ROOM THEME (OWNER TOOLS) */}

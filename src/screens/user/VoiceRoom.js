@@ -2241,17 +2241,28 @@ export default function VoiceRoomScreen() {
         </View>
       </View>
 
-      {/* Sub-Header Row: Group Tag & Top 3 Contributors (Image 1 & 2) */}
+      {/* Sub-Header Row: Group Tag, Event Pill & Top 3 Contributors */}
       <View style={styles.subHeaderRow}>
-        {/* Left: Group Badge */}
-        <TouchableOpacity
-          style={styles.groupPillBadge}
-          activeOpacity={0.8}
-          onPress={() => setGroupModalVisible(true)}
-        >
-          <Text style={{ fontSize: 11, marginRight: 3 }}>💜</Text>
-          <Text style={styles.groupPillText}>Fan Club</Text>
-        </TouchableOpacity>
+        {/* Left: Fan Club + Event Badges */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <TouchableOpacity
+            style={styles.groupPillBadge}
+            activeOpacity={0.8}
+            onPress={() => setGroupModalVisible(true)}
+          >
+            <Text style={{ fontSize: 11, marginRight: 3 }}>💜</Text>
+            <Text style={styles.groupPillText}>Fan Club</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.groupPillBadge, { backgroundColor: 'rgba(120, 53, 15, 0.55)', borderColor: 'rgba(251, 191, 36, 0.4)' }]}
+            activeOpacity={0.8}
+            onPress={() => setRoomEventModalVisible(true)}
+          >
+            <MaterialCommunityIcons name="calendar-star" size={12} color="#FDE047" style={{ marginRight: 4 }} />
+            <Text style={[styles.groupPillText, { color: '#FEF3C7' }]}>Event</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Keep Top 3 and place Tasks directly underneath it. */}
         <View style={styles.topContribActions}>

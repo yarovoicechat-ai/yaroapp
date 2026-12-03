@@ -114,23 +114,54 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
     unreadCount: 0,
   });
 
+  const [officialSummary, setOfficialSummary] = useState({
+    subtitle: '[Notification]',
+    time: '',
+    unreadCount: 0,
+  });
+
   const fetchSystemSummary = useCallback(async () => {
     try {
-      const res = await apiUtil.get('/notifications', {
-        params: { limit: 1, type: 'system' },
-        suppressGlobalError: true,
-      });
-      const payload = res?.data?.data || {};
-      const list = Array.isArray(payload.notifications) ? payload.notifications : [];
-      const latest = list[0];
-      const unread = Number(payload.unreadCount || 0);
-      setSystemSummary({
-        subtitle: latest
-          ? String(latest.message || latest.title || latest.body || 'Official notices & asset rewards')
-          : 'Official notices & asset rewards',
-        time: latest?.createdAt ? (formatConversationTime(latest.createdAt) || '') : '',
-        unreadCount: unread,
-      });
+      const [sysRes, offRes] = await Promise.allSettled([
+        apiUtil.get('/notifications', {
+          params: { limit: 1, type: 'system' },
+          suppressGlobalError: true,
+        }),
+        apiUtil.get('/notifications', {
+          params: { limit: 1, type: 'official' },
+          suppressGlobalError: true,
+        }),
+      ]);
+
+      if (sysRes.status === 'fulfilled') {
+        const payload = sysRes.value?.data?.data || {};
+        const list = Array.isArray(payload.notifications) ? payload.notifications : [];
+        const latest = list[0];
+        const unread = Number(payload.unreadCount || 0);
+        setSystemSummary({
+          subtitle: latest
+            ? String(latest.message || latest.title || latest.body || 'Official notices & asset rewards')
+            : 'Official notices & asset rewards',
+          time: latest?.createdAt ? (formatConversationTime(latest.createdAt) || '') : '',
+          unreadCount: unread,
+        });
+      }
+
+      if (offRes.status === 'fulfilled') {
+        const payload = offRes.value?.data?.data || {};
+        const list = Array.isArray(payload.notifications) ? payload.notifications : [];
+        const latest = list[0];
+        const unread = Number(payload.unreadCount || 0);
+        if (latest || unread > 0) {
+          setOfficialSummary({
+            subtitle: latest
+              ? String(latest.title || latest.message || '[Notification]')
+              : '[Notification]',
+            time: latest?.createdAt ? (formatConversationTime(latest.createdAt) || '') : '',
+            unreadCount: unread,
+          });
+        }
+      }
     } catch (_) {}
   }, []);
 
@@ -670,16 +701,25 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
 
               {/* Official System Channels */}
               {OFFICIAL_CHANNELS.filter(item => item.id !== 'official_team_black' || Boolean(hasFamily))
-                .map((item) =>
-                  item.id === 'official_system'
-                    ? {
-                        ...item,
-                        subtitle: systemSummary.subtitle,
-                        time: systemSummary.time,
-                        unreadCount: systemSummary.unreadCount,
-                      }
-                    : item
-                )
+                .map((item) => {
+                  if (item.id === 'official_system') {
+                    return {
+                      ...item,
+                      subtitle: systemSummary.subtitle,
+                      time: systemSummary.time,
+                      unreadCount: systemSummary.unreadCount,
+                    };
+                  }
+                  if (item.id === 'official_yaro') {
+                    return {
+                      ...item,
+                      subtitle: officialSummary.subtitle,
+                      time: officialSummary.time,
+                      unreadCount: officialSummary.unreadCount,
+                    };
+                  }
+                  return item;
+                })
                 .map(renderOfficialChannel)}
             </View>
           }

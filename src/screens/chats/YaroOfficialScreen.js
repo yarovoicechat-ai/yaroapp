@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -8,12 +8,18 @@ import {
   StatusBar,
   Image,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
 import LinearGradient from 'react-native-linear-gradient';
+import dayjs from 'dayjs';
+import relativeTime from 'dayjs/plugin/relativeTime';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
+import { apiUtil } from '../../utils/apiUtil';
+
+dayjs.extend(relativeTime);
 
 const OFFICIAL_ANNOUNCEMENTS = [
   {
@@ -40,22 +46,6 @@ const OFFICIAL_ANNOUNCEMENTS = [
     date: 'Yesterday 3:00 AM',
     actionText: 'Check details >',
   },
-  {
-    id: '4',
-    title: 'Voice Star Competition 2026 🌟',
-    subtitle: 'Top 10 rooms with highest charm points win exclusive animated frames, entry vehicles, and verified badge for 30 days.',
-    gradient: ['#8B5CF6', '#7C3AED'],
-    date: '11/24/2026',
-    actionText: 'Check details >',
-  },
-  {
-    id: '5',
-    title: 'Weekend Party Bonanza 🎉',
-    subtitle: 'Get up to 30% extra coins on every recharge during weekend hours! Don\'t miss out on special room party boosts.',
-    gradient: ['#10B981', '#059669'],
-    date: '11/22/2026',
-    actionText: 'Check details >',
-  },
 ];
 
 export default function YaroOfficialScreen() {
@@ -64,16 +54,83 @@ export default function YaroOfficialScreen() {
   const topSafeInset = getAppTopSafeInset(insets.top);
   const bottomPadding = getStackScreenBottomPadding(insets.bottom, 16);
 
+  const [officialNotices, setOfficialNotices] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const fetchOfficialNotices = useCallback(async () => {
+    try {
+      setLoading(true);
+      const response = await apiUtil.get('/notifications', {
+        params: { limit: 50, type: 'official' },
+        suppressGlobalError: true,
+      });
+      const payload = response.data?.data || {};
+      const list = Array.isArray(payload.notifications) ? payload.notifications : [];
+
+      const mapped = list.map((n) => {
+        const isRejected = String(n.data?.eventStatus || n.title || '').toLowerCase().includes('reject');
+        const isApproved = String(n.data?.eventStatus || n.title || '').toLowerCase().includes('approv') ||
+          String(n.data?.eventStatus || '').toLowerCase() === 'live';
+
+        return {
+          id: String(n._id || n.id),
+          title: n.title || 'Yaro Official Notice',
+          subtitle: n.message || n.content || '',
+          imageUrl: n.data?.imageUrl || '',
+          gradient: isRejected
+            ? ['#EF4444', '#DC2626']
+            : isApproved
+              ? ['#10B981', '#059669']
+              : ['#7C3AED', '#4F46E5'],
+          date: n.createdAt ? dayjs(n.createdAt).fromNow() : 'Just now',
+          actionText: n.data?.roomId ? 'Open Room >' : 'Check details >',
+          data: n.data || {},
+          isRead: Boolean(n.isRead),
+        };
+      });
+      setOfficialNotices(mapped);
+
+      // Mark unread official messages as read
+      list
+        .filter((n) => !n.isRead && (n._id || n.id))
+        .slice(0, 20)
+        .forEach((n) => {
+          apiUtil.patch(`/notifications/${n._id || n.id}/read`, {}, { suppressGlobalError: true }).catch(() => {});
+        });
+    } catch (_) {
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchOfficialNotices();
+    }, [fetchOfficialNotices])
+  );
+
+  useEffect(() => {
+    fetchOfficialNotices();
+  }, [fetchOfficialNotices]);
+
   const handleCardPress = (item) => {
+    if (item.data?.roomId && item.data?.action === 'open_room') {
+      navigation.navigate('VoiceRoom', {
+        roomId: item.data.roomId,
+      });
+      return;
+    }
     Alert.alert(item.title, item.subtitle);
   };
 
   const handleViewGuide = () => {
     Alert.alert(
       'Yaro Official Guide',
-      'This channel delivers verified platform updates, community guidelines, security notices, and official platform events. Always check here for verified news.'
+      'This channel delivers verified platform updates, room event accept/reject results, community guidelines, security notices, and official platform events.'
     );
   };
+
+  const displayItems = [...officialNotices, ...OFFICIAL_ANNOUNCEMENTS];
 
   return (
     <View style={[styles.container, { paddingTop: topSafeInset }]}>
@@ -96,25 +153,32 @@ export default function YaroOfficialScreen() {
         contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding + 80 }]}
         showsVerticalScrollIndicator={false}
       >
-        {OFFICIAL_ANNOUNCEMENTS.map((item) => (
+        {loading && officialNotices.length === 0 ? (
+          <ActivityIndicator size="small" color="#7C3AED" style={{ marginVertical: 14 }} />
+        ) : null}
+
+        {displayItems.map((item) => (
           <TouchableOpacity
             key={item.id}
             style={styles.card}
             activeOpacity={0.9}
             onPress={() => handleCardPress(item)}
           >
-            {/* Banner Header Gradient */}
-            <LinearGradient
-              colors={item.gradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.cardBanner}
-            >
-              <Text style={styles.bannerEmoji}>📢</Text>
-              <Text style={styles.bannerTitle} numberOfLines={1}>
-                {item.title}
-              </Text>
-            </LinearGradient>
+            {item.imageUrl ? (
+              <Image source={{ uri: item.imageUrl }} style={styles.cardCoverImage} resizeMode="cover" />
+            ) : (
+              <LinearGradient
+                colors={item.gradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.cardBanner}
+              >
+                <Text style={styles.bannerEmoji}>📢</Text>
+                <Text style={styles.bannerTitle} numberOfLines={1}>
+                  {item.title}
+                </Text>
+              </LinearGradient>
+            )}
 
             <View style={styles.cardBody}>
               <Text style={styles.itemTitle}>{item.title}</Text>
@@ -183,36 +247,43 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 8,
-    elevation: 3,
+    elevation: 2,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+  },
+  cardCoverImage: {
+    width: '100%',
+    height: 118,
+    backgroundColor: '#E2E8F0',
   },
   cardBanner: {
-    height: 110,
-    justifyContent: 'center',
+    height: 88,
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
   },
   bannerEmoji: {
     fontSize: 28,
-    marginBottom: 4,
+    marginRight: 12,
   },
   bannerTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#FFFFFF',
-    textAlign: 'center',
+    color: '#FFF',
+    flex: 1,
   },
   cardBody: {
     padding: 16,
   },
   itemTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: 'bold',
-    color: '#1E293B',
-    marginBottom: 6,
+    color: '#0F172A',
+    marginBottom: 4,
   },
   itemSubtitle: {
     fontSize: 13,
-    color: '#64748B',
+    color: '#475569',
     lineHeight: 19,
     marginBottom: 12,
   },
@@ -221,17 +292,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: '#E2E8F0',
     paddingTop: 10,
   },
   dateText: {
     fontSize: 11,
     color: '#94A3B8',
+    fontWeight: '500',
   },
   actionLink: {
-    fontSize: 13,
-    color: '#3B82F6',
-    fontWeight: '600',
+    fontSize: 12,
+    color: '#7C3AED',
+    fontWeight: '700',
   },
   bottomBar: {
     position: 'absolute',
@@ -239,26 +311,21 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     backgroundColor: '#FFFFFF',
+    paddingHorizontal: 16,
     paddingTop: 12,
-    paddingHorizontal: 24,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: '#E2E8F0',
   },
   guideBtn: {
-    height: 48,
-    borderRadius: 24,
+    height: 46,
+    borderRadius: 12,
     backgroundColor: '#7C3AED',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#7C3AED',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
   },
   guideBtnText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: 'bold',
+    color: '#FFF',
   },
 });

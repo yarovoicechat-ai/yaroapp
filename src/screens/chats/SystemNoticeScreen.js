@@ -41,7 +41,7 @@ export default function SystemNoticeScreen() {
           const systemMessages = list.filter((notice) => {
             const typeLower = String(notice?.type || '').toLowerCase();
             if (isAssetGrantNotification(notice?.data)) return true;
-            return !['follow', 'call', 'like', 'comment'].includes(typeLower);
+            return !['follow', 'call', 'like', 'comment', 'official'].includes(typeLower);
           });
           setNotices(systemMessages.map((notice) => {
             const dataObj = notice.data || {};

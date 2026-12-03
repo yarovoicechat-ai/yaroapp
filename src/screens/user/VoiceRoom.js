@@ -656,9 +656,10 @@ export default function VoiceRoomScreen() {
         const deepLinkedRoom = {
           id: incomingId,
           roomId: incomingId,
-          title: isSelf ? (user?.name ? `${user.name}'s Party Lounge 🎶` : 'Voice Party Lounge 🎶') : `Voice Room #${incomingId}`,
+          channelName: incomingId,
+          title: route.params?.roomName || (isSelf ? (user?.name ? `${user.name}'s Party Lounge 🎶` : 'Voice Party Lounge 🎶') : `Voice Room #${incomingId}`),
           hostName: isSelf ? (user?.name || '') : '',
-          coverImage: isSelf ? (user?.avatar || user?.image || '') : '',
+          coverImage: route.params?.roomImage || (isSelf ? (user?.avatar || user?.image || '') : ''),
           onlineCount: '0',
           flag: '🇮🇳',
           seatCount: 8,
@@ -690,6 +691,20 @@ export default function VoiceRoomScreen() {
   const isContextOwnerMatch = Boolean(contextIsOwner && activeRoom?.id === room?.id && (activeRoom?.isSelfHost || isSelfHostParam || isIdMatch));
 
   const isRoomOwner = Boolean(isSelfHostParam || isIdMatch || isContextOwnerMatch);
+  const autoInviteShownRoomRef = useRef(null);
+
+  // Automatically open "Invite your friends" popup once when owner enters their own room
+  useEffect(() => {
+    const ownerRoomKey = String(activeRoomId || room?.id || room?.roomId || '');
+    if (!ownerRoomKey || !isRoomOwner) return;
+    if (autoInviteShownRoomRef.current === ownerRoomKey) return;
+
+    autoInviteShownRoomRef.current = ownerRoomKey;
+    const timer = setTimeout(() => {
+      setShareModalVisible(true);
+    }, 650);
+    return () => clearTimeout(timer);
+  }, [isRoomOwner, activeRoomId, room?.id, room?.roomId]);
 
   // Room support eligibility: User must have room hosting capability or be hosting the room
   const hasRoomHosting = Boolean(
@@ -3408,12 +3423,14 @@ export default function VoiceRoomScreen() {
         }}
       />
 
-      {/* MODAL: ROOM SHARE (MATCHING media_1792691055376.png) */}
+      {/* MODAL: ROOM SHARE / INVITE FRIENDS (Screenshot 3) */}
       <RoomShareModal
         visible={shareModalVisible}
         onClose={() => setShareModalVisible(false)}
-        roomName={currentRoomTitle || room.title}
-        roomId={room?.id || room?.roomId || route?.params?.roomId}
+        roomName={currentRoomTitle || room?.title || 'Voice Room'}
+        roomId={room?.id || room?.roomId || room?.channelName || route?.params?.roomId}
+        roomImage={currentRoomCover || room?.coverImage || room?.image || actualHostAvatar || ''}
+        roomCategory={room?.category || 'Chat'}
         onShareWithFriends={() => {
           handleShareRoom();
         }}
@@ -3457,6 +3474,7 @@ export default function VoiceRoomScreen() {
         roomDisplayId={room?.uniqueId || room?.customDisplayId || room?.roomId || room?.channelName || room?.id || ''}
         currentUser={user}
         initialMode={roomEventInitialMode}
+        onShareEventRoom={() => setShareModalVisible(true)}
         isOwnerOrAdmin={Boolean(isRoomOwner || isCurrentUserAdmin || isContextOwnerMatch)}
       />
 

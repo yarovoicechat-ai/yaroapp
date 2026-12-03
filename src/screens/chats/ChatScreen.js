@@ -880,6 +880,83 @@ const Massage = ({ route }) => {
 
               const isRoom = kind === 'room';
               const displayName = targetName || (isRoom ? `Voice Room #${targetId}` : `User #${targetId}`);
+              const roomCategoryLabel = rawShare.category || 'Chat';
+
+              // Screenshot 4: "Invite you to chat" Warm Room Invite Card -> Join the room into exact targetId!
+              if (isRoom) {
+                const openInvitedRoom = () => {
+                  navigation.navigate('VoiceRoom', {
+                    roomId: String(targetId),
+                    roomName: displayName,
+                    roomImage: targetImage || '',
+                  });
+                };
+
+                return (
+                  <View key={msg._id || index}>
+                    {isNewDay && Boolean(dateDividerText) && (
+                      <View style={styles.dateDividerPill}>
+                        <Text style={styles.dateDividerText}>{dateDividerText}</Text>
+                      </View>
+                    )}
+                    <View style={[styles.messageRow, isSent ? styles.messageRowRight : styles.messageRowLeft]}>
+                      <LinearGradient
+                        colors={['#FFF7ED', '#FFEDD5']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.roomInviteCard}
+                      >
+                        <Text style={styles.roomInviteHeading}>Invite you to chat</Text>
+
+                        <TouchableOpacity
+                          style={styles.roomInviteCoverWrap}
+                          activeOpacity={0.9}
+                          onPress={openInvitedRoom}
+                        >
+                          {targetImage ? (
+                            <Image
+                              source={{ uri: targetImage }}
+                              style={styles.roomInviteCoverImg}
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <LinearGradient
+                              colors={['#F59E0B', '#D97706', '#78350F']}
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 1, y: 1 }}
+                              style={styles.roomInviteCoverImg}
+                            />
+                          )}
+                          <LinearGradient
+                            colors={['rgba(0,0,0,0.18)', 'rgba(0,0,0,0.52)']}
+                            style={styles.roomInviteCoverOverlay}
+                          >
+                            <View style={styles.roomInviteTitleRow}>
+                              <MaterialCommunityIcons name="equalizer" size={14} color="#FFFFFF" />
+                              <Text style={styles.roomInviteTitleText} numberOfLines={1}>
+                                {displayName}
+                              </Text>
+                            </View>
+
+                            <View style={styles.roomInviteCategoryPill}>
+                              <Icon name="chatbubble-ellipses" size={11} color="#E2E8F0" />
+                              <Text style={styles.roomInviteCategoryText}>{roomCategoryLabel}</Text>
+                            </View>
+                          </LinearGradient>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={styles.joinTheRoomBtn}
+                          activeOpacity={0.86}
+                          onPress={openInvitedRoom}
+                        >
+                          <Text style={styles.joinTheRoomBtnText}>Join the room</Text>
+                        </TouchableOpacity>
+                      </LinearGradient>
+                    </View>
+                  </View>
+                );
+              }
 
               return (
                 <View key={msg._id || index}>
@@ -1929,6 +2006,87 @@ const styles = StyleSheet.create({
   shareCardMetaTime: {
     fontSize: 10,
     color: '#94A3B8',
+  },
+
+  // Screenshot 4: Room Invite Bubble ("Invite you to chat" + "Join the room")
+  roomInviteCard: {
+    width: 248,
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#FED7AA',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 5,
+    elevation: 2,
+  },
+  roomInviteHeading: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#111827',
+    marginBottom: 8,
+  },
+  roomInviteCoverWrap: {
+    width: '100%',
+    height: 110,
+    borderRadius: 12,
+    overflow: 'hidden',
+    position: 'relative',
+    marginBottom: 10,
+    backgroundColor: '#92400E',
+  },
+  roomInviteCoverImg: {
+    width: '100%',
+    height: '100%',
+  },
+  roomInviteCoverOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    padding: 10,
+    justifyContent: 'space-between',
+  },
+  roomInviteTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 22,
+  },
+  roomInviteTitleText: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+    textShadowColor: 'rgba(0,0,0,0.65)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+  roomInviteCategoryPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+    paddingHorizontal: 9,
+    paddingVertical: 3.5,
+    borderRadius: 12,
+  },
+  roomInviteCategoryText: {
+    color: '#F1F5F9',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  joinTheRoomBtn: {
+    width: '100%',
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#0E97FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  joinTheRoomBtnText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
   },
 
   // Long-Press Message Action Modal

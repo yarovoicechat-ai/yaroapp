@@ -52,7 +52,8 @@ const EVENT_TAGS = [
 ];
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
-const MINUTES = [0, 10, 20, 30, 40, 50];
+const MINUTES = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+const WHEEL_ITEM_H = 44;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -361,26 +362,111 @@ function CoverImageCropperModal({ visible, asset, onCancel, onDone }) {
   );
 }
 
+function WheelColumn({ items, selectedIndex, onSelectIndex, style }) {
+  const scrollRef = useRef(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        scrollRef.current?.scrollTo({
+          y: Math.max(0, selectedIndex) * WHEEL_ITEM_H,
+          animated: false,
+        });
+      } catch (_) {}
+    }, 35);
+    return () => clearTimeout(timer);
+  }, [selectedIndex]);
+
+  const handleMomentumEnd = (e) => {
+    const y = e?.nativeEvent?.contentOffset?.y || 0;
+    const idx = Math.max(0, Math.min(items.length - 1, Math.round(y / WHEEL_ITEM_H)));
+    if (idx !== selectedIndex) {
+      onSelectIndex(idx);
+    }
+  };
+
+  return (
+    <ScrollView
+      ref={scrollRef}
+      style={[styles.wheelCol, style]}
+      showsVerticalScrollIndicator={false}
+      snapToInterval={WHEEL_ITEM_H}
+      decelerationRate="fast"
+      nestedScrollEnabled
+      contentContainerStyle={{ paddingVertical: WHEEL_ITEM_H * 2 }}
+      onMomentumScrollEnd={handleMomentumEnd}
+      onScrollEndDrag={(e) => {
+        const y = e?.nativeEvent?.contentOffset?.y || 0;
+        const idx = Math.max(0, Math.min(items.length - 1, Math.round(y / WHEEL_ITEM_H)));
+        onSelectIndex(idx);
+      }}
+    >
+      {items.map((item, idx) => {
+        const distance = Math.abs(idx - selectedIndex);
+        return (
+          <TouchableOpacity
+            key={String(item.value ?? item.label ?? idx)}
+            style={styles.wheelItem}
+            activeOpacity={0.75}
+            onPress={() => {
+              onSelectIndex(idx);
+              scrollRef.current?.scrollTo({ y: idx * WHEEL_ITEM_H, animated: true });
+            }}
+          >
+            <Text
+              style={[
+                styles.wheelItemText,
+                distance === 0 && styles.wheelItemTextSelected,
+                distance === 1 && styles.wheelItemTextNear,
+                distance >= 2 && styles.wheelItemTextFar,
+              ]}
+            >
+              {item.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 /**
- * Clean Date & Time Picker Bottom Sheet for Step 3
+ * Screenshot 2: 3-Column Wheel Date & Time Picker Bottom Sheet for Step 3
  */
 function DateTimePickerSheet({ visible, title, value, onCancel, onConfirm }) {
   const initialDate = value ? new Date(value) : new Date();
   const [dayOffset, setDayOffset] = useState(0);
   const [hour, setHour] = useState(initialDate.getHours());
-  const [minute, setMinute] = useState(Math.floor(initialDate.getMinutes() / 10) * 10);
+  const [minuteIndex, setMinuteIndex] = useState(
+    Math.min(MINUTES.length - 1, Math.round(initialDate.getMinutes() / 5))
+  );
 
   const dayOptions = useMemo(() => {
     const now = new Date();
-    return Array.from({ length: 7 }, (_, i) => {
+    return Array.from({ length: 14 }, (_, i) => {
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
       return {
-        offset: i,
-        label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+        value: i,
+        label:
+          i === 0
+            ? 'Today'
+            : i === 1
+              ? 'Tomorrow'
+              : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
         date: d,
       };
     });
   }, [visible]);
+
+  const hourOptions = useMemo(
+    () => HOURS.map((h) => ({ value: h, label: pad2(h) })),
+    []
+  );
+
+  const minuteOptions = useMemo(
+    () => MINUTES.map((m) => ({ value: m, label: pad2(m) })),
+    []
+  );
 
   useEffect(() => {
     if (visible && value) {
@@ -388,10 +474,12 @@ function DateTimePickerSheet({ visible, title, value, onCancel, onConfirm }) {
       const now = new Date();
       const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-      const diff = Math.max(0, Math.min(6, Math.round((target - today) / 86400000)));
+      const diff = Math.max(0, Math.min(13, Math.round((target - today) / 86400000)));
       setDayOffset(diff);
       setHour(d.getHours());
-      setMinute(Math.floor(d.getMinutes() / 10) * 10);
+      const nearestMin = Math.floor(d.getMinutes() / 5) * 5;
+      const idx = MINUTES.indexOf(nearestMin);
+      setMinuteIndex(idx >= 0 ? idx : 0);
     }
   }, [visible, value]);
 
@@ -399,12 +487,13 @@ function DateTimePickerSheet({ visible, title, value, onCancel, onConfirm }) {
 
   const confirmSelection = () => {
     const baseDay = dayOptions[dayOffset]?.date || new Date();
+    const minVal = MINUTES[minuteIndex] ?? 0;
     const result = new Date(
       baseDay.getFullYear(),
       baseDay.getMonth(),
       baseDay.getDate(),
       hour,
-      minute,
+      minVal,
       0,
       0
     );
@@ -416,59 +505,38 @@ function DateTimePickerSheet({ visible, title, value, onCancel, onConfirm }) {
       <View style={styles.pickerOverlay}>
         <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={onCancel} />
         <View style={styles.pickerSheet}>
-          <View style={styles.pickerHeader}>
-            <TouchableOpacity onPress={onCancel}>
-              <Text style={styles.pickerCancelText}>Cancel</Text>
+          {/* Screenshot 2 Top Header: X | Title | Purple Done Pill */}
+          <View style={styles.wheelHeader}>
+            <TouchableOpacity onPress={onCancel} style={styles.wheelCloseBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Icon name="close" size={22} color="#9CA3AF" />
             </TouchableOpacity>
-            <Text style={styles.pickerTitle}>{title}</Text>
-            <TouchableOpacity onPress={confirmSelection}>
-              <Text style={styles.pickerDoneText}>Done</Text>
+            <Text style={styles.wheelTitle}>{title}</Text>
+            <TouchableOpacity onPress={confirmSelection} style={styles.wheelDoneBtn} activeOpacity={0.86}>
+              <Text style={styles.wheelDoneText}>Done</Text>
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.pickerSubLabel}>Select Day</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pickerChipRow}>
-            {dayOptions.map((item) => (
-              <TouchableOpacity
-                key={item.offset}
-                style={[styles.pickerChip, dayOffset === item.offset && styles.pickerChipActive]}
-                onPress={() => setDayOffset(item.offset)}
-              >
-                <Text style={[styles.pickerChipText, dayOffset === item.offset && styles.pickerChipTextActive]}>
-                  {item.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          <Text style={styles.pickerSubLabel}>Select Hour (24h)</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pickerChipRow}>
-            {HOURS.map((h) => (
-              <TouchableOpacity
-                key={h}
-                style={[styles.pickerNumChip, hour === h && styles.pickerChipActive]}
-                onPress={() => setHour(h)}
-              >
-                <Text style={[styles.pickerChipText, hour === h && styles.pickerChipTextActive]}>
-                  {pad2(h)}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          <Text style={styles.pickerSubLabel}>Select Minute</Text>
-          <View style={styles.pickerMinRow}>
-            {MINUTES.map((m) => (
-              <TouchableOpacity
-                key={m}
-                style={[styles.pickerNumChip, minute === m && styles.pickerChipActive]}
-                onPress={() => setMinute(m)}
-              >
-                <Text style={[styles.pickerChipText, minute === m && styles.pickerChipTextActive]}>
-                  {pad2(m)}
-                </Text>
-              </TouchableOpacity>
-            ))}
+          {/* 3-Column Scroll Wheel with Centered Highlight Band */}
+          <View style={styles.wheelBody}>
+            <View style={styles.wheelHighlightBand} pointerEvents="none" />
+            <WheelColumn
+              items={dayOptions}
+              selectedIndex={dayOffset}
+              onSelectIndex={setDayOffset}
+              style={{ flex: 1.45 }}
+            />
+            <WheelColumn
+              items={hourOptions}
+              selectedIndex={hour}
+              onSelectIndex={setHour}
+              style={{ flex: 0.7 }}
+            />
+            <WheelColumn
+              items={minuteOptions}
+              selectedIndex={minuteIndex}
+              onSelectIndex={setMinuteIndex}
+              style={{ flex: 0.7 }}
+            />
           </View>
         </View>
       </View>
@@ -487,7 +555,7 @@ export default function RoomEventModal({
   currentUser,
   isOwnerOrAdmin,
   initialMode = 'list',
-  onOpenVolunteer,
+  onShareEventRoom,
 }) {
   // Navigation state inside modal: 'list' | 'create' | 'detail'
   const [viewMode, setViewMode] = useState('list');
@@ -1335,12 +1403,18 @@ export default function RoomEventModal({
               ) : null}
             </View>
           ) : (
-            /* Screenshot 7: Event Cards List + Create my event CTA */
+            /* Screenshot 1 & 7: Event Cards List + Create my event CTA */
             <View style={{ flex: 1 }}>
               <ScrollView contentContainerStyle={styles.listScroll} showsVerticalScrollIndicator={false}>
                 {events.map((ev, idx) => {
                   const creator = typeof ev.createdBy === 'object' && ev.createdBy ? ev.createdBy : currentUser || {};
                   const creatorName = creator.name || creator.userName || 'Host';
+                  const evStatus = String(ev.status || '').toLowerCase();
+                  const isLive = evStatus === 'live';
+                  const isEnded = evStatus === 'ended' || evStatus === 'cancelled';
+                  const isPendingReview = evStatus === 'in_review';
+                  const isRejected = evStatus === 'rejected';
+
                   return (
                     <TouchableOpacity
                       key={ev._id || idx}
@@ -1364,27 +1438,42 @@ export default function RoomEventModal({
                           </View>
                         ) : null}
 
-                        {ev.status === 'in_review' ? (
+                        {isPendingReview ? (
                           <View style={styles.cardInReviewPill}>
                             <Text style={styles.cardInReviewText}>Event in review</Text>
                           </View>
                         ) : null}
 
                         <LinearGradient
-                          colors={['transparent', 'rgba(0,0,0,0.68)']}
+                          colors={['transparent', 'rgba(0,0,0,0.72)']}
                           style={styles.cardCoverBottomScrim}
                         >
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1 }}>
-                            <Icon name="time-outline" size={14} color="#E5E7EB" />
-                            <Text style={styles.cardCoverTimeText}>
-                              {formatDateTimeLabel(ev.startAt)}
-                            </Text>
-                          </View>
-                          <View style={styles.cardCoinsSentPill}>
-                            <Text style={styles.cardCoinsSentText}>
-                              🪙 {Number(ev.totalCoinsSent || 0).toLocaleString()}
-                            </Text>
-                          </View>
+                          {isLive ? (
+                            <View style={styles.liveNowRow}>
+                              <View style={styles.liveGreenDot} />
+                              <Text style={styles.liveNowText}>Live Now</Text>
+                            </View>
+                          ) : isEnded ? (
+                            <View style={styles.liveNowRow}>
+                              <Icon name="time-outline" size={14} color="#E5E7EB" />
+                              <Text style={styles.cardCoverTimeText}>Ended</Text>
+                            </View>
+                          ) : (
+                            <View style={styles.liveNowRow}>
+                              <Icon name="time-outline" size={14} color="#E5E7EB" />
+                              <Text style={styles.cardCoverTimeText}>
+                                {formatDateTimeLabel(ev.startAt)}
+                              </Text>
+                            </View>
+                          )}
+
+                          {Number(ev.totalCoinsSent || 0) > 0 ? (
+                            <View style={styles.cardCoinsSentPill}>
+                              <Text style={styles.cardCoinsSentText}>
+                                🪙 {Number(ev.totalCoinsSent).toLocaleString()}
+                              </Text>
+                            </View>
+                          ) : null}
                         </LinearGradient>
                       </View>
 
@@ -1431,6 +1520,54 @@ export default function RoomEventModal({
                                 </Text>
                               </>
                             )}
+                          </TouchableOpacity>
+                        </View>
+
+                        {/* Screenshot 1 Action Row: Green "Live" / Gray "Ended" + Square Share Button */}
+                        <View style={styles.cardBottomActionRow}>
+                          {isLive ? (
+                            <TouchableOpacity
+                              style={styles.cardLiveActionBtn}
+                              activeOpacity={0.86}
+                              onPress={handleCloseAll}
+                            >
+                              <MaterialCommunityIcons name="equalizer" size={16} color="#FFFFFF" />
+                              <Text style={styles.cardLiveActionText}>Live</Text>
+                            </TouchableOpacity>
+                          ) : isEnded ? (
+                            <View style={styles.cardEndedActionBtn}>
+                              <Text style={styles.cardEndedActionText}>Ended</Text>
+                            </View>
+                          ) : isPendingReview ? (
+                            <View style={styles.cardReviewActionBtn}>
+                              <Text style={styles.cardReviewActionText}>Event in review</Text>
+                            </View>
+                          ) : isRejected ? (
+                            <View style={styles.cardRejectedActionBtn}>
+                              <Text style={styles.cardRejectedActionText}>Rejected</Text>
+                            </View>
+                          ) : (
+                            <TouchableOpacity
+                              style={styles.cardUpcomingActionBtn}
+                              activeOpacity={0.86}
+                              onPress={() => {
+                                setSelectedEvent(ev);
+                                setViewMode('detail');
+                              }}
+                            >
+                              <Text style={styles.cardUpcomingActionText}>Upcoming</Text>
+                            </TouchableOpacity>
+                          )}
+
+                          <TouchableOpacity
+                            style={styles.cardShareSquareBtn}
+                            activeOpacity={0.8}
+                            onPress={() => {
+                              handleCloseAll();
+                              if (onShareEventRoom) onShareEventRoom(ev);
+                            }}
+                          >
+                            <Icon name="share-outline" size={20} color="#4B5563" />
                           </TouchableOpacity>
                         </View>
                       </View>
@@ -2391,5 +2528,175 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '800',
     color: '#92400E',
+  },
+  // Screenshot 2 Wheel Picker Styles
+  wheelHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  wheelCloseBtn: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wheelTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  wheelDoneBtn: {
+    backgroundColor: '#7C3AED',
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  wheelDoneText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  wheelBody: {
+    height: WHEEL_ITEM_H * 5,
+    flexDirection: 'row',
+    position: 'relative',
+    alignItems: 'center',
+  },
+  wheelHighlightBand: {
+    position: 'absolute',
+    left: 6,
+    right: 6,
+    top: WHEEL_ITEM_H * 2,
+    height: WHEEL_ITEM_H,
+    backgroundColor: '#E5E7EB',
+    borderRadius: 12,
+  },
+  wheelCol: {
+    height: WHEEL_ITEM_H * 5,
+  },
+  wheelItem: {
+    height: WHEEL_ITEM_H,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wheelItemText: {
+    fontSize: 15,
+    color: '#9CA3AF',
+    fontWeight: '500',
+  },
+  wheelItemTextSelected: {
+    fontSize: 17.5,
+    color: '#111827',
+    fontWeight: '700',
+  },
+  wheelItemTextNear: {
+    fontSize: 15,
+    color: '#6B7280',
+  },
+  wheelItemTextFar: {
+    fontSize: 12.5,
+    color: '#D1D5DB',
+  },
+
+  // Screenshot 1 Live / Ended Card Row Styles
+  liveNowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flex: 1,
+  },
+  liveGreenDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#10B981',
+  },
+  liveNowText: {
+    color: '#10B981',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  cardBottomActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 12,
+  },
+  cardLiveActionBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#10B981',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  cardLiveActionText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  cardEndedActionBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardEndedActionText: {
+    color: '#9CA3AF',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  cardReviewActionBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardReviewActionText: {
+    color: '#B45309',
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  cardRejectedActionBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardRejectedActionText: {
+    color: '#DC2626',
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  cardUpcomingActionBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#7C3AED',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardUpcomingActionText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  cardShareSquareBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

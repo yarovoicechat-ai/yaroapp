@@ -3442,6 +3442,10 @@ export default function VoiceRoomScreen() {
         onClose={() => setRoomEventModalVisible(false)}
         roomId={room?.id || room?.roomId || route?.params?.roomId}
         channelName={room?.channelName || activeRoom?.channelName}
+        roomTitle={room?.title || room?.name || activeRoom?.title || 'Voice Room'}
+        roomCoverImage={room?.coverImage || room?.image || activeRoom?.coverImage || ''}
+        roomDisplayId={room?.roomId || room?.channelName || room?.id || ''}
+        currentUser={user}
         isOwnerOrAdmin={Boolean(isRoomOwner || isCurrentUserAdmin || isContextOwnerMatch)}
       />
 

@@ -172,8 +172,7 @@ export default function MeScreen() {
   );
   const hasCoinSellerPrivilege = Boolean(
     user?.isCoinSeller ||
-    user?.role === 'coinSeller' ||
-    user?.role === 'owner' ||
+    ['coinseller', 'seller', 'owner'].includes(String(user?.role || '').toLowerCase()) ||
     user?.appFeatures?.coinSeller
   );
 

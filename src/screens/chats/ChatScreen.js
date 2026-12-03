@@ -102,7 +102,9 @@ const Massage = ({ route }) => {
     apiUtil.post('/chat/seen', { conversationId: context.conversationId, messageIds: ids })
       .catch(() => ids.forEach(id => seenMessageIdsRef.current.delete(id)));
   }).current;
-  const [inputText, setInputText] = useState('');
+  const [inputText, setInputText] = useState(
+    () => (routeParams.prefillText ? String(routeParams.prefillText) : '')
+  );
   const [replyingToMessage, setReplyingToMessage] = useState(null);
   const [selectedMessageAction, setSelectedMessageAction] = useState(null);
   const [menuVisible, setMenuVisible] = useState(false);

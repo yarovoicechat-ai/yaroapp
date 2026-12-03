@@ -31,6 +31,7 @@ import {
   SellerDetailsModal,
   EditQuickMessagesModal,
   CoinSellerInfoModal,
+  CoinSellerRuleModal,
 } from '../../components/coinSeller/CoinSellerSubModals';
 
 const RECOMMEND_FILTERS = [
@@ -124,6 +125,7 @@ export default function CoinSellerScreen() {
   const [rankModalOpen, setRankModalOpen] = useState(false);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [quickMsgModalOpen, setQuickMsgModalOpen] = useState(false);
+  const [ruleModalOpen, setRuleModalOpen] = useState(false);
   const [infoModal, setInfoModal] = useState({ visible: false, title: '', lines: [] });
 
   const loadOverview = useCallback(async (isPullRefresh = false) => {
@@ -320,7 +322,7 @@ export default function CoinSellerScreen() {
   const handleQuitSellerRole = () => {
     Alert.alert(
       'Quit as CoinSeller role',
-      'Are you sure you want to resign from the CoinSeller role? You will lose access to Coins Seller & Customer tools.',
+      'After closing your Coin Seller account, any remaining balance in your Offline Coins account will be transferred to your own Coins account. Are you sure you want to quit?',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -344,16 +346,7 @@ export default function CoinSellerScreen() {
   };
 
   const openHelpGuide = () => {
-    setInfoModal({
-      visible: true,
-      title: 'Coin Seller Rules & Guide',
-      lines: [
-        'Offline Coins are stored separately in your Seller wallet and can be transferred to Users or other Coinsellers.',
-        'You can convert your personal Beans into Offline Coins at 10,000 Beans = 9,500 Offline Coins.',
-        'Coin sellers with no sales for 15 consecutive days will be downgraded to Beginner Coin Seller.',
-        'To appear on Recommend Customers, maintain Standard/Senior Seller level, >= 500,000 Offline Coins, and configure up to 4 supported payment countries.',
-      ],
-    });
+    setRuleModalOpen(true);
   };
 
   const openCommissionHelp = () => {
@@ -1091,6 +1084,11 @@ export default function CoinSellerScreen() {
         onClose={() => setInfoModal((p) => ({ ...p, visible: false }))}
         title={infoModal.title}
         lines={infoModal.lines}
+      />
+
+      <CoinSellerRuleModal
+        visible={ruleModalOpen}
+        onClose={() => setRuleModalOpen(false)}
       />
     </View>
   );

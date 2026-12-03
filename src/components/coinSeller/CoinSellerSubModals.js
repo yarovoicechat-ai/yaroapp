@@ -972,6 +972,253 @@ export function CoinSellerInfoModal({ visible, onClose, title = 'Coin Seller Gui
   );
 }
 
+// =====================================================================
+// VIDEO REFERENCE: COIN SELLER RULE MODAL (? Button Full Guide)
+// =====================================================================
+const RULE_TIERS = [
+  {
+    key: 'Beginner',
+    title: 'Beginner',
+    badge: null,
+    headerBg: ['#DCFCE7', '#F0FDF4'],
+    titleColor: '#059669',
+    borderColor: '#D1FAE5',
+    recharges: [
+      { label: 'Recharge with USDT', rate: '9.5K' },
+      { label: 'Recharge with Epay Wallet', rate: '9.5K' },
+      { label: 'Recharge with USDT_BEP', rate: '9.5K' },
+    ],
+    exchangeRate: '9.5K',
+    privilegeCount: 0,
+    privileges: [
+      { label: 'Seller Tag', value: 'None', isRow: true },
+      { label: '-' },
+      { label: '-' },
+      { label: '-' },
+      { label: '-' },
+    ],
+  },
+  {
+    key: 'Standard',
+    title: 'Standard',
+    badge: 'Seller',
+    badgeColors: ['#FDE68A', '#F59E0B'],
+    headerBg: ['#DBEAFE', '#EFF6FF'],
+    titleColor: '#2563EB',
+    borderColor: '#DBEAFE',
+    recharges: [
+      { label: 'Recharge with USDT', rate: '9.7K' },
+      { label: 'Recharge with Epay Wallet', rate: '9.7K' },
+      { label: 'Recharge with USDT_BEP', rate: '9.7K' },
+    ],
+    exchangeRate: '9.7K',
+    privilegeCount: 4,
+    privileges: [
+      { label: 'Seller Tag', badge: 'Seller', badgeColors: ['#FDE68A', '#F59E0B'], isRow: true },
+      { label: 'Number of assistants:3' },
+      { label: 'Sell coins to other seller' },
+      { label: 'Recharge page seller list' },
+      { label: 'Recommend list' },
+    ],
+  },
+  {
+    key: 'Senior',
+    title: 'Senior',
+    badge: 'Senior Seller',
+    badgeColors: ['#FDBA74', '#EA580C'],
+    headerBg: ['#FFEDD5', '#FFF7ED'],
+    titleColor: '#EA580C',
+    borderColor: '#FED7AA',
+    recharges: [
+      { label: 'Recharge with USDT', rate: '10.0K' },
+      { label: 'Recharge with Epay Wallet', rate: '9.9K' },
+      { label: 'Recharge with USDT_BEP', rate: '10.0K' },
+    ],
+    exchangeRate: '10.0K',
+    privilegeCount: 5,
+    privileges: [
+      { label: 'Seller Tag', badge: 'Senior Seller', badgeColors: ['#FDBA74', '#EA580C'], isRow: true },
+      { label: 'Number of assistants:5' },
+      { label: 'Sell coins to other seller' },
+      { label: 'Recharge page seller list' },
+      { label: 'Recommend list' },
+      { label: 'Coin Selling List' },
+    ],
+  },
+];
+
+export function CoinSellerRuleModal({ visible, onClose }) {
+  const insets = useSafeAreaInsets() || { top: 0, bottom: 0 };
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <View style={[styles.fullScreenWhite, { paddingTop: Math.max(insets.top, 12) }]}>
+        <View style={styles.topNav}>
+          <TouchableOpacity onPress={onClose} style={styles.navIconBtn}>
+            <Icon name="chevron-back" size={24} color="#111827" />
+          </TouchableOpacity>
+          <Text style={styles.navTitle}>Coin Seller Rule</Text>
+          <View style={styles.navIconBtn} />
+        </View>
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 28) }}
+        >
+          {/* Section 1: Level Privileges */}
+          <View style={styles.ruleSectionHeader}>
+            <Text style={styles.ruleArrow}>▸</Text>
+            <Text style={styles.ruleSectionTitle}>Level Privileges</Text>
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.tierCardsScroll}
+          >
+            {RULE_TIERS.map((tier) => (
+              <View key={tier.key} style={[styles.tierCard, { borderColor: tier.borderColor }]}>
+                <LinearGradient colors={tier.headerBg} style={styles.tierCardHeader}>
+                  <Text style={[styles.tierTitle, { color: tier.titleColor }]}>{tier.title}</Text>
+                  {tier.badge ? (
+                    <LinearGradient
+                      colors={tier.badgeColors}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.tierCrownPill}
+                    >
+                      <Text style={styles.tierCrownText}>👑 {tier.badge}</Text>
+                    </LinearGradient>
+                  ) : (
+                    <View style={{ height: 18 }} />
+                  )}
+                </LinearGradient>
+
+                <View style={styles.tierBodyPad}>
+                  {tier.recharges.map((item) => (
+                    <View key={item.label} style={styles.tierMetricBlock}>
+                      <Text style={styles.tierMetricLabel}>{item.label}</Text>
+                      <View style={styles.tierMetricValRow}>
+                        <Text style={styles.tierMetricNum}>$1 = </Text>
+                        <MaterialCommunityIcons name="alpha-c-circle" size={16} color="#F59E0B" />
+                        <Text style={styles.tierMetricNum}> {item.rate}</Text>
+                      </View>
+                    </View>
+                  ))}
+
+                  <View style={styles.tierMetricBlock}>
+                    <Text style={styles.tierMetricLabel}>Exchange</Text>
+                    <View style={styles.tierMetricValRow}>
+                      <Text style={styles.tierMetricNum}>🫘10K = </Text>
+                      <MaterialCommunityIcons name="alpha-c-circle" size={16} color="#F59E0B" />
+                      <Text style={styles.tierMetricNum}> {tier.exchangeRate}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.otherPrivHeader}>
+                    <Text style={styles.otherPrivTitle}>Other Privilege({tier.privilegeCount})</Text>
+                  </View>
+
+                  <View style={styles.otherPrivList}>
+                    {tier.privileges.map((priv, idx) => (
+                      <View key={idx} style={styles.otherPrivRow}>
+                        {priv.isRow ? (
+                          <View style={styles.otherPrivTagRow}>
+                            <Text style={styles.otherPrivTagLabel}>{priv.label}</Text>
+                            {priv.badge ? (
+                              <LinearGradient
+                                colors={priv.badgeColors}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 0 }}
+                                style={styles.otherPrivSmallPill}
+                              >
+                                <Text style={styles.otherPrivSmallPillText}>👑 {priv.badge}</Text>
+                              </LinearGradient>
+                            ) : (
+                              <Text style={styles.otherPrivNone}>{priv.value}</Text>
+                            )}
+                          </View>
+                        ) : (
+                          <Text style={[styles.otherPrivItemText, priv.label === '-' && { color: '#9CA3AF' }]}>
+                            {priv.label}
+                          </Text>
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+
+          {/* Section 2: Level Requirements */}
+          <View style={[styles.ruleSectionHeader, { marginTop: 18 }]}>
+            <Text style={styles.ruleArrow}>▸</Text>
+            <Text style={styles.ruleSectionTitle}>Level Requirements</Text>
+          </View>
+          <Text style={styles.reqSubtitle}>
+            To become or upgrade to a coinseller, you need to meet one of the following two methods.
+          </Text>
+
+          <View style={styles.reqTable}>
+            <View style={styles.reqTableHeader}>
+              <Text style={[styles.reqHeadCell, { flex: 0.9 }]}>Seller Level</Text>
+              <Text style={[styles.reqHeadCell, { flex: 1.5 }]}>
+                Way1{'\n'}Inviter income in{'\n'}the past 30 days
+              </Text>
+              <View style={styles.orBadge}>
+                <Text style={styles.orBadgeText}>OR</Text>
+              </View>
+              <Text style={[styles.reqHeadCell, { flex: 1.3 }]}>
+                Way2{'\n'}Single recharge{'\n'}offline coins
+              </Text>
+            </View>
+
+            {[
+              { level: 'Beginner', crown: false, way1: '>0', way2: '$0' },
+              { level: 'Standard', crown: true, way1: '>=5,000,000', way2: '$100' },
+              { level: 'Senior', crown: true, way1: '>=10,000,000', way2: '$500' },
+            ].map((row, idx) => (
+              <View
+                key={row.level}
+                style={[styles.reqRow, idx % 2 === 1 && { backgroundColor: '#FAFDFB' }]}
+              >
+                <Text style={[styles.reqCellLevel, { flex: 0.9 }]}>{row.level}</Text>
+                <View style={[styles.reqWay1Cell, { flex: 1.5 }]}>
+                  {row.crown ? <Text style={{ marginRight: 4, fontSize: 12 }}>👑</Text> : null}
+                  <MaterialCommunityIcons name="alpha-c-circle" size={14} color="#F59E0B" style={{ marginRight: 3 }} />
+                  <Text style={styles.reqCellText}>{row.way1}</Text>
+                </View>
+                <Text style={[styles.reqCellText, { flex: 1.3, textAlign: 'center' }]}>{row.way2}</Text>
+              </View>
+            ))}
+          </View>
+
+          {/* Section 3: CoinSeller Rules */}
+          <View style={[styles.ruleSectionHeader, { marginTop: 18 }]}>
+            <Text style={styles.ruleArrow}>▸</Text>
+            <Text style={styles.ruleSectionTitle}>CoinSeller Rules</Text>
+          </View>
+
+          <View style={styles.rulesMintBox}>
+            {[
+              'Attention: Coin sellers with no sales for 15 consecutive days will be downgraded to Beginner Coin Seller.',
+              'After closing your Coin Seller account, the balance in your Offline Coins account can only be transferred to your own Coins account.',
+              "Any violations will result in the termination of the coin seller's account.",
+              'All rights are reserved by Yaro.',
+            ].map((bullet, i) => (
+              <View key={i} style={styles.ruleBulletRow}>
+                <Text style={styles.ruleBulletDot}>•</Text>
+                <Text style={styles.ruleBulletText}>{bullet}</Text>
+              </View>
+            ))}
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
 const styles = StyleSheet.create({
   fullScreen: { flex: 1, backgroundColor: '#F3F6F5' },
   fullScreenWhite: { flex: 1, backgroundColor: '#FFFFFF' },
@@ -1277,4 +1524,99 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   infoOkText: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '700' },
+
+  // CoinSeller Rule Modal Styles
+  ruleSectionHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, marginBottom: 10 },
+  ruleArrow: { fontSize: 14, color: '#111827', marginRight: 6 },
+  ruleSectionTitle: { fontSize: 16, fontWeight: '800', color: '#111827' },
+  tierCardsScroll: { paddingHorizontal: 16, gap: 10, paddingBottom: 4 },
+  tierCard: {
+    width: 210,
+    borderRadius: 16,
+    borderWidth: 1.2,
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
+  },
+  tierCardHeader: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 12 },
+  tierTitle: { fontSize: 20, fontWeight: '900', marginBottom: 4 },
+  tierCrownPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  tierCrownText: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '800' },
+  tierBodyPad: { paddingHorizontal: 12, paddingVertical: 10 },
+  tierMetricBlock: { marginBottom: 12 },
+  tierMetricLabel: { fontSize: 12, color: '#4B5563', marginBottom: 2 },
+  tierMetricValRow: { flexDirection: 'row', alignItems: 'center' },
+  tierMetricNum: { fontSize: 15.5, fontWeight: '800', color: '#111827' },
+  otherPrivHeader: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    marginBottom: 6,
+  },
+  otherPrivTitle: { fontSize: 12.5, fontWeight: '700', color: '#111827' },
+  otherPrivList: { gap: 6 },
+  otherPrivRow: { paddingVertical: 3 },
+  otherPrivTagRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  otherPrivTagLabel: { fontSize: 12.5, fontWeight: '600', color: '#111827' },
+  otherPrivNone: { fontSize: 12.5, color: '#6B7280' },
+  otherPrivSmallPill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10 },
+  otherPrivSmallPillText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  otherPrivItemText: { fontSize: 12.5, fontWeight: '600', color: '#111827' },
+
+  reqSubtitle: { fontSize: 12.5, color: '#4B5563', paddingHorizontal: 16, marginBottom: 10, lineHeight: 18 },
+  reqTable: {
+    marginHorizontal: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    overflow: 'hidden',
+    backgroundColor: '#FFFFFF',
+  },
+  reqTableHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EEF6F2',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    position: 'relative',
+  },
+  reqHeadCell: { fontSize: 11, fontWeight: '700', color: '#4B5563', textAlign: 'center' },
+  orBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginHorizontal: 2,
+  },
+  orBadgeText: { fontSize: 9.5, fontWeight: '800', color: '#374151' },
+  reqRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: '#F3F4F6',
+  },
+  reqCellLevel: { fontSize: 13, fontWeight: '700', color: '#111827', textAlign: 'center' },
+  reqWay1Cell: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  reqCellText: { fontSize: 12.5, fontWeight: '600', color: '#111827' },
+
+  rulesMintBox: {
+    marginHorizontal: 16,
+    backgroundColor: '#F2FAF6',
+    borderRadius: 14,
+    padding: 14,
+  },
+  ruleBulletRow: { flexDirection: 'row', marginBottom: 8 },
+  ruleBulletDot: { fontSize: 14, color: '#4B5563', marginRight: 8, lineHeight: 19 },
+  ruleBulletText: { flex: 1, fontSize: 12.5, color: '#4B5563', lineHeight: 19 },
 });

@@ -90,6 +90,7 @@ import RoomTasksModal from '../../components/room/RoomTasksModal';
 import RoomSupportModal from '../../components/room/RoomSupportModal';
 import RoomEventModal from '../../components/room/RoomEventModal';
 import FloatingEventBannerWidget from '../../components/room/FloatingEventBannerWidget';
+import EventBannerSlider from '../../components/room/EventBannerSlider';
 import RoomSettingsModal from '../../components/room/RoomSettingsModal';
 import SelfSeatOptionsModal from '../../components/room/SelfSeatOptionsModal';
 import RoomReportModal from '../../components/room/RoomReportModal';
@@ -2254,14 +2255,10 @@ export default function VoiceRoomScreen() {
             <Text style={styles.groupPillText}>Fan Club</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.groupPillBadge, { backgroundColor: 'rgba(120, 53, 15, 0.55)', borderColor: 'rgba(251, 191, 36, 0.4)' }]}
-            activeOpacity={0.8}
-            onPress={() => setRoomEventModalVisible(true)}
-          >
-            <MaterialCommunityIcons name="calendar-star" size={12} color="#FDE047" style={{ marginRight: 4 }} />
-            <Text style={[styles.groupPillText, { color: '#FEF3C7' }]}>Event</Text>
-          </TouchableOpacity>
+          <EventBannerSlider
+            variant="pill"
+            onPressEvent={() => setRoomEventModalVisible(true)}
+          />
         </View>
 
         {/* Keep Top 3 and place Tasks directly underneath it. */}

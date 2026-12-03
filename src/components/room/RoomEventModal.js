@@ -10,6 +10,8 @@ import {
   Image,
   ActivityIndicator,
   Alert,
+  Dimensions,
+  Linking,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
@@ -17,6 +19,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { apiUtil } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
+import EventBannerSlider from './EventBannerSlider';
 
 const PRESET_BANNERS = [
   { label: 'Singing 🎤', url: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=600&q=80' },
@@ -221,6 +224,19 @@ export default function RoomEventModal({
             </ScrollView>
           ) : (
             <ScrollView contentContainerStyle={styles.listScroll} showsVerticalScrollIndicator={false}>
+              {/* Official Management Panel Sliding Event Banners */}
+              <EventBannerSlider
+                variant="banner"
+                cardWidth={Dimensions.get('window').width - 32}
+                onPressEvent={(ev) => {
+                  if (ev?.actionUrl && (ev.actionUrl.startsWith('http://') || ev.actionUrl.startsWith('https://'))) {
+                    Linking.openURL(ev.actionUrl).catch(() => {});
+                  } else if (ev?.title) {
+                    AlertService.showSuccess(ev.title, ev.description || 'Official Event is Live!');
+                  }
+                }}
+              />
+
               {/* Admin Create Event CTA */}
               {isOwnerOrAdmin && (
                 <TouchableOpacity

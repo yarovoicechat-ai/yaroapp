@@ -18,6 +18,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import { apiUtil } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
+import EventBannerSlider, { usePublishedEvents } from '../../components/room/EventBannerSlider';
 
 const DEFAULT_EVENTS = [
   {
@@ -62,12 +63,14 @@ export default function EventScreen() {
   const [events, setEvents] = useState(DEFAULT_EVENTS);
   const [loading, setLoading] = useState(true);
   const [subscribingId, setSubscribingId] = useState(null);
+  const { events: officialEvents, refetch: refetchOfficialEvents } = usePublishedEvents();
 
   useFocusEffect(
     useCallback(() => {
       fetchEvents();
+      refetchOfficialEvents();
       return () => {};
-    }, [activeTab])
+    }, [activeTab, refetchOfficialEvents])
   );
 
   const fetchEvents = async () => {
@@ -172,6 +175,10 @@ export default function EventScreen() {
         contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding + 40 }]}
         showsVerticalScrollIndicator={false}
       >
+        {activeTab === 'all' && officialEvents.length > 0 ? (
+          <EventBannerSlider variant="banner" />
+        ) : null}
+
         {loading ? (
           <ActivityIndicator size="large" color="#F59E0B" style={{ marginTop: 40 }} />
         ) : events.length === 0 ? (

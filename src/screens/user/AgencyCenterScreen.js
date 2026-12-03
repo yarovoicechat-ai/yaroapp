@@ -37,6 +37,7 @@ export default function AgencyCenterScreen() {
   // Invite Host modal state
   const [inviteModalVisible, setInviteModalVisible] = useState(false);
   const [targetHostId, setTargetHostId] = useState('');
+  const [targetHostCode, setTargetHostCode] = useState('');
   const [inviting, setInviting] = useState(false);
 
   // Approval action state
@@ -96,13 +97,15 @@ export default function AgencyCenterScreen() {
     try {
       setInviting(true);
       const res = await apiUtil.post('/agency/invite-host', {
-        hostUserId: trimmedId
+        hostUserId: trimmedId,
+        ...(targetHostCode.trim() ? { hostCode: targetHostCode.trim() } : {}),
       });
 
       if (res.data?.success) {
         AlertService.showSuccess("Invitation Sent", res.data?.message || "Host invitation sent successfully.");
         setInviteModalVisible(false);
         setTargetHostId('');
+        setTargetHostCode('');
         fetchAgencyCenter();
       } else {
         if (res.data?.code === 'ALREADY_HOST' || res.data?.message?.toLowerCase().includes('already host')) {
@@ -436,16 +439,26 @@ export default function AgencyCenterScreen() {
               </TouchableOpacity>
             </View>
             <Text style={styles.modalSub}>
-              Enter the user's ID number. They will receive an invitation in their inbox to fill the hosting application form.
+              Enter the user's ID number and Host Code (from their Join Agency page). They will receive your invitation right away.
             </Text>
 
             <TextInput
               style={styles.modalInput}
-              placeholder="Enter User ID (e.g. 108520)"
+              placeholder="Enter User ID (e.g. 530015240)"
               placeholderTextColor="#94A3B8"
               value={targetHostId}
               onChangeText={setTargetHostId}
               keyboardType="number-pad"
+            />
+
+            <TextInput
+              style={[styles.modalInput, { marginTop: 10 }]}
+              placeholder="Enter Host Code (Optional, e.g. yPGKDI)"
+              placeholderTextColor="#94A3B8"
+              value={targetHostCode}
+              onChangeText={setTargetHostCode}
+              autoCapitalize="none"
+              autoCorrect={false}
             />
 
             <View style={styles.modalActionsRow}>

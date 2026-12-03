@@ -268,6 +268,16 @@ export default function MeScreen() {
       ),
       onPress: () => navigation.navigate('InviteEarn'),
     }] : []),
+    {
+      id: 'joinAgency',
+      label: 'Join Agency',
+      icon: (
+        <View style={[styles.serviceIconCircle, { backgroundColor: '#DCFCE7' }]}>
+          <MaterialCommunityIcons name="handshake-outline" size={26} color="#00B83E" />
+        </View>
+      ),
+      onPress: () => navigation.navigate('JoinAgency'),
+    },
     ...(isApprovedHost
       ? [
           {

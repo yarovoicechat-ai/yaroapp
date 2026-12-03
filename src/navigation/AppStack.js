@@ -56,6 +56,7 @@ import AgencyDetails from "../screens/user/AgencyDetails";
 import AgencyDashboard from "../screens/user/AgencyDashboard";
 import CoinSellerScreen from "../screens/user/CoinSellerScreen";
 import AgencyCenterScreen from "../screens/user/AgencyCenterScreen";
+import JoinAgencyScreen from "../screens/user/JoinAgencyScreen";
 import HostCenterScreen from "../screens/user/HostCenterScreen";
 import BDCenterScreen from "../screens/user/BDCenterScreen";
 import VoiceRoom from "../screens/user/VoiceRoom";
@@ -162,6 +163,7 @@ export default function AppStack() {
       <Stack.Screen name="AgencyDashboard" component={AgencyDashboard} />
       <Stack.Screen name="CoinSeller" component={CoinSellerScreen} />
       <Stack.Screen name="AgencyCenter" component={AgencyCenterScreen} />
+      <Stack.Screen name="JoinAgency" component={JoinAgencyScreen} />
       <Stack.Screen name="HostCenter" component={HostCenterScreen} />
       <Stack.Screen name="BDCenter" component={BDCenterScreen} />
       <Stack.Screen name="VoiceRoom" component={VoiceRoom} />

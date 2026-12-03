@@ -99,6 +99,16 @@ export default function SystemNoticeScreen() {
       return;
     }
 
+    // 1.5 Agency Center / Join Agency Click Handler
+    if (item.data?.action === 'AGENCY_CENTER') {
+      navigation.navigate('AgencyCenter');
+      return;
+    }
+    if (item.data?.action === 'JOIN_AGENCY') {
+      navigation.navigate('JoinAgency');
+      return;
+    }
+
     // 2. Room Invite Click Handler
     if (item.data?.roomId || item.data?.action === 'room_invite') {
       navigation.navigate('VoiceRoom', {

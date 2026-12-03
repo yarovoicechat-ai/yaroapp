@@ -13,6 +13,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
+  Modal,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,8 +21,10 @@ import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 import { AuthContext } from '../../context/AuthProvider';
 import { apiUtil } from '../../utils/apiUtil';
+import { uploadToCloudinary } from '../../utils/cloudinaryUtil';
 import { AlertService } from '../../utils/AlertService';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 import { resolveMediaUrl } from '../../utils/assetUrl';
@@ -55,19 +58,35 @@ export default function JoinAgencyScreen() {
   const [joinInfo, setJoinInfo] = useState({
     userId: user?.userId || '',
     displayId: user?.userId || '',
+    name: user?.name || '',
+    phoneNumber: user?.phoneNumber || '',
     hostCode: user?.hostCode || '',
     isHost: Boolean(user?.isHost),
+    isChangeAgencyEnabled: true,
+    isBecomeAgencyEnabled: true,
     currentAgency: null,
+    pendingAgency: null,
     pendingInvitations: [],
   });
 
-  // Method 1 Search & Join State
+  // Method 1 Search & Bottom Sheet Modal (Screenshot 1)
   const [agencyUserIdInput, setAgencyUserIdInput] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [foundAgency, setFoundAgency] = useState(null);
+  const [confirmModalVisible, setConfirmModalVisible] = useState(false);
+
+  // Fields above Reminder in Screenshot 1 Modal
+  const [applicantName, setApplicantName] = useState(user?.name || '');
+  const [whatsappNumber, setWhatsappNumber] = useState(user?.phoneNumber || '');
+  const [hostCategories, setHostCategories] = useState(['room']); // 'room' | 'live' (multi-select)
+  const [verificationVideo, setVerificationVideo] = useState(null);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+
   const [submittingJoin, setSubmittingJoin] = useState(false);
   const [processingInviteId, setProcessingInviteId] = useState(null);
+  const [justSubmittedToast, setJustSubmittedToast] = useState(null);
+  const [showMethodViewOverride, setShowMethodViewOverride] = useState(false);
 
   const fetchJoinInfo = useCallback(async (isPull = false) => {
     try {
@@ -75,7 +94,10 @@ export default function JoinAgencyScreen() {
       else setLoading(true);
       const res = await apiUtil.get('/agency/join-info', { suppressGlobalError: true });
       if (res?.data?.success && res.data.data) {
-        setJoinInfo(res.data.data);
+        const data = res.data.data;
+        setJoinInfo(data);
+        if (!applicantName && data.name) setApplicantName(data.name);
+        if (!whatsappNumber && data.phoneNumber) setWhatsappNumber(data.phoneNumber);
       }
     } catch (err) {
       console.log('JoinAgency info fetch:', err?.response?.data?.message || err?.message);
@@ -98,23 +120,68 @@ export default function JoinAgencyScreen() {
     AlertService.show('Copied', `${label} (${str}) copied to clipboard!`, 'success');
   };
 
+  const toggleHostCategory = (catKey) => {
+    setHostCategories((prev) => {
+      if (prev.includes(catKey)) {
+        if (prev.length === 1) {
+          AlertService.show('Required', 'Please select at least one hosting category.', 'info');
+          return prev;
+        }
+        return prev.filter((c) => c !== catKey);
+      }
+      return [...prev, catKey];
+    });
+  };
+
+  const handlePickVerificationVideo = async (sourceType) => {
+    try {
+      const options = {
+        mediaType: 'video',
+        videoQuality: 'medium',
+        durationLimit: 60,
+      };
+      const result =
+        sourceType === 'camera'
+          ? await launchCamera(options)
+          : await launchImageLibrary(options);
+
+      if (result?.didCancel) return;
+      if (result?.errorCode) {
+        AlertService.show('Video Error', result.errorMessage || 'Unable to access video.', 'error');
+        return;
+      }
+      const asset = result?.assets?.[0];
+      if (asset?.uri) {
+        setVerificationVideo({
+          uri: asset.uri,
+          name: asset.fileName || `host_intro_${Date.now()}.mp4`,
+          type: asset.type || 'video/mp4',
+          duration: asset.duration || 0,
+        });
+      }
+    } catch (err) {
+      AlertService.show('Video Error', 'Could not capture or select video. Please try again.', 'error');
+    }
+  };
+
   const handleSearchAgency = async () => {
     const trimmed = agencyUserIdInput.trim();
     if (!trimmed) {
       setSearchError("Please enter Agency's User ID");
-      setFoundAgency(null);
       return;
     }
     try {
       setSearching(true);
       setSearchError('');
-      setFoundAgency(null);
       const res = await apiUtil.get('/agency/search', {
         params: { query: trimmed },
         suppressGlobalError: true,
       });
       if (res?.data?.success && res.data.data?.agency) {
         setFoundAgency(res.data.data.agency);
+        if (!applicantName) setApplicantName(joinInfo.name || user?.name || '');
+        if (!whatsappNumber) setWhatsappNumber(joinInfo.phoneNumber || user?.phoneNumber || '');
+        setConfirmModalVisible(true);
       } else {
         setSearchError(res?.data?.message || 'Agency not found. Please check the User ID.');
       }
@@ -127,37 +194,73 @@ export default function JoinAgencyScreen() {
     }
   };
 
-  const handleApplyJoinAgency = async () => {
+  const handleConfirmJoinAgency = async () => {
     if (!foundAgency?.id) return;
+    if (!applicantName.trim()) {
+      AlertService.show('Required', 'Please enter your Name.', 'warning');
+      return;
+    }
+    if (!whatsappNumber.trim() || whatsappNumber.replace(/\D/g, '').length < 8) {
+      AlertService.show('Required', 'Please enter a valid WhatsApp Number.', 'warning');
+      return;
+    }
+    const includesLive = hostCategories.includes('live');
+    if (includesLive && !verificationVideo) {
+      AlertService.show(
+        'Video Required',
+        'Live Host select karne par apna ek short verification video record ya upload karna zaroori hai.',
+        'warning'
+      );
+      return;
+    }
+
     try {
       setSubmittingJoin(true);
+      let uploadedVideoUrl = '';
+      if (includesLive && verificationVideo) {
+        setUploadingVideo(true);
+        uploadedVideoUrl = await uploadToCloudinary(verificationVideo, 'raw');
+        setUploadingVideo(false);
+      }
+
       const res = await apiUtil.post(
         '/agency/join-request',
-        { agencyId: foundAgency.id },
+        {
+          agencyId: foundAgency.id,
+          fullName: applicantName.trim(),
+          whatsappNumber: whatsappNumber.trim(),
+          hostCategories,
+          verificationVideoUrl: uploadedVideoUrl,
+        },
         { suppressGlobalError: true }
       );
+
       if (res?.data?.success) {
-        AlertService.show(
-          res.data.data?.joinedImmediately ? 'Joined Agency!' : 'Request Sent!',
-          res.data.message || `Join request sent to ${foundAgency.name}.`,
-          'success'
-        );
-        setFoundAgency(null);
+        const joinedNow = Boolean(res.data.data?.joinedImmediately);
+        setConfirmModalVisible(false);
+        setShowMethodViewOverride(false);
+        setJustSubmittedToast({
+          agencyName: foundAgency.name,
+          agencyId: foundAgency.ownerUserId || foundAgency.code,
+          joinedNow,
+        });
         setAgencyUserIdInput('');
+        setVerificationVideo(null);
         if (typeof refreshUser === 'function') {
           refreshUser().catch(() => {});
         }
         fetchJoinInfo(false);
       } else {
-        AlertService.show('Notice', res?.data?.message || 'Could not send join request.', 'warning');
+        AlertService.show('Notice', res?.data?.message || 'Could not submit request.', 'warning');
       }
     } catch (err) {
       AlertService.show(
         'Join Failed',
-        err?.response?.data?.message || 'Could not send join request. Please try again.',
+        err?.response?.data?.message || 'Could not submit join request. Please try again.',
         'error'
       );
     } finally {
+      setUploadingVideo(false);
       setSubmittingJoin(false);
     }
   };
@@ -208,8 +311,200 @@ export default function JoinAgencyScreen() {
   const shownUserId = String(joinInfo.userId || user?.userId || '—');
   const shownHostCode = String(joinInfo.hostCode || user?.hostCode || (loading ? '...' : '—'));
   const currentAgency = joinInfo.currentAgency;
+  const pendingAgency = joinInfo.pendingAgency;
+  const displayLetterAgency = currentAgency || pendingAgency;
+  const isApprovedInAgency = Boolean(currentAgency && joinInfo.isHost);
   const pendingInvitations = Array.isArray(joinInfo.pendingInvitations) ? joinInfo.pendingInvitations : [];
+  const showChangeAgency = joinInfo.isChangeAgencyEnabled !== false;
+  const showBecomeAgency = joinInfo.isBecomeAgencyEnabled !== false;
 
+  // ── SCREENSHOT 2 VIEW: Congratulations / Welcome Letter Screen ─────────────
+  if (displayLetterAgency && !showMethodViewOverride) {
+    const agencyDisplayId = String(displayLetterAgency.ownerUserId || displayLetterAgency.code || '—');
+    return (
+      <View style={styles.root}>
+        <StatusBar translucent backgroundColor="transparent" barStyle="dark-content" />
+
+        <LinearGradient
+          colors={['#A7F3D0', '#D1FAE5', '#ECFDF5', '#F3F6F5']}
+          locations={[0, 0.28, 0.52, 1]}
+          style={StyleSheet.absoluteFillObject}
+        />
+
+        {/* Header */}
+        <View style={[styles.header, { paddingTop: topSafeInset + 8 }]}>
+          <TouchableOpacity
+            onPress={() => navigation.goBack()}
+            style={styles.backBtn}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          >
+            <Icon name="chevron-back" size={26} color="#111827" />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Join Agency</Text>
+          <TouchableOpacity
+            style={styles.codeMiniBtn}
+            activeOpacity={0.75}
+            onPress={() => setShowMethodViewOverride(true)}
+          >
+            <Text style={styles.codeMiniBtnText}>My Code</Text>
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding + 30 }]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => fetchJoinInfo(true)}
+              tintColor="#00B83E"
+              colors={['#00B83E']}
+            />
+          }
+        >
+          {/* Top Notification Toast Banner (Matching Screenshot 2 top bar) */}
+          {justSubmittedToast ? (
+            <View style={styles.topToastBanner}>
+              <Image source={yaroAppIcon} style={styles.toastLogo} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.toastTitle}>Yaro Team</Text>
+                <Text style={styles.toastSub} numberOfLines={1}>
+                  {justSubmittedToast.joinedNow
+                    ? `You have successfully joined the agency: ${justSubmittedToast.agencyName} [ID:${justSubmittedToast.agencyId}]`
+                    : `Request sent to agency: ${justSubmittedToast.agencyName} [ID:${justSubmittedToast.agencyId}]`}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.toastViewBtn}
+                onPress={() => setJustSubmittedToast(null)}
+              >
+                <Text style={styles.toastViewBtnText}>View</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
+          {/* Congratulations Header + Envelope Ribbon */}
+          <View style={styles.congratsHeroWrap}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.congratsTitle}>Congratulations</Text>
+              <Text style={styles.congratsSub}>
+                {isApprovedInAgency
+                  ? 'You have joined the Agency'
+                  : 'Request Sent — Waiting Agency Approval'}
+              </Text>
+              {!isApprovedInAgency ? (
+                <View style={styles.approvalPendingPill}>
+                  <Icon name="time-outline" size={13} color="#92400E" />
+                  <Text style={styles.approvalPendingText}>
+                    Host Center will unlock once Agency approves
+                  </Text>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={styles.hostUnlockedPill}
+                  activeOpacity={0.85}
+                  onPress={() => navigation.navigate('HostCenter')}
+                >
+                  <Icon name="checkmark-circle" size={14} color="#FFFFFF" />
+                  <Text style={styles.hostUnlockedText}>Open Host Center →</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {/* Golden Seal Badge */}
+            <View style={styles.sealOuter}>
+              <LinearGradient
+                colors={['#FDE047', '#CA8A04', '#FEF08A']}
+                style={styles.sealGoldRing}
+              >
+                <View style={styles.sealInner}>
+                  <Image source={yaroAppIcon} style={styles.sealLogo} resizeMode="cover" />
+                </View>
+              </LinearGradient>
+            </View>
+          </View>
+
+          {/* Warm Cream Welcome Letter Card (Matching Screenshot 2) */}
+          <View style={styles.letterCard}>
+            <Text style={styles.letterDear}>
+              Dear <Text style={styles.letterDearName}>{joinInfo.name || user?.name || 'Host'}</Text>
+            </Text>
+
+            <Text style={styles.letterBody}>
+              Welcome to our agency! We&apos;re very happy to have you on board.
+            </Text>
+
+            <Text style={styles.letterBody}>
+              From today onward, we look forward to working and growing together with you, supporting your work, and building a truly win-win partnership.
+            </Text>
+
+            <Text style={styles.letterBody}>
+              Wishing us a smooth and successful journey ahead!
+            </Text>
+
+            <View style={styles.letterFooter}>
+              <Text style={styles.bestRegards}>Best regards</Text>
+              <View style={styles.letterAgencyRow}>
+                <Image
+                  source={{
+                    uri:
+                      resolveMediaUrl(displayLetterAgency.logo) ||
+                      'https://api.yaroapp.in/uploads/avatars/female_default.webp',
+                  }}
+                  style={styles.letterAgencyLogo}
+                />
+                <View>
+                  <Text style={styles.letterAgencyName}>{displayLetterAgency.name}</Text>
+                  <Text style={styles.letterAgencyId}>ID: {agencyDisplayId}</Text>
+                </View>
+              </View>
+            </View>
+          </View>
+
+          {/* Options Card: Change Agency & Become Agency (Controlled from Management Panel!) */}
+          {(showChangeAgency || showBecomeAgency) ? (
+            <View style={styles.optionsCard}>
+              {showChangeAgency ? (
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  style={styles.optionRow}
+                  onPress={() =>
+                    navigation.navigate('ChangeAgency', { agency: displayLetterAgency })
+                  }
+                >
+                  <View style={[styles.optionIconCircle, { backgroundColor: '#FEF3C7' }]}>
+                    <MaterialCommunityIcons name="swap-horizontal" size={20} color="#F59E0B" />
+                  </View>
+                  <Text style={styles.optionLabel}>Change Agency</Text>
+                  <Icon name="chevron-forward" size={19} color="#9CA3AF" />
+                </TouchableOpacity>
+              ) : null}
+
+              {showChangeAgency && showBecomeAgency ? <View style={styles.optionDivider} /> : null}
+
+              {showBecomeAgency ? (
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  style={styles.optionRow}
+                  onPress={() =>
+                    navigation.navigate('BecomeAgency', { agency: displayLetterAgency })
+                  }
+                >
+                  <View style={[styles.optionIconCircle, { backgroundColor: '#DCFCE7' }]}>
+                    <MaterialCommunityIcons name="shield-star" size={20} color="#00B83E" />
+                  </View>
+                  <Text style={styles.optionLabel}>Become Agency</Text>
+                  <Icon name="chevron-forward" size={19} color="#9CA3AF" />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // ── MAIN VIEW: Method 1 & Method 2 + Screenshot 1 Confirm Modal ────────────
   return (
     <KeyboardAvoidingView
       style={styles.root}
@@ -217,7 +512,6 @@ export default function JoinAgencyScreen() {
     >
       <StatusBar translucent backgroundColor="transparent" barStyle="dark-content" />
 
-      {/* Top Mint-Green Ambient Gradient Background */}
       <LinearGradient
         colors={['#B8F5B1', '#DDFCE0', '#F3F6F5', '#F3F6F5']}
         locations={[0, 0.24, 0.44, 1]}
@@ -227,7 +521,13 @@ export default function JoinAgencyScreen() {
       {/* Header */}
       <View style={[styles.header, { paddingTop: topSafeInset + 8 }]}>
         <TouchableOpacity
-          onPress={() => navigation.goBack()}
+          onPress={() => {
+            if (showMethodViewOverride && displayLetterAgency) {
+              setShowMethodViewOverride(false);
+            } else {
+              navigation.goBack();
+            }
+          }}
           style={styles.backBtn}
           activeOpacity={0.7}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
@@ -251,7 +551,7 @@ export default function JoinAgencyScreen() {
           />
         }
       >
-        {/* Hero Emerald Banner Card (Matching Reference Design) */}
+        {/* Hero Emerald Banner Card */}
         <View style={styles.heroBannerOuter}>
           <LinearGradient
             colors={['#064E22', '#03712D', '#023817']}
@@ -259,7 +559,6 @@ export default function JoinAgencyScreen() {
             end={{ x: 1, y: 1 }}
             style={styles.heroBanner}
           >
-            {/* Subtle decorative glow stripes */}
             <View style={styles.heroGlowCircle} />
             <View style={styles.heroRow}>
               <View style={styles.heroTextCol}>
@@ -267,7 +566,6 @@ export default function JoinAgencyScreen() {
                 <Text style={styles.heroSubtitle}>Unlock more ways to make money</Text>
               </View>
 
-              {/* Golden-framed tilted App Emblem */}
               <View style={styles.heroBadgeTilt}>
                 <LinearGradient
                   colors={['#FEF08A', '#D97706', '#FDE047']}
@@ -284,53 +582,16 @@ export default function JoinAgencyScreen() {
           </LinearGradient>
         </View>
 
-        {/* Active Agency Status Banner (if user already joined an agency) */}
-        {currentAgency ? (
-          <View style={styles.activeAgencyCard}>
-            <View style={styles.activeAgencyHeader}>
-              <View style={styles.activeDot} />
-              <Text style={styles.activeAgencyTag}>ALREADY JOINED AGENCY</Text>
-            </View>
-            <View style={styles.activeAgencyRow}>
-              <Image
-                source={{
-                  uri:
-                    resolveMediaUrl(currentAgency.logo) ||
-                    'https://api.yaroapp.in/uploads/avatars/female_default.webp',
-                }}
-                style={styles.agencyResultAvatar}
-              />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.agencyResultName} numberOfLines={1}>
-                  {currentAgency.name}
-                </Text>
-                <Text style={styles.agencyResultMeta}>
-                  Code: {currentAgency.code}
-                  {currentAgency.ownerUserId ? ` • Owner ID: ${currentAgency.ownerUserId}` : ''}
-                </Text>
-              </View>
-              <TouchableOpacity
-                style={styles.hostCenterChip}
-                activeOpacity={0.8}
-                onPress={() => navigation.navigate('HostCenter')}
-              >
-                <Text style={styles.hostCenterChipText}>Host Center</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        ) : null}
-
-        {/* Section Heading */}
         <Text style={styles.sectionHeading}>Choose Method 1 or Method 2</Text>
 
         {/* METHOD 1 CARD */}
         <View style={styles.methodCard}>
           <MethodRibbon label="Method 1" />
 
-          <Text style={styles.cardHeading}>Enter agency's User ID to join</Text>
+          <Text style={styles.cardHeading}>Enter agency&apos;s User ID to join</Text>
           <View style={styles.cardDivider} />
 
-          <Text style={styles.inputLabel}>Agency's User ID (provided by agency)</Text>
+          <Text style={styles.inputLabel}>Agency&apos;s User ID (provided by agency)</Text>
           <View style={styles.inputWrap}>
             <TextInput
               style={styles.textInput}
@@ -350,7 +611,6 @@ export default function JoinAgencyScreen() {
               <TouchableOpacity
                 onPress={() => {
                   setAgencyUserIdInput('');
-                  setFoundAgency(null);
                   setSearchError('');
                 }}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -374,63 +634,6 @@ export default function JoinAgencyScreen() {
               <Text style={styles.searchBtnText}>Search</Text>
             )}
           </TouchableOpacity>
-
-          {/* Search Result Preview Card */}
-          {foundAgency ? (
-            <View style={styles.resultBox}>
-              <View style={styles.resultTopRow}>
-                <Image
-                  source={{
-                    uri:
-                      resolveMediaUrl(foundAgency.logo || foundAgency.ownerAvatar) ||
-                      'https://api.yaroapp.in/uploads/avatars/female_default.webp',
-                  }}
-                  style={styles.agencyResultAvatar}
-                />
-                <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Text style={styles.agencyResultName} numberOfLines={1}>
-                      {foundAgency.name}
-                    </Text>
-                    <MaterialIcons name="verified" size={16} color="#00B83E" />
-                  </View>
-                  <Text style={styles.agencyResultMeta}>
-                    Agency ID: {foundAgency.ownerUserId || foundAgency.code} • Code: {foundAgency.code}
-                  </Text>
-                  <Text style={styles.agencyResultSubMeta}>
-                    Owner: {foundAgency.ownerName} • {foundAgency.totalHosts || 0} Active Hosts
-                  </Text>
-                </View>
-              </View>
-
-              {foundAgency.existingRequestStatus === 'PENDING_AGENCY_APPROVAL' ? (
-                <View style={styles.pendingPill}>
-                  <Icon name="time-outline" size={15} color="#B45309" />
-                  <Text style={styles.pendingPillText}>Request Already Pending Approval</Text>
-                </View>
-              ) : (
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  style={[styles.confirmJoinBtn, submittingJoin && { opacity: 0.7 }]}
-                  onPress={handleApplyJoinAgency}
-                  disabled={submittingJoin}
-                >
-                  {submittingJoin ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <>
-                      <MaterialCommunityIcons name="handshake-outline" size={18} color="#FFFFFF" />
-                      <Text style={styles.confirmJoinBtnText}>
-                        {foundAgency.existingRequestStatus === 'INVITED'
-                          ? 'Accept & Join Agency'
-                          : 'Confirm & Join Agency'}
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-              )}
-            </View>
-          ) : null}
         </View>
 
         {/* METHOD 2 CARD */}
@@ -445,7 +648,6 @@ export default function JoinAgencyScreen() {
           </Text>
 
           <View style={styles.credentialsBox}>
-            {/* User ID Row */}
             <View style={styles.credRow}>
               <Text style={styles.credLabel}>User ID: </Text>
               <Text style={styles.credValue} selectable>
@@ -461,7 +663,6 @@ export default function JoinAgencyScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Unique Per-User Host Code Row */}
             <View style={[styles.credRow, { marginTop: 10 }]}>
               <Text style={styles.credLabel}>Host Code: </Text>
               {loading && !joinInfo.hostCode ? (
@@ -483,46 +684,36 @@ export default function JoinAgencyScreen() {
           </View>
         </View>
 
-        {/* Pending Invitations / Join Requests List (shown when active) */}
-        {pendingInvitations.length > 0 ? (
+        {/* Pending Method 2 Invitations from Agencies */}
+        {pendingInvitations.filter((inv) => inv.status === 'INVITED').length > 0 ? (
           <View style={styles.invitationsSection}>
-            <Text style={styles.invitationsHeading}>
-              Pending Invitations & Requests ({pendingInvitations.length})
-            </Text>
-            {pendingInvitations.map((inv) => {
-              const isFromAgency = inv.status === 'INVITED';
-              const isBusy = processingInviteId === inv.id;
-              return (
-                <View key={inv.id} style={styles.invitationCard}>
-                  <View style={styles.resultTopRow}>
-                    <Image
-                      source={{
-                        uri:
-                          resolveMediaUrl(inv.agencyLogo) ||
-                          'https://api.yaroapp.in/uploads/avatars/female_default.webp',
-                      }}
-                      style={styles.agencyResultAvatar}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.agencyResultName} numberOfLines={1}>
-                        {inv.agencyName}
-                      </Text>
-                      <Text style={styles.agencyResultMeta}>Code: {inv.agencyCode}</Text>
-                      <Text
-                        style={[
-                          styles.inviteStatusText,
-                          { color: isFromAgency ? '#059669' : '#D97706' },
-                        ]}
-                      >
-                        {isFromAgency
-                          ? '✨ Agency invited you to join!'
-                          : '⏳ Waiting for agency owner approval'}
-                      </Text>
+            <Text style={styles.invitationsHeading}>Agency Invitations Received</Text>
+            {pendingInvitations
+              .filter((inv) => inv.status === 'INVITED')
+              .map((inv) => {
+                const isBusy = processingInviteId === inv.id;
+                return (
+                  <View key={inv.id} style={styles.invitationCard}>
+                    <View style={styles.resultTopRow}>
+                      <Image
+                        source={{
+                          uri:
+                            resolveMediaUrl(inv.agencyLogo) ||
+                            'https://api.yaroapp.in/uploads/avatars/female_default.webp',
+                        }}
+                        style={styles.agencyResultAvatar}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.agencyResultName} numberOfLines={1}>
+                          {inv.agencyName}
+                        </Text>
+                        <Text style={styles.agencyResultMeta}>Code: {inv.agencyCode}</Text>
+                        <Text style={[styles.inviteStatusText, { color: '#059669' }]}>
+                          ✨ Invited you to join as Official Host
+                        </Text>
+                      </View>
                     </View>
-                  </View>
-
-                  <View style={styles.inviteActionRow}>
-                    {isFromAgency ? (
+                    <View style={styles.inviteActionRow}>
                       <TouchableOpacity
                         activeOpacity={0.85}
                         style={[styles.acceptBtn, isBusy && { opacity: 0.7 }]}
@@ -532,28 +723,239 @@ export default function JoinAgencyScreen() {
                         {isBusy ? (
                           <ActivityIndicator size="small" color="#FFFFFF" />
                         ) : (
-                          <Text style={styles.acceptBtnText}>Accept & Join</Text>
+                          <Text style={styles.acceptBtnText}>Accept &amp; Join</Text>
                         )}
                       </TouchableOpacity>
-                    ) : null}
-
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      style={[styles.declineBtn, !isFromAgency && { flex: 1 }]}
-                      onPress={() => handleDeclineInvitation(inv.id)}
-                      disabled={isBusy}
-                    >
-                      <Text style={styles.declineBtnText}>
-                        {isFromAgency ? 'Decline' : 'Cancel Request'}
-                      </Text>
-                    </TouchableOpacity>
+                      <TouchableOpacity
+                        activeOpacity={0.8}
+                        style={styles.declineBtn}
+                        onPress={() => handleDeclineInvitation(inv.id)}
+                        disabled={isBusy}
+                      >
+                        <Text style={styles.declineBtnText}>Decline</Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
-                </View>
-              );
-            })}
+                );
+              })}
           </View>
         ) : null}
       </ScrollView>
+
+      {/* SCREENSHOT 1: Bottom Sheet Modal (Agency Details + Name, WhatsApp, 2 Categories, Conditional Live Video + Reminder) */}
+      <Modal
+        visible={confirmModalVisible && Boolean(foundAgency)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setConfirmModalVisible(false)}
+      >
+        <View style={styles.sheetOverlay}>
+          <TouchableOpacity
+            style={styles.sheetBackdrop}
+            activeOpacity={1}
+            onPress={() => setConfirmModalVisible(false)}
+          />
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={styles.sheetContainer}
+          >
+            {/* Sheet Header */}
+            <View style={styles.sheetHeader}>
+              <View style={{ width: 28 }} />
+              <Text style={styles.sheetTitle}>Join Agency</Text>
+              <TouchableOpacity
+                onPress={() => setConfirmModalVisible(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Icon name="close" size={24} color="#111827" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ paddingBottom: 12 }}
+            >
+              {/* Found Agency Card (Matching Screenshot 1) */}
+              {foundAgency ? (
+                <View style={styles.sheetAgencyCard}>
+                  <Image
+                    source={{
+                      uri:
+                        resolveMediaUrl(foundAgency.logo || foundAgency.ownerAvatar) ||
+                        'https://api.yaroapp.in/uploads/avatars/female_default.webp',
+                    }}
+                    style={styles.sheetAgencyLogo}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.sheetAgencyNameRow}>
+                      <Text style={styles.sheetAgencyName} numberOfLines={1}>
+                        {foundAgency.name}
+                      </Text>
+                      <View style={styles.blueAgencyBadge}>
+                        <MaterialCommunityIcons name="shield-account" size={12} color="#FFFFFF" />
+                        <Text style={styles.blueAgencyBadgeText}>Agency</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.sheetAgencyId}>
+                      User ID: {foundAgency.ownerUserId || foundAgency.code}
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
+
+              {/* Applicant Details ABOVE Reminder: Name, WhatsApp Number, 2 Hosting Categories & Conditional Live Video */}
+              <View style={styles.sheetDetailsCard}>
+                <Text style={styles.sheetFieldLabel}>Your Name *</Text>
+                <TextInput
+                  style={styles.sheetInput}
+                  placeholder="Enter your full name"
+                  placeholderTextColor="#9CA3AF"
+                  value={applicantName}
+                  onChangeText={setApplicantName}
+                />
+
+                <Text style={styles.sheetFieldLabel}>WhatsApp Number *</Text>
+                <TextInput
+                  style={styles.sheetInput}
+                  placeholder="Enter your WhatsApp number"
+                  placeholderTextColor="#9CA3AF"
+                  value={whatsappNumber}
+                  onChangeText={setWhatsappNumber}
+                  keyboardType="phone-pad"
+                />
+
+                <Text style={styles.sheetFieldLabel}>Hosting Category (Select 1 or Both) *</Text>
+                <View style={styles.catChipRow}>
+                  {[
+                    { key: 'room', label: 'Group Voice Room', icon: 'account-voice' },
+                    { key: 'live', label: 'Live Host', icon: 'video-wireless' },
+                  ].map((cat) => {
+                    const active = hostCategories.includes(cat.key);
+                    return (
+                      <TouchableOpacity
+                        key={cat.key}
+                        activeOpacity={0.8}
+                        onPress={() => toggleHostCategory(cat.key)}
+                        style={[styles.catChip, active && styles.catChipActive]}
+                      >
+                        <MaterialCommunityIcons
+                          name={cat.icon}
+                          size={16}
+                          color={active ? '#059669' : '#64748B'}
+                        />
+                        <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
+                          {cat.label}
+                        </Text>
+                        <Icon
+                          name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                          size={16}
+                          color={active ? '#059669' : '#94A3B8'}
+                        />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {/* Conditional Live Verification Video Option (only when Live Host is selected!) */}
+                {hostCategories.includes('live') ? (
+                  <View style={styles.videoBox}>
+                    <View style={styles.videoHeaderRow}>
+                      <MaterialIcons name="videocam" size={18} color="#DB2777" />
+                      <Text style={styles.videoTitle}>Live Verification Video *</Text>
+                    </View>
+                    <Text style={styles.videoHint}>
+                      Live Host select karne par apna ek short intro video record ya gallery se upload karein.
+                    </Text>
+
+                    {verificationVideo ? (
+                      <View style={styles.videoSelectedRow}>
+                        <Icon name="checkmark-circle" size={18} color="#059669" />
+                        <Text style={styles.videoSelectedName} numberOfLines={1}>
+                          {verificationVideo.name}
+                        </Text>
+                        <TouchableOpacity onPress={() => setVerificationVideo(null)}>
+                          <Icon name="close-circle" size={18} color="#EF4444" />
+                        </TouchableOpacity>
+                      </View>
+                    ) : null}
+
+                    <View style={styles.videoBtnRow}>
+                      <TouchableOpacity
+                        style={styles.videoActionBtn}
+                        activeOpacity={0.8}
+                        onPress={() => handlePickVerificationVideo('camera')}
+                      >
+                        <Icon name="videocam-outline" size={16} color="#FFFFFF" />
+                        <Text style={styles.videoActionBtnText}>Record Video</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.videoActionBtn, { backgroundColor: '#4F46E5' }]}
+                        activeOpacity={0.8}
+                        onPress={() => handlePickVerificationVideo('library')}
+                      >
+                        <Icon name="cloud-upload-outline" size={16} color="#FFFFFF" />
+                        <Text style={styles.videoActionBtnText}>Upload Video</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ) : null}
+              </View>
+
+              {/* Reminder Box (Exact 3 bullets from Screenshot 1) */}
+              <View style={styles.sheetReminderCard}>
+                <Text style={styles.sheetReminderTitle}>Reminder</Text>
+                <View style={styles.bulletRow}>
+                  <Text style={styles.bulletDot}>•</Text>
+                  <Text style={styles.bulletText}>
+                    Please confirm that you agree to join this agency.
+                  </Text>
+                </View>
+                <View style={[styles.bulletRow, { marginTop: 6 }]}>
+                  <Text style={styles.bulletDot}>•</Text>
+                  <Text style={styles.bulletText}>A host can only join one agency.</Text>
+                </View>
+                <View style={[styles.bulletRow, { marginTop: 6 }]}>
+                  <Text style={styles.bulletDot}>•</Text>
+                  <Text style={styles.bulletText}>
+                    If you want to change agencies, you need to apply to your current agency online.
+                  </Text>
+                </View>
+              </View>
+            </ScrollView>
+
+            {/* Bottom Buttons: Cancel + Confirm (Matching Screenshot 1) */}
+            <View style={[styles.sheetBtnRow, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+              <TouchableOpacity
+                style={styles.sheetCancelBtn}
+                activeOpacity={0.8}
+                onPress={() => setConfirmModalVisible(false)}
+                disabled={submittingJoin}
+              >
+                <Text style={styles.sheetCancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.sheetConfirmBtn, submittingJoin && { opacity: 0.75 }]}
+                activeOpacity={0.85}
+                onPress={handleConfirmJoinAgency}
+                disabled={submittingJoin}
+              >
+                {submittingJoin ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <Text style={styles.sheetConfirmBtnText}>
+                      {uploadingVideo ? 'Uploading...' : 'Sending...'}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={styles.sheetConfirmBtnText}>Confirm</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </KeyboardAvoidingView>
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -584,6 +986,17 @@ const styles = StyleSheet.create({
   },
   headerSpacer: {
     width: 38,
+  },
+  codeMiniBtn: {
+    backgroundColor: 'rgba(0, 184, 62, 0.14)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  codeMiniBtnText: {
+    color: '#047857',
+    fontSize: 12,
+    fontWeight: '700',
   },
   scrollContent: {
     paddingHorizontal: 16,
@@ -649,10 +1062,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 3.5,
     elevation: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
   },
   heroBadgeInner: {
     flex: 1,
@@ -663,50 +1072,6 @@ const styles = StyleSheet.create({
   heroBadgeIcon: {
     width: '100%',
     height: '100%',
-  },
-
-  // Active Agency Card
-  activeAgencyCard: {
-    backgroundColor: '#ECFDF5',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
-    padding: 14,
-    marginBottom: 16,
-  },
-  activeAgencyHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 8,
-  },
-  activeDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#059669',
-  },
-  activeAgencyTag: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: '#065F46',
-    letterSpacing: 0.6,
-  },
-  activeAgencyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  hostCenterChip: {
-    backgroundColor: '#00B83E',
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 10,
-  },
-  hostCenterChipText: {
-    color: '#FFFFFF',
-    fontSize: 11.5,
-    fontWeight: '700',
   },
 
   sectionHeading: {
@@ -730,7 +1095,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 8,
-    position: 'relative',
   },
   ribbonWrapper: {
     flexDirection: 'row',
@@ -821,76 +1185,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',
-    letterSpacing: 0.2,
-  },
-
-  // Search Result Box
-  resultBox: {
-    marginTop: 14,
-    backgroundColor: '#F8FAFC',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#D1FAE5',
-    padding: 12,
-  },
-  resultTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  agencyResultAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: '#E2E8F0',
-  },
-  agencyResultName: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0F172A',
-    flexShrink: 1,
-  },
-  agencyResultMeta: {
-    fontSize: 12,
-    color: '#475569',
-    marginTop: 2,
-    fontWeight: '600',
-  },
-  agencyResultSubMeta: {
-    fontSize: 11.5,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  confirmJoinBtn: {
-    marginTop: 12,
-    backgroundColor: '#059669',
-    height: 44,
-    borderRadius: 11,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  confirmJoinBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  pendingPill: {
-    marginTop: 12,
-    backgroundColor: '#FEF3C7',
-    borderRadius: 10,
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  pendingPillText: {
-    color: '#92400E',
-    fontSize: 12.5,
-    fontWeight: '700',
   },
 
   // Method 2 Box
@@ -926,7 +1220,7 @@ const styles = StyleSheet.create({
     padding: 3,
   },
 
-  // Pending Invitations Section
+  // Invitations List
   invitationsSection: {
     marginTop: 2,
   },
@@ -935,7 +1229,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#111827',
     marginBottom: 10,
-    marginLeft: 2,
   },
   invitationCard: {
     backgroundColor: '#FFFFFF',
@@ -944,6 +1237,27 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     borderWidth: 1,
     borderColor: '#E5E7EB',
+  },
+  resultTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  agencyResultAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#E2E8F0',
+  },
+  agencyResultName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  agencyResultMeta: {
+    fontSize: 12,
+    color: '#475569',
+    marginTop: 2,
   },
   inviteStatusText: {
     fontSize: 12,
@@ -980,5 +1294,460 @@ const styles = StyleSheet.create({
     color: '#4B5563',
     fontSize: 13.5,
     fontWeight: '700',
+  },
+
+  // ── SCREENSHOT 1 BOTTOM SHEET STYLES ──
+  sheetOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+  },
+  sheetBackdrop: {
+    flex: 1,
+  },
+  sheetContainer: {
+    backgroundColor: '#F8FAFC',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    maxHeight: '88%',
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  sheetTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  sheetAgencyCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+  },
+  sheetAgencyLogo: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#F1F5F9',
+  },
+  sheetAgencyNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  sheetAgencyName: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#111827',
+    flexShrink: 1,
+  },
+  blueAgencyBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  blueAgencyBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  sheetAgencyId: {
+    fontSize: 13,
+    color: '#6B7280',
+    marginTop: 3,
+    fontWeight: '500',
+  },
+  sheetDetailsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+  },
+  sheetFieldLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#374151',
+    marginBottom: 6,
+  },
+  sheetInput: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 11,
+    height: 44,
+    paddingHorizontal: 13,
+    fontSize: 14.5,
+    color: '#111827',
+    marginBottom: 12,
+  },
+  catChipRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 6,
+  },
+  catChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#F3F4F6',
+    borderWidth: 1.5,
+    borderColor: '#E5E7EB',
+    borderRadius: 11,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+  },
+  catChipActive: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#00B83E',
+  },
+  catChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#4B5563',
+  },
+  catChipTextActive: {
+    color: '#065F46',
+  },
+  videoBox: {
+    marginTop: 10,
+    backgroundColor: '#FDF2F8',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#FBCFE8',
+    padding: 12,
+  },
+  videoHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  videoTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#9D174D',
+  },
+  videoHint: {
+    fontSize: 11.5,
+    color: '#831843',
+    lineHeight: 16,
+    marginBottom: 8,
+  },
+  videoSelectedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginBottom: 8,
+  },
+  videoSelectedName: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#065F46',
+  },
+  videoBtnRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  videoActionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#DB2777',
+    height: 38,
+    borderRadius: 9,
+  },
+  videoActionBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  sheetReminderCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 8,
+  },
+  sheetReminderTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 8,
+  },
+  bulletRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  bulletDot: {
+    fontSize: 15,
+    lineHeight: 20,
+    color: '#374151',
+    fontWeight: '700',
+  },
+  bulletText: {
+    flex: 1,
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#4B5563',
+  },
+  sheetBtnRow: {
+    flexDirection: 'row',
+    gap: 12,
+    paddingTop: 10,
+  },
+  sheetCancelBtn: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  sheetCancelBtnText: {
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#374151',
+  },
+  sheetConfirmBtn: {
+    flex: 1,
+    backgroundColor: '#00C844',
+    borderRadius: 12,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetConfirmBtnText: {
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+
+  // ── SCREENSHOT 2 CONGRATULATIONS LETTER SCREEN ──
+  topToastBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 10,
+    marginBottom: 14,
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+  },
+  toastLogo: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+  },
+  toastTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#111827',
+  },
+  toastSub: {
+    fontSize: 11.5,
+    color: '#4B5563',
+    marginTop: 1,
+  },
+  toastViewBtn: {
+    backgroundColor: '#00C844',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  toastViewBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  congratsHeroWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+    paddingHorizontal: 4,
+  },
+  congratsTitle: {
+    fontSize: 28,
+    fontWeight: '900',
+    fontStyle: 'italic',
+    color: '#065F46',
+  },
+  congratsSub: {
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: '#047857',
+    marginTop: 4,
+  },
+  approvalPendingPill: {
+    marginTop: 8,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  approvalPendingText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  hostUnlockedPill: {
+    marginTop: 8,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#059669',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  hostUnlockedText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  sealOuter: {
+    marginLeft: 8,
+  },
+  sealGoldRing: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    padding: 4,
+    elevation: 5,
+  },
+  sealInner: {
+    flex: 1,
+    borderRadius: 30,
+    overflow: 'hidden',
+    backgroundColor: '#052E16',
+  },
+  sealLogo: {
+    width: '100%',
+    height: '100%',
+  },
+  letterCard: {
+    backgroundColor: '#FFFBEB',
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: '#FDE68A',
+    padding: 20,
+    marginBottom: 16,
+    elevation: 3,
+    shadowColor: '#B45309',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+  },
+  letterDear: {
+    fontSize: 16.5,
+    fontWeight: '700',
+    color: '#1F2937',
+    marginBottom: 14,
+  },
+  letterDearName: {
+    color: '#00B83E',
+    fontWeight: '800',
+  },
+  letterBody: {
+    fontSize: 14.5,
+    lineHeight: 22,
+    color: '#374151',
+    marginBottom: 12,
+  },
+  letterFooter: {
+    marginTop: 10,
+    alignItems: 'flex-end',
+  },
+  bestRegards: {
+    fontSize: 14,
+    color: '#4B5563',
+    fontWeight: '500',
+    marginBottom: 8,
+  },
+  letterAgencyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  letterAgencyLogo: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+  },
+  letterAgencyName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#1F2937',
+  },
+  letterAgencyId: {
+    fontSize: 12.5,
+    color: '#6B7280',
+  },
+  optionsCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+  },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 15,
+    gap: 12,
+  },
+  optionIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionLabel: {
+    flex: 1,
+    fontSize: 15.5,
+    fontWeight: '600',
+    color: '#111827',
+  },
+  optionDivider: {
+    height: 1,
+    backgroundColor: '#F3F4F6',
   },
 });

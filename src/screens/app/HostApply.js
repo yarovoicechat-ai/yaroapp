@@ -28,6 +28,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import AudioRecord from 'react-native-audio-record';
 import Sound from 'react-native-sound';
 import { pick, types } from '@react-native-documents/picker';
+import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 
 const { width, height } = Dimensions.get('window');
 
@@ -115,6 +116,7 @@ const HostApply = () => {
     const [aadharFront, setAadharFront] = useState(null);
     const [aadharBack, setAadharBack] = useState(null);
     const [selfieWithIdCard, setSelfieWithIdCard] = useState(null);
+    const [verificationVideo, setVerificationVideo] = useState(null);
 
     // Audio recording
     const [audioPath, setAudioPath] = useState(null);
@@ -200,6 +202,34 @@ const HostApply = () => {
         }
     };
 
+    const pickVideoFile = async (sourceType) => {
+        try {
+            const options = {
+                mediaType: 'video',
+                videoQuality: 'medium',
+                durationLimit: 60,
+            };
+            const result = sourceType === 'camera'
+                ? await launchCamera(options)
+                : await launchImageLibrary(options);
+            if (result?.didCancel) return;
+            if (result?.errorCode) {
+                AlertService.show('Video Error', result.errorMessage || 'Unable to access video.', 'error');
+                return;
+            }
+            const asset = result?.assets?.[0];
+            if (asset?.uri) {
+                setVerificationVideo({
+                    uri: asset.uri,
+                    name: asset.fileName || `host_video_${Date.now()}.mp4`,
+                    type: asset.type || 'video/mp4',
+                });
+            }
+        } catch (err) {
+            AlertService.show('Video Error', 'Could not capture or select video. Please try again.', 'error');
+        }
+    };
+
     // ── Audio Recording ──────────────────────────────────────────────────────
     const onStartRecord = async () => {
         const ok = await requestPermissions();
@@ -273,6 +303,9 @@ const HostApply = () => {
         if (!aadharBack) return AlertService.show('Required', 'Please upload Aadhar Card Back Side.', 'error');
         if (!selfieWithIdCard) return AlertService.show('Required', 'Please upload a selfie with your ID card.', 'error');
         if (!audioPath) return AlertService.show('Required', 'Please record your Voice Introduction.', 'error');
+        if (selectedHostTypes.includes('live') && !verificationVideo) {
+            return AlertService.show('Video Required', 'Live Host select karne par apna ek verification video record ya upload karein.', 'error');
+        }
 
         setLoading(true);
         try {
@@ -280,12 +313,17 @@ const HostApply = () => {
             let uploadedAadharFront = '';
             let uploadedAadharBack = '';
             let uploadedSelfieWithIdCard = '';
+            let uploadedVideoUrl = '';
 
             if (audioPath) {
                 uploadedAudioUrl = await uploadToCloudinary(
                     { uri: Platform.OS === 'android' ? `file://${audioPath}` : audioPath, type: 'audio/wav', name: 'intro.wav' },
                     'raw'
                 );
+            }
+
+            if (selectedHostTypes.includes('live') && verificationVideo) {
+                uploadedVideoUrl = await uploadToCloudinary(verificationVideo, 'raw');
             }
 
             if (aadharFront) {
@@ -318,6 +356,7 @@ const HostApply = () => {
                 district,
                 audio: uploadedAudioUrl,
                 voiceAudioUrl: uploadedAudioUrl,
+                verificationVideoUrl: uploadedVideoUrl,
                 adharFront: uploadedAadharFront,
                 aadhaarFront: uploadedAadharFront,
                 adharBack: uploadedAadharBack,
@@ -330,6 +369,7 @@ const HostApply = () => {
                     { name: 'Aadhaar Front', documentType: 'GovtID', url: uploadedAadharFront },
                     { name: 'Aadhaar Back', documentType: 'GovtID', url: uploadedAadharBack },
                     { name: 'Host Voice Audition', documentType: 'Voice', url: uploadedAudioUrl },
+                    { name: 'Live Host Verification Video', documentType: 'Video', url: uploadedVideoUrl },
                 ].filter(d => Boolean(d.url)),
             });
 
@@ -601,8 +641,8 @@ const HostApply = () => {
                                     {selectedHostTypes.includes('live') && <Icon name="check" size={14} color="#fff" />}
                                 </View>
                             </View>
-                            <Text style={styles.hostTypeCardTitle}>Video Live</Text>
-                            <Text style={styles.hostTypeCardDesc}>Broadcast live video to your audience</Text>
+                            <Text style={styles.hostTypeCardTitle}>Live Host</Text>
+                            <Text style={styles.hostTypeCardDesc}>Broadcast live video (Requires verification video)</Text>
                         </TouchableOpacity>
 
                         {/* Room Hosting Option */}
@@ -622,8 +662,8 @@ const HostApply = () => {
                                     {selectedHostTypes.includes('room') && <Icon name="check" size={14} color="#fff" />}
                                 </View>
                             </View>
-                            <Text style={styles.hostTypeCardTitle}>Room Hosting</Text>
-                            <Text style={styles.hostTypeCardDesc}>Party voice clubs & multi-seat live party rooms</Text>
+                            <Text style={styles.hostTypeCardTitle}>Group Voice Room</Text>
+                            <Text style={styles.hostTypeCardDesc}>Party voice clubs & multi-seat voice rooms</Text>
                         </TouchableOpacity>
                     </View>
                 </View>
@@ -740,6 +780,50 @@ const HostApply = () => {
                         </Text>
                     </View>
                 </View>
+
+                {/* Conditional Live Host Verification Video Section (Shown when Live or Live + Group Voice Room selected) */}
+                {selectedHostTypes.includes('live') && (
+                    <View style={styles.formSection}>
+                        <Text style={styles.sectionHeading}>Live Verification Video *</Text>
+                        <View style={[styles.voiceCard, { borderColor: '#FBCFE8', borderWidth: 1, backgroundColor: '#FDF2F8' }]}>
+                            <Text style={[styles.voiceHint, { color: '#831843' }]}>
+                                Live Host category select karne par apna ek short 10-30 sec intro video record karein ya gallery se upload karein.
+                            </Text>
+
+                            {verificationVideo ? (
+                                <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, marginBottom: 12, width: '100%' }}>
+                                    <Icon name="check-circle" size={20} color="#10B981" />
+                                    <Text style={{ flex: 1, marginHorizontal: 8, fontSize: 13, fontWeight: '700', color: '#065F46' }} numberOfLines={1}>
+                                        {verificationVideo.name}
+                                    </Text>
+                                    <TouchableOpacity onPress={() => setVerificationVideo(null)}>
+                                        <Icon name="close" size={18} color="#EF4444" />
+                                    </TouchableOpacity>
+                                </View>
+                            ) : null}
+
+                            <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
+                                <TouchableOpacity
+                                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#DB2777', paddingVertical: 12, borderRadius: 12 }}
+                                    activeOpacity={0.85}
+                                    onPress={() => pickVideoFile('camera')}
+                                >
+                                    <Icon name="videocam" size={18} color="#FFFFFF" />
+                                    <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Record Video</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#4F46E5', paddingVertical: 12, borderRadius: 12 }}
+                                    activeOpacity={0.85}
+                                    onPress={() => pickVideoFile('library')}
+                                >
+                                    <Icon name="cloud-upload" size={18} color="#FFFFFF" />
+                                    <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Upload Video</Text>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                    </View>
+                )}
 
                 {/* Submit Button */}
                 <TouchableOpacity onPress={handleSubmit} disabled={loading} activeOpacity={0.85}>

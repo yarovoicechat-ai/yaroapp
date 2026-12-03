@@ -57,6 +57,10 @@ import AgencyDashboard from "../screens/user/AgencyDashboard";
 import CoinSellerScreen from "../screens/user/CoinSellerScreen";
 import AgencyCenterScreen from "../screens/user/AgencyCenterScreen";
 import JoinAgencyScreen from "../screens/user/JoinAgencyScreen";
+import ChangeAgencyScreen from "../screens/user/ChangeAgencyScreen";
+import BecomeAgencyScreen from "../screens/user/BecomeAgencyScreen";
+import AgencyPolicyRulesScreen from "../screens/user/AgencyPolicyRulesScreen";
+import ApplyAgencyFormScreen from "../screens/user/ApplyAgencyFormScreen";
 import HostCenterScreen from "../screens/user/HostCenterScreen";
 import BDCenterScreen from "../screens/user/BDCenterScreen";
 import VoiceRoom from "../screens/user/VoiceRoom";
@@ -164,6 +168,10 @@ export default function AppStack() {
       <Stack.Screen name="CoinSeller" component={CoinSellerScreen} />
       <Stack.Screen name="AgencyCenter" component={AgencyCenterScreen} />
       <Stack.Screen name="JoinAgency" component={JoinAgencyScreen} />
+      <Stack.Screen name="ChangeAgency" component={ChangeAgencyScreen} />
+      <Stack.Screen name="BecomeAgency" component={BecomeAgencyScreen} />
+      <Stack.Screen name="AgencyPolicyRules" component={AgencyPolicyRulesScreen} />
+      <Stack.Screen name="ApplyAgencyForm" component={ApplyAgencyFormScreen} />
       <Stack.Screen name="HostCenter" component={HostCenterScreen} />
       <Stack.Screen name="BDCenter" component={BDCenterScreen} />
       <Stack.Screen name="VoiceRoom" component={VoiceRoom} />

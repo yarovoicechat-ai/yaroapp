@@ -11,6 +11,7 @@ import {
   Image,
   Modal,
   Alert,
+  Linking,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -348,9 +349,32 @@ export default function AgencyCenterScreen() {
                       style={styles.pendingAvatar}
                     />
                     <View style={styles.pendingInfo}>
-                      <Text style={styles.pendingName}>{app.fullName || app.hostObjectId?.name || 'Applicant'}</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <Text style={styles.pendingName}>{app.fullName || app.hostObjectId?.name || 'Applicant'}</Text>
+                        {app.requestType && app.requestType !== 'join' ? (
+                          <View style={{ backgroundColor: 'rgba(245,158,11,0.2)', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                            <Text style={{ color: '#FBBF24', fontSize: 10, fontWeight: '800' }}>
+                              {app.requestType === 'become_agency' ? 'BECOME AGENCY' : 'CHANGE AGENCY'}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
                       <Text style={styles.pendingSub}>User ID: {app.hostUserId}</Text>
                       <Text style={styles.pendingPhone}>WhatsApp: {app.whatsappNumber || 'N/A'}</Text>
+                      {Array.isArray(app.hostCategories) && app.hostCategories.length > 0 ? (
+                        <Text style={{ color: '#A5B4FC', fontSize: 11.5, marginTop: 2, fontWeight: '600' }}>
+                          Category: {app.hostCategories.map((c) => (c === 'room' ? 'Group Voice Room' : c === 'live' ? 'Live Host' : c)).join(' + ')}
+                        </Text>
+                      ) : null}
+                      {app.verificationVideoUrl ? (
+                        <TouchableOpacity
+                          style={{ marginTop: 6, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(219,39,119,0.22)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}
+                          onPress={() => Linking.openURL(app.verificationVideoUrl).catch(() => AlertService.show('Video', app.verificationVideoUrl, 'info'))}
+                        >
+                          <Icon name="videocam" size={14} color="#F472B6" />
+                          <Text style={{ color: '#F9A8D4', fontSize: 11.5, fontWeight: '700' }}>Watch Verification Video</Text>
+                        </TouchableOpacity>
+                      ) : null}
                     </View>
                   </View>
 

@@ -12,6 +12,8 @@ import {
   Dimensions,
   PanResponder,
   StatusBar,
+  Alert,
+  Animated,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Svg, {
@@ -128,21 +130,17 @@ function EmptyEventIllustration() {
 }
 
 /**
- * Screenshot 5: Interactive Cover Cropper Modal
- * Lets user pan + zoom their picked image inside the exact 16:10 Event Cover frame.
+ * Screenshot 5: Smooth 60fps Interactive Cover Cropper Modal
+ * Uses stable refs + Animated values so 1-finger pan and 2-finger pinch-to-zoom never drop!
  */
 function CoverImageCropperModal({ visible, asset, onCancel, onDone }) {
-  const [scale, setScale] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const baseOffsetRef = useRef({ x: 0, y: 0 });
-  const scaleRef = useRef(1);
+  const [scaleDisplay, setScaleDisplay] = useState(1);
 
   const imgW = asset?.width || 1000;
   const imgH = asset?.height || 1000;
   const imgAspect = imgW / Math.max(1, imgH);
   const cropAspect = CROP_BOX_WIDTH / CROP_BOX_HEIGHT;
 
-  // Compute fitted image dimensions so the image always covers the crop box cleanly at scale = 1
   const baseDims = useMemo(() => {
     if (imgAspect > cropAspect) {
       const h = CROP_BOX_HEIGHT;
@@ -154,68 +152,124 @@ function CoverImageCropperModal({ visible, asset, onCancel, onDone }) {
     return { w, h };
   }, [imgAspect, cropAspect]);
 
-  useEffect(() => {
-    if (visible) {
-      setScale(1);
-      scaleRef.current = 1;
-      setOffset({ x: 0, y: 0 });
-      baseOffsetRef.current = { x: 0, y: 0 };
-    }
-  }, [visible, asset?.uri]);
+  const baseDimsRef = useRef(baseDims);
+  baseDimsRef.current = baseDims;
+
+  const panAnim = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const offsetRef = useRef({ x: 0, y: 0 });
+  const grantOffsetRef = useRef({ x: 0, y: 0 });
+  const scaleRef = useRef(1);
+  const pinchStartDistRef = useRef(0);
+  const pinchStartScaleRef = useRef(1);
 
   const clampOffset = (nx, ny, s) => {
-    const maxX = Math.max(0, (baseDims.w * s - CROP_BOX_WIDTH) / 2);
-    const maxY = Math.max(0, (baseDims.h * s - CROP_BOX_HEIGHT) / 2);
+    const dims = baseDimsRef.current;
+    const maxX = Math.max(0, (dims.w * s - CROP_BOX_WIDTH) / 2);
+    const maxY = Math.max(0, (dims.h * s - CROP_BOX_HEIGHT) / 2);
     return {
       x: Math.max(-maxX, Math.min(maxX, nx)),
       y: Math.max(-maxY, Math.min(maxY, ny)),
     };
   };
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderGrant: () => {
-          baseOffsetRef.current = { ...offset };
-        },
-        onPanResponderMove: (_, g) => {
-          const next = clampOffset(
-            baseOffsetRef.current.x + g.dx,
-            baseOffsetRef.current.y + g.dy,
-            scaleRef.current
-          );
-          setOffset(next);
-        },
-        onPanResponderRelease: (_, g) => {
-          const next = clampOffset(
-            baseOffsetRef.current.x + g.dx,
-            baseOffsetRef.current.y + g.dy,
-            scaleRef.current
-          );
-          baseOffsetRef.current = next;
-          setOffset(next);
-        },
-      }),
-    [offset, baseDims]
-  );
+  const applyTransform = (x, y, s) => {
+    const clamped = clampOffset(x, y, s);
+    offsetRef.current = clamped;
+    scaleRef.current = s;
+    panAnim.setValue(clamped);
+    scaleAnim.setValue(s);
+  };
+
+  useEffect(() => {
+    if (visible) {
+      pinchStartDistRef.current = 0;
+      applyTransform(0, 0, 1);
+      setScaleDisplay(1);
+    }
+  }, [visible, asset?.uri]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (evt) => {
+        grantOffsetRef.current = { ...offsetRef.current };
+        const touches = evt.nativeEvent.touches || [];
+        if (touches.length >= 2) {
+          const dx = touches[0].pageX - touches[1].pageX;
+          const dy = touches[0].pageY - touches[1].pageY;
+          pinchStartDistRef.current = Math.hypot(dx, dy);
+          pinchStartScaleRef.current = scaleRef.current;
+        } else {
+          pinchStartDistRef.current = 0;
+        }
+      },
+      onPanResponderMove: (evt, g) => {
+        const touches = evt.nativeEvent.touches || [];
+        if (touches.length >= 2) {
+          const dx = touches[0].pageX - touches[1].pageX;
+          const dy = touches[0].pageY - touches[1].pageY;
+          const dist = Math.hypot(dx, dy);
+          if (!pinchStartDistRef.current) {
+            pinchStartDistRef.current = dist;
+            pinchStartScaleRef.current = scaleRef.current;
+            return;
+          }
+          const rawScale = pinchStartScaleRef.current * (dist / Math.max(1, pinchStartDistRef.current));
+          const nextScale = Math.max(1, Math.min(3, rawScale));
+          applyTransform(offsetRef.current.x, offsetRef.current.y, nextScale);
+          setScaleDisplay(nextScale);
+          return;
+        }
+
+        if (pinchStartDistRef.current > 0) {
+          // Switching back from 2 fingers to 1 finger
+          pinchStartDistRef.current = 0;
+          grantOffsetRef.current = { ...offsetRef.current };
+          return;
+        }
+
+        const next = clampOffset(
+          grantOffsetRef.current.x + g.dx,
+          grantOffsetRef.current.y + g.dy,
+          scaleRef.current
+        );
+        offsetRef.current = next;
+        panAnim.setValue(next);
+      },
+      onPanResponderRelease: () => {
+        pinchStartDistRef.current = 0;
+        grantOffsetRef.current = { ...offsetRef.current };
+      },
+      onPanResponderTerminate: () => {
+        pinchStartDistRef.current = 0;
+        grantOffsetRef.current = { ...offsetRef.current };
+      },
+    })
+  ).current;
 
   const adjustScale = (delta) => {
-    const nextScale = Math.max(1, Math.min(2.6, Number((scale + delta).toFixed(2))));
-    scaleRef.current = nextScale;
-    setScale(nextScale);
-    const clamped = clampOffset(offset.x, offset.y, nextScale);
-    baseOffsetRef.current = clamped;
-    setOffset(clamped);
+    const nextScale = Math.max(1, Math.min(3, Number((scaleRef.current + delta).toFixed(2))));
+    applyTransform(offsetRef.current.x, offsetRef.current.y, nextScale);
+    grantOffsetRef.current = { ...offsetRef.current };
+    setScaleDisplay(nextScale);
+  };
+
+  const resetCrop = () => {
+    applyTransform(0, 0, 1);
+    grantOffsetRef.current = { x: 0, y: 0 };
+    setScaleDisplay(1);
   };
 
   const handleConfirmCrop = () => {
-    const dispW = baseDims.w * scale;
-    const dispH = baseDims.h * scale;
-    // Top-left of crop box relative to displayed image top-left
-    const cropLeftDisp = (dispW - CROP_BOX_WIDTH) / 2 - offset.x;
-    const cropTopDisp = (dispH - CROP_BOX_HEIGHT) / 2 - offset.y;
+    const s = scaleRef.current;
+    const off = offsetRef.current;
+    const dispW = baseDims.w * s;
+    const dispH = baseDims.h * s;
+    const cropLeftDisp = (dispW - CROP_BOX_WIDTH) / 2 - off.x;
+    const cropTopDisp = (dispH - CROP_BOX_HEIGHT) / 2 - off.y;
 
     const ratioX = imgW / dispW;
     const ratioY = imgH / dispH;
@@ -225,9 +279,9 @@ function CoverImageCropperModal({ visible, asset, onCancel, onDone }) {
       y: Math.max(0, cropTopDisp * ratioY),
       w: Math.min(imgW, CROP_BOX_WIDTH * ratioX),
       h: Math.min(imgH, CROP_BOX_HEIGHT * ratioY),
-      scale,
-      offsetX: offset.x,
-      offsetY: offset.y,
+      scale: s,
+      offsetX: off.x,
+      offsetY: off.y,
       baseW: baseDims.w,
       baseH: baseDims.h,
     };
@@ -245,37 +299,42 @@ function CoverImageCropperModal({ visible, asset, onCancel, onDone }) {
           <TouchableOpacity onPress={onCancel} style={styles.cropBackCircle}>
             <Icon name="arrow-back" size={20} color="#374151" />
           </TouchableOpacity>
-          <Text style={styles.cropHeaderHint}>Adjust Event Cover</Text>
+          <Text style={styles.cropHeaderHint}>Crop Event Cover</Text>
           <TouchableOpacity onPress={handleConfirmCrop} style={styles.cropDoneBtn} activeOpacity={0.85}>
             <Text style={styles.cropDoneText}>Done</Text>
           </TouchableOpacity>
         </View>
 
         {/* Gray Canvas + Interactive Cover Crop Window */}
-        <View style={styles.cropWorkspace}>
+        <View style={styles.cropWorkspace} {...panResponder.panHandlers}>
           <View style={styles.cropMaskTop} pointerEvents="none" />
 
-          <View style={styles.cropWindowOuter} {...panResponder.panHandlers}>
+          <View style={styles.cropWindowOuter} pointerEvents="none">
             <View style={styles.cropImageClip}>
-              <Image
+              <Animated.Image
                 source={{ uri: asset.uri }}
                 style={{
-                  width: baseDims.w * scale,
-                  height: baseDims.h * scale,
-                  transform: [{ translateX: offset.x }, { translateY: offset.y }],
+                  width: baseDims.w,
+                  height: baseDims.h,
+                  transform: [
+                    { translateX: panAnim.x },
+                    { translateY: panAnim.y },
+                    { scale: scaleAnim },
+                  ],
                 }}
                 resizeMode="cover"
               />
             </View>
-            {/* 4 white corner dots matching Screenshot 5 */}
-            <View style={[styles.cropCornerDot, { top: -6, left: 6 }]} pointerEvents="none" />
-            <View style={[styles.cropCornerDot, { top: -6, right: 6 }]} pointerEvents="none" />
-            <View style={[styles.cropCornerDot, { bottom: -6, left: 6 }]} pointerEvents="none" />
-            <View style={[styles.cropCornerDot, { bottom: -6, right: 6 }]} pointerEvents="none" />
+            {/* Subtle crop guide border + 4 white corner dots matching Screenshot 5 */}
+            <View style={styles.cropGuideBorder} />
+            <View style={[styles.cropCornerDot, { top: -6, left: 6 }]} />
+            <View style={[styles.cropCornerDot, { top: -6, right: 6 }]} />
+            <View style={[styles.cropCornerDot, { bottom: -6, left: 6 }]} />
+            <View style={[styles.cropCornerDot, { bottom: -6, right: 6 }]} />
           </View>
 
           <View style={styles.cropMaskBottom}>
-            <Text style={styles.cropDragTip}>Drag image to fit cover area</Text>
+            <Text style={styles.cropDragTip}>Drag or pinch to adjust cover framing</Text>
             <View style={styles.cropZoomBar}>
               <TouchableOpacity
                 style={styles.cropZoomBtn}
@@ -284,7 +343,9 @@ function CoverImageCropperModal({ visible, asset, onCancel, onDone }) {
               >
                 <Icon name="remove" size={18} color="#FFFFFF" />
               </TouchableOpacity>
-              <Text style={styles.cropZoomLabel}>{Math.round(scale * 100)}%</Text>
+              <TouchableOpacity onPress={resetCrop} activeOpacity={0.7}>
+                <Text style={styles.cropZoomLabel}>{Math.round(scaleDisplay * 100)}%</Text>
+              </TouchableOpacity>
               <TouchableOpacity
                 style={styles.cropZoomBtn}
                 onPress={() => adjustScale(0.2)}
@@ -473,6 +534,7 @@ export default function RoomEventModal({
   const [cropMeta, setCropMeta] = useState(null);
   const [cropperVisible, setCropperVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   useEffect(() => {
     setSelectedRoom(defaultRoom);
@@ -535,31 +597,36 @@ export default function RoomEventModal({
 
   const handlePickCoverPhoto = async () => {
     try {
+      setSubmitError('');
       const res = await launchImageLibrary({
         mediaType: 'photo',
         selectionLimit: 1,
-        quality: 0.9,
+        quality: 0.85,
+        maxWidth: 1400,
+        maxHeight: 1400,
+        includeBase64: true,
       });
       if (res?.didCancel) return;
       const asset = res?.assets?.[0];
       if (!asset?.uri) {
-        AlertService.showError('Error', 'Could not read selected image.');
+        Alert.alert('Error', 'Could not read selected image.');
         return;
       }
       setPickedAsset(asset);
       setCropperVisible(true);
     } catch (err) {
-      AlertService.showError('Error', err?.message || 'Unable to open gallery');
+      Alert.alert('Error', err?.message || 'Unable to open gallery');
     }
   };
 
   const handleSubmitCreateEvent = async () => {
+    setSubmitError('');
     if (!eventName.trim()) {
-      AlertService.showError('Required', 'Please enter an event name.');
+      Alert.alert('Required', 'Please enter an event name.');
       return;
     }
     if (!pickedAsset?.uri) {
-      AlertService.showError('Cover Photo Required', 'Please add an event cover photo.');
+      Alert.alert('Cover Photo Required', 'Please add an event cover photo.');
       return;
     }
 
@@ -577,28 +644,41 @@ export default function RoomEventModal({
         );
         uploadedUrl = applyCloudinaryCrop(rawUrl, cropMeta);
       } catch (uploadErr) {
-        console.warn('Event cover upload failed, retrying with help type:', uploadErr?.message);
-        const rawUrl = await uploadToCloudinary(
-          {
-            uri: pickedAsset.uri,
-            type: pickedAsset.type || 'image/jpeg',
-            name: pickedAsset.fileName || `event_cover_${Date.now()}.jpg`,
-          },
-          'help'
-        );
-        uploadedUrl = applyCloudinaryCrop(rawUrl, cropMeta);
+        console.warn('Event cover banner upload failed, retrying with help:', uploadErr?.message);
+        try {
+          const rawUrl = await uploadToCloudinary(
+            {
+              uri: pickedAsset.uri,
+              type: pickedAsset.type || 'image/jpeg',
+              name: pickedAsset.fileName || `event_cover_${Date.now()}.jpg`,
+            },
+            'help'
+          );
+          uploadedUrl = applyCloudinaryCrop(rawUrl, cropMeta);
+        } catch (secondErr) {
+          console.warn('Secondary Cloudinary upload failed, falling back to base64:', secondErr?.message);
+          if (pickedAsset.base64) {
+            uploadedUrl = `data:${pickedAsset.type || 'image/jpeg'};base64,${pickedAsset.base64}`;
+          } else {
+            uploadedUrl = selectedRoom?.coverImage || roomCoverImage || '';
+          }
+        }
       }
 
-      const targetRoomId = selectedRoom?._id || selectedRoom?.channelName || roomId;
-      const res = await apiUtil.post('/room-events', {
-        roomId: targetRoomId,
-        title: eventName.trim(),
-        description: eventDesc.trim(),
-        tag: selectedTag,
-        imageUrl: uploadedUrl,
-        startAt: startDate.toISOString(),
-        endAt: endDate.toISOString(),
-      });
+      const targetRoomId = selectedRoom?._id || selectedRoom?.channelName || roomId || channelName;
+      const res = await apiUtil.post(
+        '/room-events',
+        {
+          roomId: targetRoomId,
+          title: eventName.trim(),
+          description: eventDesc.trim(),
+          tag: selectedTag,
+          imageUrl: uploadedUrl,
+          startAt: startDate.toISOString(),
+          endAt: endDate.toISOString(),
+        },
+        { suppressGlobalError: true }
+      );
 
       if (res.data?.success && res.data.data?.event) {
         const createdEv = res.data.data.event;
@@ -606,13 +686,14 @@ export default function RoomEventModal({
         setSelectedEvent(createdEv);
         setViewMode('detail');
       } else {
-        AlertService.showError('Failed', res.data?.message || 'Could not create event.');
+        const errMsg = res.data?.message || 'Could not create event.';
+        setSubmitError(errMsg);
+        Alert.alert('Cannot Create Event', errMsg);
       }
     } catch (err) {
-      AlertService.showError(
-        'Cannot Create Event',
-        err?.response?.data?.message || err?.message || 'Failed to create event.'
-      );
+      const errMsg = err?.response?.data?.message || err?.message || 'Failed to create event.';
+      setSubmitError(errMsg);
+      Alert.alert('Cannot Create Event', errMsg);
     } finally {
       setSubmitting(false);
     }
@@ -1003,18 +1084,45 @@ export default function RoomEventModal({
                 >
                   {pickedAsset?.uri ? (
                     <View style={styles.coverPreviewWrap}>
-                      <Image
-                        source={{ uri: pickedAsset.uri }}
-                        style={styles.coverPreviewImg}
-                        resizeMode="cover"
-                      />
-                      <TouchableOpacity
-                        style={styles.reCropBadge}
-                        onPress={() => setCropperVisible(true)}
-                      >
-                        <Icon name="crop" size={14} color="#FFFFFF" />
-                        <Text style={styles.reCropBadgeText}>Crop / Change</Text>
-                      </TouchableOpacity>
+                      {cropMeta && cropMeta.baseW && cropMeta.baseH ? (
+                        <View style={styles.coverCroppedContainer}>
+                          <Image
+                            source={{ uri: pickedAsset.uri }}
+                            style={{
+                              width: cropMeta.baseW * ((SCREEN_WIDTH - 36) / CROP_BOX_WIDTH),
+                              height: cropMeta.baseH * ((SCREEN_WIDTH - 36) / CROP_BOX_WIDTH),
+                              transform: [
+                                { translateX: (cropMeta.offsetX || 0) * ((SCREEN_WIDTH - 36) / CROP_BOX_WIDTH) },
+                                { translateY: (cropMeta.offsetY || 0) * ((SCREEN_WIDTH - 36) / CROP_BOX_WIDTH) },
+                                { scale: cropMeta.scale || 1 },
+                              ],
+                            }}
+                            resizeMode="cover"
+                          />
+                        </View>
+                      ) : (
+                        <Image
+                          source={{ uri: pickedAsset.uri }}
+                          style={styles.coverPreviewImg}
+                          resizeMode="cover"
+                        />
+                      )}
+                      <View style={styles.coverActionRow}>
+                        <TouchableOpacity
+                          style={styles.reCropBadge}
+                          onPress={() => setCropperVisible(true)}
+                        >
+                          <Icon name="crop" size={14} color="#FFFFFF" />
+                          <Text style={styles.reCropBadgeText}>Crop</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.reCropBadge}
+                          onPress={handlePickCoverPhoto}
+                        >
+                          <Icon name="image-outline" size={14} color="#FFFFFF" />
+                          <Text style={styles.reCropBadgeText}>Change</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   ) : (
                     <View style={styles.coverEmptyInner}>
@@ -1023,6 +1131,10 @@ export default function RoomEventModal({
                     </View>
                   )}
                 </TouchableOpacity>
+
+                {submitError ? (
+                  <Text style={styles.submitErrorText}>{submitError}</Text>
+                ) : null}
               </View>
             ) : null}
           </ScrollView>
@@ -1221,20 +1333,6 @@ export default function RoomEventModal({
                   </LinearGradient>
                 </TouchableOpacity>
               ) : null}
-
-              {onOpenVolunteer ? (
-                <TouchableOpacity
-                  style={styles.volunteerLinkPill}
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    handleCloseAll();
-                    onOpenVolunteer();
-                  }}
-                >
-                  <MaterialCommunityIcons name="trophy" size={16} color="#B45309" />
-                  <Text style={styles.volunteerLinkText}>Become the Event Volunteer Rewards →</Text>
-                </TouchableOpacity>
-              ) : null}
             </View>
           ) : (
             /* Screenshot 7: Event Cards List + Create my event CTA */
@@ -1343,19 +1441,6 @@ export default function RoomEventModal({
 
               {isOwnerOrAdmin ? (
                 <View style={styles.bottomCtaBar}>
-                  {onOpenVolunteer ? (
-                    <TouchableOpacity
-                      style={[styles.volunteerLinkPill, { marginTop: 0, marginBottom: 10 }]}
-                      activeOpacity={0.85}
-                      onPress={() => {
-                        handleCloseAll();
-                        onOpenVolunteer();
-                      }}
-                    >
-                      <MaterialCommunityIcons name="trophy" size={15} color="#B45309" />
-                      <Text style={styles.volunteerLinkText}>Event Volunteer Rewards →</Text>
-                    </TouchableOpacity>
-                  ) : null}
                   <TouchableOpacity
                     style={styles.bottomCtaWrap}
                     activeOpacity={0.88}
@@ -1808,7 +1893,7 @@ const styles = StyleSheet.create({
   },
   coverUploadBox: {
     width: '100%',
-    height: 215,
+    height: Math.round((SCREEN_WIDTH - 36) * 0.625),
     backgroundColor: '#F5F6FA',
     borderRadius: 16,
     overflow: 'hidden',
@@ -1827,22 +1912,48 @@ const styles = StyleSheet.create({
   coverPreviewWrap: {
     width: '100%',
     height: '100%',
+    position: 'relative',
+  },
+  coverCroppedContainer: {
+    width: '100%',
+    height: '100%',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#000',
   },
   coverPreviewImg: {
     width: '100%',
     height: '100%',
   },
-  reCropBadge: {
+  coverActionRow: {
     position: 'absolute',
     right: 10,
     bottom: 10,
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
+  },
+  reCropBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
+  },
+  submitErrorText: {
+    marginTop: 12,
+    color: '#DC2626',
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  cropGuideBorder: {
+    ...StyleSheet.absoluteFillObject,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.85)',
   },
   reCropBadgeText: {
     color: '#FFFFFF',

@@ -3450,14 +3450,13 @@ export default function VoiceRoomScreen() {
           setRoomEventModalVisible(false);
           setRoomEventInitialMode('list');
         }}
-        roomId={room?.id || room?.roomId || route?.params?.roomId}
+        roomId={room?._id || activeRoom?._id || room?.id || room?.roomId || room?.channelName || route?.params?.roomId}
         channelName={room?.channelName || activeRoom?.channelName}
         roomTitle={room?.title || room?.name || activeRoom?.title || 'Voice Room'}
         roomCoverImage={room?.coverImage || room?.image || activeRoom?.coverImage || ''}
-        roomDisplayId={room?.roomId || room?.channelName || room?.id || ''}
+        roomDisplayId={room?.uniqueId || room?.customDisplayId || room?.roomId || room?.channelName || room?.id || ''}
         currentUser={user}
         initialMode={roomEventInitialMode}
-        onOpenVolunteer={() => setEventVolunteerModalVisible(true)}
         isOwnerOrAdmin={Boolean(isRoomOwner || isCurrentUserAdmin || isContextOwnerMatch)}
       />
 

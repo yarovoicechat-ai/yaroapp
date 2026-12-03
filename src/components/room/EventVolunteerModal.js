@@ -43,7 +43,6 @@ export default function EventVolunteerModal({
   const [claimingId, setClaimingId] = useState(null);
   const [basicTasks, setBasicTasks] = useState([]);
   const [advanceTasks, setAdvanceTasks] = useState([]);
-  const [summary, setSummary] = useState({ totalEventsCreated: 0, totalCoinsSent: 0 });
   const [eventFee, setEventFee] = useState(50);
   const [previewReward, setPreviewReward] = useState(null);
 
@@ -54,7 +53,6 @@ export default function EventVolunteerModal({
       const data = res?.data?.data || {};
       setBasicTasks(Array.isArray(data.basicTasks) ? data.basicTasks : []);
       setAdvanceTasks(Array.isArray(data.advanceTasks) ? data.advanceTasks : []);
-      setSummary(data.myEventsSummary || { totalEventsCreated: 0, totalCoinsSent: 0 });
       setEventFee(Number(data.eventCreateFee || 50));
     } catch (err) {
       console.warn('Failed to load Event Volunteer:', err?.message);
@@ -247,21 +245,6 @@ export default function EventVolunteerModal({
 
             {/* Warm Cream Tasks Container */}
             <View style={styles.tasksOuterContainer}>
-              {/* Live Creator Sending Stats Bar */}
-              <View style={styles.creatorStatsBar}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.creatorStatsTitle}>
-                    Your Created Events: {summary.totalEventsCreated || 0}
-                  </Text>
-                  <Text style={styles.creatorStatsSub}>
-                    🪙 Total Coins Sending: {Number(summary.totalCoinsSent || 0).toLocaleString()}
-                  </Text>
-                </View>
-                <TouchableOpacity style={styles.quickCreateBtn} onPress={handleGoAction} activeOpacity={0.85}>
-                  <Text style={styles.quickCreateText}>+ Create ({eventFee} 🪙)</Text>
-                </TouchableOpacity>
-              </View>
-
               {loading ? (
                 <ActivityIndicator size="large" color="#D97706" style={{ marginVertical: 40 }} />
               ) : tasks.length === 0 ? (

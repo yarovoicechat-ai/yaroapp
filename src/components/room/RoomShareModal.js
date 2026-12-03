@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -15,6 +15,7 @@ import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import LinearGradient from 'react-native-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AuthContext } from '../../context/AuthProvider';
 import { apiUtil } from '../../utils/apiUtil';
 import { getUserAvatar } from '../../utils/avatarUtil';
 import { AlertService } from '../../utils/AlertService';
@@ -40,6 +41,7 @@ export default function RoomShareModal({
   roomCategory = 'Chat',
 }) {
   const insets = useSafeAreaInsets() || { bottom: 0 };
+  const { user: currentUser } = useContext(AuthContext) || {};
   const [activeTab, setActiveTab] = useState('recently');
   const [loading, setLoading] = useState(false);
 
@@ -55,16 +57,32 @@ export default function RoomShareModal({
   const shareUrl = `https://yaroapp.in/room/${encodeURIComponent(cleanRoomId)}`;
   const shareText = `I'm in room ${displayRoomName} ID ${cleanRoomId} in Yaro, click the link to join me!\n\n${shareUrl}`;
 
-  const dedupeUsers = (list = []) => {
-    const map = new Map();
-    for (const u of list) {
-      if (!u || typeof u !== 'object') continue;
-      const uid = String(u._id || u.id || u.userId || '').trim();
-      if (!uid || map.has(uid)) continue;
-      map.set(uid, { ...u, _uid: uid });
-    }
-    return Array.from(map.values());
-  };
+  const selfIds = useMemo(
+    () =>
+      new Set(
+        [currentUser?._id, currentUser?.id, currentUser?.userId]
+          .filter(Boolean)
+          .map(String)
+      ),
+    [currentUser]
+  );
+
+  const dedupeUsers = useCallback(
+    (list = []) => {
+      const map = new Map();
+      for (const u of list) {
+        if (!u || typeof u !== 'object') continue;
+        const candidateIds = [u._id, u.id, u.userId].filter(Boolean).map(String);
+        if (!candidateIds.length) continue;
+        if (candidateIds.some((id) => selfIds.has(id))) continue;
+        const uid = String(u._id || u.id || u.userId).trim();
+        if (!uid || map.has(uid)) continue;
+        map.set(uid, { ...u, _uid: uid });
+      }
+      return Array.from(map.values());
+    },
+    [selfIds]
+  );
 
   const fetchAllInviteTargets = useCallback(async () => {
     try {
@@ -78,34 +96,55 @@ export default function RoomShareModal({
           : Promise.resolve(null),
       ]);
 
-      // 1. Recently (conversations)
+      // 1. Recently (conversations — API returns c.participants array)
       const recents = [];
       if (convRes.status === 'fulfilled') {
-        const convList = convRes.value?.data?.data?.conversations || convRes.value?.data?.conversations || [];
+        const payload = convRes.value?.data?.data ?? convRes.value?.data ?? {};
+        const convList = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload?.conversations)
+            ? payload.conversations
+            : [];
         for (const c of convList) {
-          const other = c.otherUser || c.participant || c.user;
-          if (other) recents.push(other);
+          if (!c || typeof c !== 'object') continue;
+          let other = c.otherUser || c.participant || c.user;
+          if (!other && Array.isArray(c.participants)) {
+            other =
+              c.participants.find((p) => {
+                if (!p || typeof p !== 'object') return false;
+                const pIds = [p._id, p.id, p.userId].filter(Boolean).map(String);
+                return pIds.length > 0 && !pIds.some((id) => selfIds.has(id));
+              }) || null;
+          }
+          if (other && typeof other === 'object') recents.push(other);
         }
       }
 
-      // 2. Friends
+      // 2. Friends (/user/friends returns { data: { users: [...] } })
       const friends = [];
       if (friendsRes.status === 'fulfilled') {
-        const fList = friendsRes.value?.data?.data?.friends || friendsRes.value?.data?.friends || [];
-        friends.push(...fList);
+        const fPayload = friendsRes.value?.data?.data ?? friendsRes.value?.data ?? {};
+        const fList = Array.isArray(fPayload)
+          ? fPayload
+          : fPayload?.users || fPayload?.friends || [];
+        if (Array.isArray(fList)) friends.push(...fList);
       }
 
-      // 3. Followers
+      // 3. Followers (/user/followers returns { data: { users: [...] } })
       const followers = [];
       if (followersRes.status === 'fulfilled') {
-        const flwList = followersRes.value?.data?.data?.followers || followersRes.value?.data?.followers || [];
-        followers.push(...flwList);
+        const flwPayload = followersRes.value?.data?.data ?? followersRes.value?.data ?? {};
+        const flwList = Array.isArray(flwPayload)
+          ? flwPayload
+          : flwPayload?.users || flwPayload?.followers || [];
+        if (Array.isArray(flwList)) followers.push(...flwList);
       }
 
       // 4. Room Followers / Contributors (with followers fallback)
       const roomFollowers = [];
       if (clubRes.status === 'fulfilled' && clubRes.value) {
-        const cList = clubRes.value?.data?.data?.contributors || clubRes.value?.data?.data || [];
+        const cPayload = clubRes.value?.data?.data ?? {};
+        const cList = Array.isArray(cPayload) ? cPayload : cPayload?.contributors || [];
         if (Array.isArray(cList)) {
           for (const entry of cList) {
             roomFollowers.push(entry.user || entry);
@@ -113,12 +152,12 @@ export default function RoomShareModal({
         }
       }
 
-      const dRecent = dedupeUsers(recents.length ? recents : friends);
+      const dRecent = dedupeUsers(recents);
       const dFriends = dedupeUsers(friends);
       const dFollowers = dedupeUsers(followers);
       const dRoomFollowers = dedupeUsers(roomFollowers.length ? roomFollowers : followers);
 
-      setRecentUsers(dRecent);
+      setRecentUsers(dRecent.length ? dRecent : dFriends);
       setFriendUsers(dFriends);
       setFollowerUsers(dFollowers);
       setRoomFollowerUsers(dRoomFollowers);
@@ -126,7 +165,7 @@ export default function RoomShareModal({
     } finally {
       setLoading(false);
     }
-  }, [cleanRoomId]);
+  }, [cleanRoomId, dedupeUsers, selfIds]);
 
   useEffect(() => {
     if (visible) {

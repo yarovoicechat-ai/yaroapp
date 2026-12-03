@@ -208,6 +208,8 @@ export default function UserProfileScreen() {
       followingCount: Number(
         raw.followingCount ?? (Array.isArray(raw.following) ? raw.following.length : 0)
       ),
+      friendsCount: Number(raw.friendsCount ?? 0),
+      isMutual: Boolean(raw.isMutual || raw.isFriend),
       visitorsCount: Number(raw.visitorsCount ?? 0),
       svipLevel: Number(raw.svipLevel || 0),
       wealthLevel: Number(raw.wealthLevel || 1),
@@ -573,11 +575,24 @@ export default function UserProfileScreen() {
             </View>
           )}
 
-          {/* Stats Row: Followers | Followings | Visitors */}
+          {/* Stats Row: Friends | Followers | Followings | Visitors */}
           <View style={styles.statsRow}>
             <TouchableOpacity
               style={styles.statCol}
-              onPress={() => navigation.navigate('Followers', { tab: 'followers' })}
+              onPress={() => navigation.navigate('Followers', { tab: 'friends', initialTab: 'friends', userId: targetUser._id })}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.statNum}>
+                {formatCompactBalance(targetUser.friendsCount || 0)}
+              </Text>
+              <Text style={styles.statLabel}>Friends</Text>
+            </TouchableOpacity>
+
+            <View style={styles.statDivider} />
+
+            <TouchableOpacity
+              style={styles.statCol}
+              onPress={() => navigation.navigate('Followers', { tab: 'followers', initialTab: 'followers', userId: targetUser._id })}
               activeOpacity={0.7}
             >
               <Text style={styles.statNum}>
@@ -590,7 +605,7 @@ export default function UserProfileScreen() {
 
             <TouchableOpacity
               style={styles.statCol}
-              onPress={() => navigation.navigate('Followers', { tab: 'following' })}
+              onPress={() => navigation.navigate('Followers', { tab: 'following', initialTab: 'following', userId: targetUser._id })}
               activeOpacity={0.7}
             >
               <Text style={styles.statNum}>
@@ -793,7 +808,7 @@ export default function UserProfileScreen() {
             <View style={styles.luxuryContentCard}>
               <TouchableOpacity
                 style={styles.cardHeaderRow}
-                onPress={() => navigation.navigate('Followers', { tab: 'friends' })}
+                onPress={() => navigation.navigate('Followers', { tab: 'friends', initialTab: 'friends', userId: targetUser._id })}
                 activeOpacity={0.7}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -1203,7 +1218,7 @@ export default function UserProfileScreen() {
                     isFollowing && styles.followingActionText,
                   ]}
                 >
-                  {isFollowing ? 'Following' : 'Follow'}
+                  {isFollowing ? (targetUser.isMutual ? 'Unfollow' : 'Following') : 'Follow'}
                 </Text>
               </>
             )}

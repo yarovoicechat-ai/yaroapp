@@ -25,6 +25,7 @@ import { AlertService } from '../../utils/AlertService';
 
 const { width } = Dimensions.get('window');
 const TABS = [
+  { id: 'friends', label: 'Friends' },
   { id: 'following', label: 'Following' },
   { id: 'followers', label: 'Followers' },
   { id: 'visitors', label: 'Visitors' },
@@ -56,10 +57,13 @@ export default function FollowersScreen() {
   const bottomPadding = getStackScreenBottomPadding(insets.bottom, 24);
   const { user } = useContext(AuthContext);
 
-  const rawInitial = route.params?.initialTab || 'following';
+  const rawInitial = route.params?.initialTab || route.params?.tab || 'following';
   const initialTab = String(rawInitial).toLowerCase();
+  const profileUserId = route.params?.userId ? String(route.params.userId) : '';
+  const isOwnProfile = !profileUserId || [user?._id, user?.id, user?.userId].filter(Boolean).map(String).includes(profileUserId);
+
   const [activeTab, setActiveTab] = useState(
-    ['following', 'followers', 'visitors'].includes(initialTab) ? initialTab : 'following'
+    ['friends', 'following', 'followers', 'visitors'].includes(initialTab) ? initialTab : 'following'
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -67,6 +71,13 @@ export default function FollowersScreen() {
   const [totalVisitors, setTotalVisitors] = useState(0);
   const [canViewAllVisitors, setCanViewAllVisitors] = useState(false);
   const [followedSet, setFollowedSet] = useState(new Set());
+
+  useEffect(() => {
+    const paramTab = String(route.params?.initialTab || route.params?.tab || '').toLowerCase();
+    if (['friends', 'following', 'followers', 'visitors'].includes(paramTab)) {
+      setActiveTab(paramTab);
+    }
+  }, [route.params?.initialTab, route.params?.tab]);
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -83,23 +94,42 @@ export default function FollowersScreen() {
           setTotalVisitors(0);
           setCanViewAllVisitors(false);
         }
-      } else if (activeTab === 'following') {
-        const res = await apiUtil.get('/user/following');
-        if (res.data?.success) {
-          const list = res.data.data?.users || res.data.data || [];
-          setUsersList(Array.isArray(list) ? list : []);
-          // Everyone in following is followed
-          const ids = new Set((Array.isArray(list) ? list : []).map(u => String(u._id || u.id || u.userId)));
-          setFollowedSet(ids);
-        } else {
-          setUsersList([]);
-        }
       } else {
-        // activeTab === 'followers'
-        const res = await apiUtil.get('/user/followers');
-        if (res.data?.success) {
-          const list = res.data.data?.users || res.data.data || [];
-          setUsersList(Array.isArray(list) ? list : []);
+        const queryParams = profileUserId ? { params: { userId: profileUserId } } : undefined;
+        const listEndpoint =
+          activeTab === 'friends'
+            ? '/user/friends'
+            : activeTab === 'following'
+              ? '/user/following'
+              : '/user/followers';
+
+        const [listRes, myFollowingRes] = await Promise.all([
+          apiUtil.get(listEndpoint, queryParams),
+          apiUtil.get('/user/following', { suppressGlobalError: true }).catch(() => null),
+        ]);
+
+        if (listRes.data?.success) {
+          const list = listRes.data.data?.users || listRes.data.data || [];
+          const normalizedList = Array.isArray(list) ? list : [];
+          setUsersList(normalizedList);
+
+          const myIds = new Set();
+          if (myFollowingRes?.data?.success) {
+            const myList = myFollowingRes.data.data?.users || myFollowingRes.data.data || [];
+            if (Array.isArray(myList)) {
+              myList.forEach((u) => {
+                const uid = String(u?._id || u?.id || u?.userId || '');
+                if (uid) myIds.add(uid);
+              });
+            }
+          }
+          if (isOwnProfile && (activeTab === 'following' || activeTab === 'friends')) {
+            normalizedList.forEach((u) => {
+              const uid = String(u?._id || u?.id || u?.userId || '');
+              if (uid) myIds.add(uid);
+            });
+          }
+          setFollowedSet(myIds);
         } else {
           setUsersList([]);
         }
@@ -110,7 +140,7 @@ export default function FollowersScreen() {
     } finally {
       setLoading(false);
     }
-  }, [activeTab]);
+  }, [activeTab, profileUserId, isOwnProfile]);
 
   useEffect(() => {
     fetchUsers();
@@ -135,6 +165,9 @@ export default function FollowersScreen() {
     try {
       const res = await apiUtil.post(`/user/follow/${targetId}`);
       if (res?.data?.success) {
+        if (isCurrentlyFollowed && isOwnProfile && activeTab === 'friends') {
+          setUsersList((prev) => prev.filter((u) => String(u._id || u.id || u.userId) !== targetId));
+        }
         AlertService.show(
           'Success',
           isCurrentlyFollowed ? 'Unfollowed user.' : 'Now following user!',
@@ -229,12 +262,20 @@ export default function FollowersScreen() {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.followBtn, isFollowing && styles.followingBtn]}
+          style={[
+            styles.followBtn,
+            isFollowing && (activeTab === 'friends' ? styles.unfollowBtn : styles.followingBtn),
+          ]}
           activeOpacity={0.8}
           onPress={() => toggleFollow(item)}
         >
-          <Text style={[styles.followBtnText, isFollowing && styles.followingBtnText]}>
-            {isFollowing ? 'Following' : '+ Follow'}
+          <Text
+            style={[
+              styles.followBtnText,
+              isFollowing && (activeTab === 'friends' ? styles.unfollowBtnText : styles.followingBtnText),
+            ]}
+          >
+            {isFollowing ? (activeTab === 'friends' ? 'Unfollow' : 'Following') : '+ Follow'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -309,6 +350,7 @@ export default function FollowersScreen() {
   };
 
   const getEmptyMessage = () => {
+    if (activeTab === 'friends') return { title: 'No Friends Yet', sub: 'Follow users who follow you back to become mutual friends.' };
     if (activeTab === 'following') return { title: 'No Following Yet', sub: 'Explore interesting hosts and clubs to start following people.' };
     if (activeTab === 'followers') return { title: 'No Followers Yet', sub: 'Share your profile and host voice rooms to gain followers.' };
     return { title: 'No Profile Visitors', sub: 'People who view your profile will appear here.' };
@@ -544,6 +586,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
+  unfollowBtn: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
   followBtnText: {
     color: '#FFFFFF',
     fontSize: 12.5,
@@ -551,6 +598,9 @@ const styles = StyleSheet.create({
   },
   followingBtnText: {
     color: '#64748B',
+  },
+  unfollowBtnText: {
+    color: '#EF4444',
   },
   visitorRow: {
     flexDirection: 'row',

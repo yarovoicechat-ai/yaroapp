@@ -162,34 +162,61 @@ export default function GiftPanel({
 
   useEffect(() => {
     if (!visible) return;
-    setIsMultiSelectMode?.(false);
+    setIsMultiSelectMode?.(true);
     const recipients = roomGiftRecipients(room, seats, user);
     const retained = resolveGiftRecipients(selectedReceivers, recipients);
-    setSelectedReceivers(retained.length ? [retained[0]] : recipients.slice(0, 1));
+    if (retained.length > 0) {
+      setSelectedReceivers(retained);
+    } else if (recipients.length > 0) {
+      // Default to ALL seated recipients selected when opening Gift Panel
+      setSelectedReceivers(recipients);
+    } else {
+      setSelectedReceivers([{ id: 'all', name: 'All', isAll: true }]);
+    }
   }, [visible, room?.hostId, room?.ownerId]);
 
   const handleSelectReceiver = useCallback(
     (receiver) => {
       if (!receiver) return;
+      const recipients = roomGiftRecipients(room, seats, user);
 
-      if (!isMultiSelectMode || receiver.isAll || receiver.id === 'all') {
-        // Single selection only
+      if (receiver.isAll || receiver.id === 'all') {
+        setSelectedReceivers((prev) => {
+          const resolvedPrev = resolveGiftRecipients(prev, recipients);
+          const allCurrentlySelected =
+            recipients.length > 0
+              ? resolvedPrev.length >= recipients.length
+              : prev.some((r) => r.isAll || r.id === 'all');
+          if (allCurrentlySelected) {
+            return [];
+          }
+          return recipients.length > 0 ? recipients : [receiver];
+        });
+        return;
+      }
+
+      if (!isMultiSelectMode) {
         setSelectedReceivers([receiver]);
         return;
       }
 
-      // Explicit Multi-select toggle only if multi-select mode was intentionally enabled
+      // Multi-select toggle: freely select 1, 2, 3, 5, 7, or All recipients
       setSelectedReceivers((prev) => {
-        const exists = prev.some((r) => String(r.id) === String(receiver.id));
+        const hadAllFlag = prev.some((r) => r.isAll || r.id === 'all');
+        const baseList = hadAllFlag && recipients.length > 0 ? recipients : prev.filter((r) => !r.isAll && r.id !== 'all');
+        const targetId = String(receiver.id || receiver._id || receiver.userId);
+        const exists = baseList.some(
+          (r) => String(r.id || r._id || r.userId) === targetId
+        );
         if (exists) {
-          const filtered = prev.filter((r) => String(r.id) !== String(receiver.id));
-          return filtered.length > 0 ? filtered : [receiver];
-        } else {
-          return [...prev.filter((r) => !r.isAll && r.id !== 'all'), receiver];
+          return baseList.filter(
+            (r) => String(r.id || r._id || r.userId) !== targetId
+          );
         }
+        return [...baseList, receiver];
       });
     },
-    [isMultiSelectMode, setSelectedReceivers]
+    [isMultiSelectMode, room, seats, user, setSelectedReceivers]
   );
 
   const handleStepQuantity = useCallback(

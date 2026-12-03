@@ -351,11 +351,24 @@ export default function ProfileScreen() {
             </View>
           </View>
 
-          {/* Stats Bar: Following, Followers, Visitors (No Likes option) */}
+          {/* Stats Bar: Friends, Following, Followers, Visitors */}
           <View style={styles.statsBar}>
             <TouchableOpacity
               style={styles.statItem}
-              onPress={() => navigation.navigate('Followers', { initialTab: 'Following' })}
+              onPress={() => navigation.navigate('Followers', { initialTab: 'friends', tab: 'friends' })}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.statValue}>
+                {formatCompactBalance(user?.friendsCount ?? 0)}
+              </Text>
+              <Text style={styles.statLabel}>Friends</Text>
+            </TouchableOpacity>
+
+            <View style={styles.statDivider} />
+
+            <TouchableOpacity
+              style={styles.statItem}
+              onPress={() => navigation.navigate('Followers', { initialTab: 'Following', tab: 'following' })}
               activeOpacity={0.7}
             >
               <Text style={styles.statValue}>
@@ -368,7 +381,7 @@ export default function ProfileScreen() {
 
             <TouchableOpacity
               style={styles.statItem}
-              onPress={() => navigation.navigate('Followers', { initialTab: 'Followers' })}
+              onPress={() => navigation.navigate('Followers', { initialTab: 'Followers', tab: 'followers' })}
               activeOpacity={0.7}
             >
               <Text style={styles.statValue}>
@@ -381,7 +394,7 @@ export default function ProfileScreen() {
 
             <TouchableOpacity
               style={styles.statItem}
-              onPress={() => navigation.navigate('Followers', { initialTab: 'Visitors' })}
+              onPress={() => navigation.navigate('Followers', { initialTab: 'Visitors', tab: 'visitors' })}
               activeOpacity={0.7}
             >
               <Text style={styles.statValue}>

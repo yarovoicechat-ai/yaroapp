@@ -28,7 +28,7 @@ export function useGift({
   const [selectedGift, setSelectedGift] = useState(null);
   const [selectedQuantity, setSelectedQuantity] = useState(1);
   const [selectedReceivers, setSelectedReceivers] = useState([]);
-  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState(true);
   const [sending, setSending] = useState(false);
   const [confirmationPending, setConfirmationPending] = useState(false);
   const [lastSentGift, setLastSentGift] = useState(null);
@@ -165,6 +165,7 @@ export function useGift({
       setLastSentGift({
         id: giftToSend.id || giftToSend._id,
         receiverId: receivers[0]?.id || receivers[0]?._id,
+        receivers,
         gift: giftToSend,
       });
       comboTimerRef.current = setTimeout(() => {

@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { apiUtil } from '../../utils/apiUtil';
 import { getUserAvatar } from '../../utils/avatarUtil';
+import { AlertService } from '../../utils/AlertService';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 
 export default function FriendsScreen() {
@@ -26,6 +27,7 @@ export default function FriendsScreen() {
   const [loading, setLoading] = useState(true);
   const [friends, setFriends] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [unfollowingIds, setUnfollowingIds] = useState({});
 
   const fetchFriends = useCallback(async () => {
     setLoading(true);
@@ -48,6 +50,27 @@ export default function FriendsScreen() {
   useEffect(() => {
     fetchFriends();
   }, [fetchFriends]);
+
+  const handleUnfollowFriend = async (item) => {
+    const targetId = String(item?._id || item?.id || item?.userId || '');
+    if (!targetId || unfollowingIds[targetId]) return;
+    setUnfollowingIds((prev) => ({ ...prev, [targetId]: true }));
+    try {
+      const res = await apiUtil.post(`/user/follow/${encodeURIComponent(targetId)}`);
+      if (res?.data?.success) {
+        setFriends((prev) => prev.filter((f) => String(f._id || f.id || f.userId) !== targetId));
+        AlertService.show('Success', `Unfollowed ${item?.name || 'user'}.`, 'success');
+      }
+    } catch (e) {
+      AlertService.show('Notice', e?.response?.data?.message || 'Could not unfollow friend', 'error');
+    } finally {
+      setUnfollowingIds((prev) => {
+        const next = { ...prev };
+        delete next[targetId];
+        return next;
+      });
+    }
+  };
 
   const filteredFriends = friends.filter((item) => {
     if (!searchQuery.trim()) return true;
@@ -93,13 +116,26 @@ export default function FriendsScreen() {
           </Text>
         </View>
 
-        <TouchableOpacity
-          style={styles.chatActionBtn}
-          onPress={() => navigation.navigate('Chat', { otherUser: item })}
-          activeOpacity={0.8}
-        >
-          <Icon name="chatbubble-ellipses" size={20} color="#7C3AED" />
-        </TouchableOpacity>
+        <View style={styles.actionsRightRow}>
+          <TouchableOpacity
+            style={styles.unfollowPillBtn}
+            onPress={() => handleUnfollowFriend(item)}
+            disabled={Boolean(unfollowingIds[String(item._id || item.id || item.userId)])}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.unfollowPillText}>
+              {unfollowingIds[String(item._id || item.id || item.userId)] ? '...' : 'Unfollow'}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.chatActionBtn}
+            onPress={() => navigation.navigate('Chat', { otherUser: item })}
+            activeOpacity={0.8}
+          >
+            <Icon name="chatbubble-ellipses" size={19} color="#7C3AED" />
+          </TouchableOpacity>
+        </View>
       </TouchableOpacity>
     );
   };
@@ -284,10 +320,28 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748B',
   },
+  actionsRightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  unfollowPillBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  unfollowPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#EF4444',
+  },
   chatActionBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: '#F3E8FF',
     alignItems: 'center',
     justifyContent: 'center',

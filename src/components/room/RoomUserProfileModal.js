@@ -621,7 +621,7 @@ export default function RoomUserProfileModal({
                     activeOpacity={0.85}
                   >
                     <Text style={[styles.followBtnText, isFollowing && styles.followingBtnText]}>
-                      {isFollowing ? 'Following' : 'Follow'}
+                      {isFollowing ? (displayData.isMutual ? 'Unfollow' : 'Following') : 'Follow'}
                     </Text>
                   </TouchableOpacity>
 
@@ -822,7 +822,7 @@ export default function RoomUserProfileModal({
                     activeOpacity={0.85}
                   >
                     <Text style={[styles.followBtnText, isFollowing && styles.followingBtnText]}>
-                      {isFollowing ? 'Following' : 'Follow'}
+                      {isFollowing ? (displayData.isMutual ? 'Unfollow' : 'Following') : 'Follow'}
                     </Text>
                   </TouchableOpacity>
 

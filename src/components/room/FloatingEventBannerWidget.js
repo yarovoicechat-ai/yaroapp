@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import { apiUtil } from '../../utils/apiUtil';
 import { usePublishedEvents } from './EventBannerSlider';
 
 const CARD_WIDTH = 90;
@@ -24,28 +23,13 @@ export default function FloatingEventBannerWidget({
   style,
 }) {
   const { events: publishedEvents } = usePublishedEvents();
-  const [roomEvent, setRoomEvent] = useState(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const listRef = useRef(null);
   const activeIndexRef = useRef(0);
   const slidesRef = useRef([]);
 
-  // Fetch real room events silently with suppressGlobalError
-  useEffect(() => {
-    let isMounted = true;
-    if (roomId) {
-      apiUtil.get(`/room-events/room/${roomId}`, { suppressGlobalError: true })
-        .then(res => {
-          if (isMounted && res.data?.data?.events?.length > 0) {
-            setRoomEvent(res.data.data.events[0]);
-          }
-        })
-        .catch(() => {});
-    }
-    return () => { isMounted = false; };
-  }, [roomId]);
-
-  // Build slides: Management Panel Events (with uploaded images!) + Room Support (+ Room Event fallback)
+  // Build slides: Volunteer + Management Panel App Events (with uploaded images!) + Room Support.
+  // User-created RoomEvents stay strictly inside the Fan Club adjacent Event button (RoomEventModal).
   const slides = useMemo(() => {
     const items = [];
 
@@ -56,7 +40,7 @@ export default function FloatingEventBannerWidget({
       title: 'Volunteer',
     });
 
-    // 2. All published Management Panel events (each slides like a banner)
+    // 2. All published Management/Admin Panel App Events (each slides like a banner)
     if (publishedEvents.length > 0) {
       publishedEvents.forEach((ev) => {
         items.push({
@@ -68,14 +52,6 @@ export default function FloatingEventBannerWidget({
           event: ev,
         });
       });
-    } else if (roomEvent) {
-      items.push({
-        id: 'room-event-default',
-        type: 'room_event',
-        title: roomEvent?.title ? roomEvent.title.slice(0, 10) : 'Event',
-        image: roomEvent?.imageUrl || '',
-        event: roomEvent,
-      });
     }
 
     // 3. Room Support slide
@@ -86,7 +62,7 @@ export default function FloatingEventBannerWidget({
     });
 
     return items;
-  }, [publishedEvents, roomEvent]);
+  }, [publishedEvents]);
 
   useEffect(() => {
     slidesRef.current = slides;

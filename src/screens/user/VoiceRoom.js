@@ -3858,13 +3858,17 @@ export default function VoiceRoomScreen() {
       {/* Enterprise Gift Panel Sheet */}
       <GiftPanel
         visible={giftPanelVisible}
-        onClose={() => setGiftPanelVisible(false)}
+        onClose={() => {
+          setGiftPanelVisible(false);
+          giftHook.setSelectedReceivers([]);
+        }}
         room={room}
         user={user}
         seats={seats}
         diamondBalance={diamondBalance}
         onTopUp={() => {
           setGiftPanelVisible(false);
+          giftHook.setSelectedReceivers([]);
           navigation.navigate('Wallet');
         }}
         giftHook={giftHook}
@@ -3874,10 +3878,16 @@ export default function VoiceRoomScreen() {
       <GiftQuickSend
         visible={giftHook.quickSendVisible}
         gift={giftHook.lastSentGift?.gift}
-        receiver={giftHook.selectedReceivers[0]}
+        receiver={giftHook.lastSentGift?.receivers?.[0] || giftHook.selectedReceivers[0]}
         comboCount={giftHook.comboCount}
         onQuickSend={(gift, qty, receiver) =>
-          giftHook.executeSend(gift, qty, receiver ? [receiver] : null)
+          giftHook.executeSend(
+            gift,
+            qty,
+            giftHook.lastSentGift?.receivers?.length
+              ? giftHook.lastSentGift.receivers
+              : (receiver ? [receiver] : null)
+          )
         }
         onClose={() => giftHook.setQuickSendVisible(false)}
         bottomInset={bottomSafePadding + 62}

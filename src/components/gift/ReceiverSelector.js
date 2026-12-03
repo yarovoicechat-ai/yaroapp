@@ -16,23 +16,33 @@ function ReceiverSelector({
   seats = [],
   selectedReceivers = [],
   onSelectReceiver,
-  isMultiSelectMode = false,
+  isMultiSelectMode = true,
   onToggleMultiSelect,
 }) {
+  const recipients = roomGiftRecipients(room, seats, user);
+
+  const isAllFlag = selectedReceivers.some((r) => r.isAll || r.id === 'all');
+
   const isSelected = (id) => {
     if (!id || id === 'all') return false;
-    return selectedReceivers.some(
-      (r) => !r.isAll && r.id !== 'all' && (String(r.id) === String(id) || String(r.userId) === String(id))
+    return (
+      isAllFlag ||
+      selectedReceivers.some(
+        (r) => !r.isAll && r.id !== 'all' && (String(r.id) === String(id) || String(r.userId) === String(id))
+      )
     );
   };
 
-  const isAllSelected = selectedReceivers.some((r) => r.isAll || r.id === 'all');
+  const selectedCount = isAllFlag
+    ? recipients.length
+    : recipients.filter((r) => isSelected(r.id)).length;
+
+  const isAllSelected =
+    recipients.length > 0 ? selectedCount >= recipients.length : isAllFlag;
 
   const handleSelect = (receiver) => {
     onSelectReceiver(receiver);
   };
-
-  const recipients = roomGiftRecipients(room, seats, user);
 
   const allOption = {
     id: 'all',
@@ -42,19 +52,36 @@ function ReceiverSelector({
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity onPress={onToggleMultiSelect} accessibilityRole="button"
-        accessibilityLabel="Select multiple gift recipients" accessibilityState={{ selected: isMultiSelectMode }}
-        style={{ alignSelf: 'flex-end', padding: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <MaterialCommunityIcons name={isMultiSelectMode ? 'checkbox-marked' : 'checkbox-blank-outline'} size={20} color="#FBBF24" />
-        <Text style={{ color: '#FBBF24', fontWeight: '600' }}>Select multiple</Text>
-      </TouchableOpacity>
+      <View style={styles.topHeaderRow}>
+        <Text style={styles.selectedCountLabel}>
+          {isAllSelected
+            ? `All Selected (${recipients.length})`
+            : selectedCount > 0
+              ? `Selected: ${selectedCount}/${recipients.length}`
+              : 'Tap users to select'}
+        </Text>
+        <TouchableOpacity
+          onPress={onToggleMultiSelect}
+          accessibilityRole="button"
+          accessibilityLabel="Select multiple gift recipients"
+          accessibilityState={{ selected: isMultiSelectMode }}
+          style={styles.multiToggleBtn}
+        >
+          <MaterialCommunityIcons
+            name={isMultiSelectMode ? 'checkbox-marked' : 'checkbox-blank-outline'}
+            size={18}
+            color="#FBBF24"
+          />
+          <Text style={styles.multiToggleText}>Multi-select</Text>
+        </TouchableOpacity>
+      </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.receiversScroll}
       >
         {recipients.map((receiverObj) => {
-            const active = isSelected(receiverObj.id) || isAllSelected;
+            const active = isSelected(receiverObj.id);
 
             return (
               <TouchableOpacity
@@ -68,6 +95,11 @@ function ReceiverSelector({
                   <View style={styles.seatBadge}>
                     <Text style={styles.seatBadgeText}>{receiverObj.seatNumber}</Text>
                   </View>
+                  {active ? (
+                    <View style={styles.selectedCheckBadge}>
+                      <MaterialCommunityIcons name="check" size={9} color="#0F172A" />
+                    </View>
+                  ) : null}
                 </View>
                 <Text style={[styles.nameText, active && styles.nameTextSelected]} numberOfLines={1}>
                   {receiverObj.name}
@@ -99,6 +131,42 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingTop: 2,
     paddingBottom: 4,
+  },
+  topHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  selectedCountLabel: {
+    color: '#CBD5E1',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  multiToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 2,
+  },
+  multiToggleText: {
+    color: '#FBBF24',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  selectedCheckBadge: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    backgroundColor: '#FACC15',
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#0F172A',
   },
   receiversScroll: {
     gap: 12,

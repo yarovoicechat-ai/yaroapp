@@ -44,7 +44,7 @@ describe('GameContainer Presentation & Bottom-Sheet Behavior', () => {
     });
   });
 
-  it('renders GameContainer in bottom-sheet mode with header controls and coin balance', () => {
+  it('renders pure GameWebView without native header bar controls', () => {
     let root;
     act(() => {
       root = renderer.create(<GameContainer {...defaultProps} />);
@@ -52,45 +52,18 @@ describe('GameContainer Presentation & Bottom-Sheet Behavior', () => {
 
     const instance = root.root;
 
-    // Check game title
-    const titleText = instance.findByProps({ children: 'Greedy King' });
-    expect(titleText).toBeDefined();
+    // Header chrome (Greedy King title, Coins badge, Recharge, Zoom, Minimize, Cut) must not render
+    expect(instance.findAllByProps({ children: 'Greedy King' })).toHaveLength(0);
+    expect(instance.findAllByProps({ accessibilityLabel: 'Recharge Coins' })).toHaveLength(0);
+    expect(instance.findAllByProps({ accessibilityLabel: 'Minimize Game' })).toHaveLength(0);
+    expect(instance.findAllByProps({ accessibilityLabel: 'Close Game' })).toHaveLength(0);
+    expect(instance.findAllByProps({ accessibilityLabel: 'Enter Fullscreen' })).toHaveLength(0);
 
-    // Check coins balance formatted
-    const balanceText = instance.findByProps({ children: '25,400' });
-    expect(balanceText).toBeDefined();
-
-    // Check Recharge button
-    const rechargeBtn = instance.findByProps({ accessibilityLabel: 'Recharge Coins' });
-    expect(rechargeBtn).toBeDefined();
-    act(() => {
-      rechargeBtn.props.onPress();
-    });
-    expect(defaultProps.onRecharge).toHaveBeenCalledTimes(1);
-
-    // Check Minimize button
-    const minimizeBtn = instance.findByProps({ accessibilityLabel: 'Minimize Game' });
-    expect(minimizeBtn).toBeDefined();
-    act(() => {
-      minimizeBtn.props.onPress();
-    });
-    expect(defaultProps.onMinimize).toHaveBeenCalledTimes(1);
-
-    // Check Close button
-    const closeBtn = instance.findByProps({ accessibilityLabel: 'Close Game' });
-    expect(closeBtn).toBeDefined();
-    act(() => {
-      closeBtn.props.onPress();
-    });
-    expect(defaultProps.onClose).toHaveBeenCalledTimes(1);
-
-    // Check Fullscreen toggle
-    const fullscreenBtn = instance.findByProps({ accessibilityLabel: 'Enter Fullscreen' });
-    expect(fullscreenBtn).toBeDefined();
-    act(() => {
-      fullscreenBtn.props.onPress();
-    });
-    expect(defaultProps.onToggleFullscreen).toHaveBeenCalledTimes(1);
+    // WebView still receives session, ticket, and authoritative coins balance
+    const webView = instance.findByType('GameWebView');
+    expect(webView).toBeDefined();
+    expect(webView.props.url).toBe(defaultProps.sessionUrl);
+    expect(webView.props.coinsBalance).toBe(25400);
 
     act(() => {
       root.unmount();

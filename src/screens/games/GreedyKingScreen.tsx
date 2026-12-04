@@ -237,7 +237,7 @@ export const GreedyKingScreen: React.FC<GreedyKingScreenProps> = ({
             isMuted={isMuted}
             isHalfScreen={!isFullscreen}
             width={dimensions.width}
-            height={dimensions.height - 50}
+            height={dimensions.height}
             onClose={handleClose}
             onError={err => setError(err)}
           />

@@ -1128,55 +1128,62 @@ export default function LiveStreamScreen({ navigation, route }) {
         </View>
       )}
 
-      {/* 6. Lower Content OR Half-Screen / Fullscreen Live Game */}
+      {/* 6. Lower Content OR Enlarged Half-Screen / Fullscreen Live Game */}
       {isHalfScreenGame ? (
-        <View
-          style={
-            isGameFullscreen
-              ? StyleSheet.absoluteFillObject
-              : [styles.gameAreaContainer, { height: height * 0.62 }]
-          }
-        >
-          {activeGameSessionUrl ? (
-            <GameContainer
-              game={activeGame}
-              sessionUrl={activeGameSessionUrl}
-              sessionId={activeGameSessionId}
-              ticket={activeGameTicket}
-              coinsBalance={Number(user?.diamonds ?? coinBalance ?? 0)}
-              isFullscreen={isGameFullscreen}
-              onToggleFullscreen={() => setIsGameFullscreen(prev => !prev)}
-              onClose={handleCloseGame}
-              onMinimize={() => setIsGameMinimized(true)}
-              onRecharge={openRecharge}
-              onRefreshBalance={refreshBalance}
-            />
-          ) : (
-            <LiveRoomGameView
-              game={activeGame}
-              onClose={handleCloseGame}
-              onMinimize={() => setIsGameMinimized(true)}
-              coinBalance={coinBalance}
-              onUpdateCoinBalance={newBal => setCoinBalance(newBal)}
-              onRecharge={openRecharge}
-              onEmitGameWin={(amount, gameName) => {
-                const winMsg = {
-                  id: 'game_win_' + Date.now(),
-                  senderId: 'game_system',
-                  senderName: 'Game Master',
-                  text: `🎉 Won ${amount.toLocaleString()} coins in ${gameName}!`,
-                  avatar: null,
-                  color: '#FFD700',
-                };
-                setMessages(prev => [...prev.slice(-40), winMsg]);
-                getSocket()?.emit('live:chat_message', {
-                  roomId,
-                  text: `🎉 Won ${amount.toLocaleString()} coins in ${gameName}!`,
-                  type: 'game_win',
-                });
-              }}
-            />
+        <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+          {!isGameFullscreen && (
+            <TouchableWithoutFeedback onPress={() => setIsGameMinimized(true)}>
+              <View style={{ ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' }} />
+            </TouchableWithoutFeedback>
           )}
+          <View
+            style={
+              isGameFullscreen
+                ? StyleSheet.absoluteFillObject
+                : [styles.gameAreaContainer, { height: Math.round(height * 0.82), borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: 'hidden' }]
+            }
+          >
+            {activeGameSessionUrl ? (
+              <GameContainer
+                game={activeGame}
+                sessionUrl={activeGameSessionUrl}
+                sessionId={activeGameSessionId}
+                ticket={activeGameTicket}
+                coinsBalance={Number(user?.diamonds ?? coinBalance ?? 0)}
+                isFullscreen={isGameFullscreen}
+                onToggleFullscreen={() => setIsGameFullscreen(prev => !prev)}
+                onClose={handleCloseGame}
+                onMinimize={() => setIsGameMinimized(true)}
+                onRecharge={openRecharge}
+                onRefreshBalance={refreshBalance}
+              />
+            ) : (
+              <LiveRoomGameView
+                game={activeGame}
+                onClose={handleCloseGame}
+                onMinimize={() => setIsGameMinimized(true)}
+                coinBalance={coinBalance}
+                onUpdateCoinBalance={newBal => setCoinBalance(newBal)}
+                onRecharge={openRecharge}
+                onEmitGameWin={(amount, gameName) => {
+                  const winMsg = {
+                    id: 'game_win_' + Date.now(),
+                    senderId: 'game_system',
+                    senderName: 'Game Master',
+                    text: `🎉 Won ${amount.toLocaleString()} coins in ${gameName}!`,
+                    avatar: null,
+                    color: '#FFD700',
+                  };
+                  setMessages(prev => [...prev.slice(-40), winMsg]);
+                  getSocket()?.emit('live:chat_message', {
+                    roomId,
+                    text: `🎉 Won ${amount.toLocaleString()} coins in ${gameName}!`,
+                    type: 'game_win',
+                  });
+                }}
+              />
+            )}
+          </View>
         </View>
       ) : (
         <>

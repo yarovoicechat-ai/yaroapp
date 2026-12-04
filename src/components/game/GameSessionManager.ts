@@ -244,21 +244,23 @@ export class GameSessionManager {
       }
     });
 
-    // WIN_PAYOUT: Authoritative Winning Coins Payout to YARO Wallet (CRITICAL FINANCIAL CREDIT)
-    const unsubWin = gameBridge.on<{
-      spotId: string;
-      multiplier: number;
-      winAmount: number;
+    // WIN_PAYOUT & ROUND_WIN: Authoritative Winning Coins Payout to YARO Wallet (CRITICAL FINANCIAL CREDIT)
+    const handleWinningPayout = async (payload: {
+      spotId?: string;
+      multiplier?: number;
+      winAmount?: number;
+      wonAmount?: number;
       betAmount?: number;
       roundNumber?: number;
+      roundId?: number;
       reqId?: string;
-    }>('WIN_PAYOUT', async payload => {
-      if (!payload?.winAmount || !this.sessionId) return;
-      const winAmount = Number(payload.winAmount);
-      const spotId = payload.spotId || 'general';
-      const multiplier = Number(payload.multiplier) || 1;
-      const roundNumber = Number(payload.roundNumber) || 1;
-      const idempotencyKey = payload.reqId || `gk_win_${this.sessionId}_r${roundNumber}_${Date.now()}_${spotId}`;
+    }) => {
+      const winAmount = Number(payload?.winAmount ?? payload?.wonAmount ?? 0);
+      if (!winAmount || winAmount <= 0 || !this.sessionId) return;
+      const spotId = payload.spotId || 'winner';
+      const multiplier = Math.max(1, Number(payload.multiplier) || 1);
+      const roundNumber = Number(payload.roundNumber ?? payload.roundId) || 1;
+      const idempotencyKey = payload.reqId || `gk_win_${this.sessionId}_r${roundNumber}_${winAmount}`;
 
       try {
         const res = await apiUtil.post(`/games/session/${this.sessionId}/payout`, {
@@ -285,12 +287,15 @@ export class GameSessionManager {
           });
 
           // Refresh wallet balance across VoiceRoom and user profile
-          gameBridge.emit('WALLET_REFRESH_REQUEST', { balanceAfter });
+          gameBridge.emit('WALLET_REFRESH_REQUEST', { balanceAfter, winAmount });
         }
       } catch (err: any) {
         console.error('[GameSessionManager] Payout credit failed:', err?.message);
       }
-    });
+    };
+
+    const unsubWin = gameBridge.on('WIN_PAYOUT', handleWinningPayout);
+    const unsubRoundWin = gameBridge.on('ROUND_WIN', handleWinningPayout);
 
     // RECHARGE_REQUEST: Open in-app recharge flow
     const unsubRecharge = gameBridge.on('RECHARGE_REQUEST', () => {
@@ -304,6 +309,7 @@ export class GameSessionManager {
       unsubError,
       unsubBet,
       unsubWin,
+      unsubRoundWin,
       unsubRecharge
     );
   }

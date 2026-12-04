@@ -21,6 +21,14 @@ export type CocosToRnEventType =
   | 'GAME_EXIT'
   | 'GAME_ERROR'
   | 'PLAYER_ACTION'
+  | 'BET_REQUEST'
+  | 'BET_ACCEPTED'
+  | 'WIN_PAYOUT'
+  | 'ROUND_WIN'
+  | 'ROUND_RESULT'
+  | 'RECHARGE_REQUEST'
+  | 'OPEN_RECHARGE'
+  | 'MUTE_TOGGLED'
   | 'WALLET_REFRESH_REQUEST';
 
 export interface BridgeMessage<T = Record<string, any>> {

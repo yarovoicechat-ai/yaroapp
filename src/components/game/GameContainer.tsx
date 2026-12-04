@@ -193,6 +193,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
           url={sessionUrl}
           sessionId={sessionId}
           ticket={ticket}
+          coinsBalance={coinsBalance}
           isMuted={isMuted}
           isHalfScreen={!isFullscreen}
           width={dimensions.width}

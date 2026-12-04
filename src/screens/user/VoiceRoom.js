@@ -1395,15 +1395,23 @@ export default function VoiceRoomScreen() {
   };
 
   useEffect(() => {
-    const unsubWallet = gameBridge.on('WALLET_REFRESH_REQUEST', () => {
+    const unsubWallet = gameBridge.on('WALLET_REFRESH_REQUEST', (payload) => {
+      if (typeof payload?.balanceAfter === 'number') {
+        updateDiamonds?.(payload.balanceAfter);
+      }
       if (typeof fetchUserProfile === 'function') {
         fetchUserProfile();
       }
     });
+    const unsubRecharge = gameBridge.on('OPEN_RECHARGE', () => {
+      setIsGameMinimized(true);
+      navigation.navigate('Recharge');
+    });
     return () => {
       unsubWallet();
+      unsubRecharge();
     };
-  }, [fetchUserProfile]);
+  }, [fetchUserProfile, navigation, updateDiamonds]);
   const topRoomContributors = useMemo(() => {
     const list = Array.isArray(roomContributors) ? roomContributors : [];
     return [...list]
@@ -2883,7 +2891,7 @@ export default function VoiceRoomScreen() {
               sessionUrl={activeGameSessionUrl}
               sessionId={activeGameSessionId}
               ticket={activeGameTicket}
-              coinsBalance={Number(user?.coins || 0)}
+              coinsBalance={Number(user?.diamonds ?? user?.coins ?? 0)}
               isFullscreen={isGameFullscreen}
               onToggleFullscreen={() => setIsGameFullscreen(prev => !prev)}
               onClose={handleCloseGame}
@@ -3928,7 +3936,7 @@ export default function VoiceRoomScreen() {
         visible={gamesModalVisible}
         onClose={() => setGamesModalVisible(false)}
         onSelectGame={handleSelectGame}
-        coinBalance={Number(user?.coins || 0)}
+        coinBalance={Number(user?.diamonds ?? user?.coins ?? 0)}
         onRecharge={() => navigation.navigate('Recharge')}
         bottomPadding={insets.bottom}
         roomType="voice"

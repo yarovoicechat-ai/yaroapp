@@ -31,7 +31,7 @@ export const GreedyKingScreen: React.FC<GreedyKingScreenProps> = ({
   route,
 }) => {
   const insets = useSafeAreaInsets();
-  const { user, profile, updateCoins, fetchUserProfile } = (useContext(AuthContext) as any) || {};
+  const { user, profile, updateDiamonds, updateCoins, fetchUserProfile } = (useContext(AuthContext) as any) || {};
 
   const roomId = route.params?.roomId || 'global_room';
   const game = route.params?.game || {
@@ -55,34 +55,50 @@ export const GreedyKingScreen: React.FC<GreedyKingScreenProps> = ({
   });
 
   const coinsBalance = Number(
-    profile?.coins ?? user?.coins ?? 0
+    profile?.diamonds ?? user?.diamonds ?? profile?.coins ?? user?.coins ?? 0
   );
 
   // Real-time synchronization of native wallet with game backend
   useEffect(() => {
+    const syncLocalBalance = (balance: number) => {
+      if (typeof updateDiamonds === 'function') {
+        updateDiamonds(balance);
+      } else if (typeof updateCoins === 'function') {
+        updateCoins(balance);
+      }
+    };
+
     const unsubBet = gameBridge.on('BET_ACCEPTED', (payload: any) => {
-      if (typeof payload?.balance === 'number' && updateCoins) {
-        updateCoins(payload.balance);
+      if (typeof payload?.balance === 'number') {
+        syncLocalBalance(payload.balance);
       }
     });
 
     const unsubWin = gameBridge.on('ROUND_WIN', (payload: any) => {
-      if (typeof payload?.balance === 'number' && updateCoins) {
-        updateCoins(payload.balance);
+      if (typeof payload?.balance === 'number') {
+        syncLocalBalance(payload.balance);
       }
       fetchUserProfile?.();
     });
 
-    const unsubRefresh = gameBridge.on('WALLET_REFRESH_REQUEST', () => {
+    const unsubRefresh = gameBridge.on('WALLET_REFRESH_REQUEST', (payload: any) => {
+      if (typeof payload?.balanceAfter === 'number') {
+        syncLocalBalance(payload.balanceAfter);
+      }
       fetchUserProfile?.();
+    });
+
+    const unsubRecharge = gameBridge.on('OPEN_RECHARGE', () => {
+      navigation.navigate('Recharge');
     });
 
     return () => {
       unsubBet();
       unsubWin();
       unsubRefresh();
+      unsubRecharge();
     };
-  }, [updateCoins, fetchUserProfile]);
+  }, [updateDiamonds, updateCoins, fetchUserProfile, navigation]);
 
   // Initialize game session on mount
   useEffect(() => {
@@ -217,6 +233,7 @@ export const GreedyKingScreen: React.FC<GreedyKingScreenProps> = ({
             url={sessionUrl}
             sessionId={sessionId}
             ticket={ticket}
+            coinsBalance={coinsBalance}
             isMuted={isMuted}
             isHalfScreen={!isFullscreen}
             width={dimensions.width}

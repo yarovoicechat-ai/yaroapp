@@ -447,5 +447,53 @@ describe('Greedy King Integration Test Suite', () => {
         );
       }
     });
+
+    it('credits YARO wallet on ROUND_WIN events from Cocos WebSocket settlement and emits OPEN_RECHARGE on RECHARGE_REQUEST', async () => {
+      apiUtil.post.mockResolvedValueOnce({
+        status: 200,
+        data: {
+          success: true,
+          data: {
+            balanceAfter: 82000,
+            transactionId: 'tx_round_win_82k',
+          },
+        },
+      });
+
+      const refreshListener = jest.fn();
+      const rechargeListener = jest.fn();
+      const unsubRefresh = gameBridge.on('WALLET_REFRESH_REQUEST', refreshListener);
+      const unsubRecharge = gameBridge.on('OPEN_RECHARGE', rechargeListener);
+
+      await act(async () => {
+        gameBridge.emit('ROUND_WIN', {
+          roundId: 2250275,
+          wonAmount: 18000,
+          balance: 82000,
+        });
+      });
+
+      expect(apiUtil.post).toHaveBeenCalledWith(
+        '/games/session/sess_live_123/payout',
+        expect.objectContaining({
+          gameId: 'greedy-king',
+          roundNumber: 2250275,
+          winAmount: 18000,
+          idempotencyKey: 'gk_win_sess_live_123_r2250275_18000',
+        })
+      );
+      expect(refreshListener).toHaveBeenCalledWith(
+        expect.objectContaining({ balanceAfter: 82000, winAmount: 18000 }),
+        expect.anything()
+      );
+
+      act(() => {
+        gameBridge.emit('RECHARGE_REQUEST', { source: 'greedy-king-cocos' });
+      });
+      expect(rechargeListener).toHaveBeenCalledTimes(1);
+
+      unsubRefresh();
+      unsubRecharge();
+    });
   });
 });

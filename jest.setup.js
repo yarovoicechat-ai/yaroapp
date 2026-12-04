@@ -49,3 +49,11 @@ jest.mock('react-native-image-picker', () => ({
   launchCamera: jest.fn(),
   launchImageLibrary: jest.fn(),
 }));
+jest.mock('react-native-device-info', () => ({
+  getUniqueId: jest.fn(async () => 'test-device-id'),
+  getUniqueIdSync: jest.fn(() => 'test-device-id'),
+  getModel: jest.fn(() => 'TestDevice'),
+  getSystemVersion: jest.fn(() => '14'),
+  getVersion: jest.fn(() => '1.0.0'),
+  getBuildNumber: jest.fn(() => '1'),
+}));

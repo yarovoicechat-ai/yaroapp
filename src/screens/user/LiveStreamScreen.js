@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -41,6 +41,10 @@ import LiveGiftTrayModal from '../../components/live/LiveGiftTrayModal';
 import LiveToolsBottomSheet from '../../components/live/LiveToolsBottomSheet';
 import LiveGamesModal from '../../components/live/LiveGamesModal';
 import LiveRoomGameView from '../../components/live/LiveRoomGameView';
+import { GameContainer } from '../../components/game/GameContainer';
+import { gameSessionManager } from '../../components/game/GameSessionManager';
+import { gameBridge } from '../../components/game/GameBridge';
+import { AuthContext } from '../../context/AuthProvider';
 import LiveChatInputModal from '../../components/live/LiveChatInputModal';
 import LiveConnectionSheet from '../../components/live/LiveConnectionSheet';
 import LiveRechargeSheet from '../../components/live/LiveRechargeSheet';
@@ -77,6 +81,7 @@ export default function LiveStreamScreen({ navigation, route }) {
     await arReleaseRef.current;
   };
   const insets = useSafeAreaInsets();
+  const { user, profile, updateDiamonds, fetchUserProfile } = useContext(AuthContext) || {};
   const { activeRoom, leaveRoom } = useVoiceRoom();
   const roomId = route.params?.roomId || route.params?.room?._id || route.params?.room?.id;
   const [room, setRoom] = useState(route.params?.room || {});
@@ -119,6 +124,64 @@ export default function LiveStreamScreen({ navigation, route }) {
   const [gamesModalVisible, setGamesModalVisible] = useState(false);
   const [activeGame, setActiveGame] = useState(null);
   const [isGameMinimized, setIsGameMinimized] = useState(false);
+  const [isGameFullscreen, setIsGameFullscreen] = useState(false);
+  const [activeGameSessionUrl, setActiveGameSessionUrl] = useState('');
+  const [activeGameSessionId, setActiveGameSessionId] = useState('');
+  const [activeGameTicket, setActiveGameTicket] = useState('');
+
+  const handleSelectGame = async (game) => {
+    setGamesModalVisible(false);
+    try {
+      const targetRoomId = String(roomId || room?._id || room?.id || 'live_room');
+      const result = await gameSessionManager.launchGame({
+        game,
+        roomId: targetRoomId,
+        currentUser: user || { id: profile?._id || 'guest', name: profile?.name || 'Player' },
+      });
+      if (result.success && result.sessionUrl) {
+        setActiveGame(game);
+        setActiveGameSessionUrl(result.sessionUrl);
+        setActiveGameSessionId(gameSessionManager.getSessionId());
+        setActiveGameTicket(gameSessionManager.getLaunchTicket());
+        setIsGameMinimized(false);
+        setIsGameFullscreen(false);
+      } else {
+        AlertService.show('Game Launch Error', result.error || 'Failed to start game session', 'error');
+      }
+    } catch (err) {
+      AlertService.show('Game Error', err?.message || 'Could not launch game', 'error');
+    }
+  };
+
+  const handleCloseGame = async () => {
+    try {
+      await gameSessionManager.exitGame();
+    } catch {}
+    setActiveGame(null);
+    setActiveGameSessionUrl('');
+    setActiveGameSessionId('');
+    setActiveGameTicket('');
+    setIsGameMinimized(false);
+    setIsGameFullscreen(false);
+  };
+
+  useEffect(() => {
+    const unsubWallet = gameBridge.on('WALLET_REFRESH_REQUEST', payload => {
+      if (typeof payload?.balanceAfter === 'number') {
+        setCoinBalance(payload.balanceAfter);
+        updateDiamonds?.(payload.balanceAfter);
+      }
+      fetchUserProfile?.();
+    });
+    const unsubRecharge = gameBridge.on('OPEN_RECHARGE', () => {
+      setIsGameMinimized(true);
+      setRechargeVisible(true);
+    });
+    return () => {
+      unsubWallet();
+      unsubRecharge();
+    };
+  }, [fetchUserProfile, updateDiamonds]);
 
   // PK Battle State - Default is false (active only during PK match)
   const [isPK, setIsPK] = useState(
@@ -209,7 +272,7 @@ export default function LiveStreamScreen({ navigation, route }) {
     try {
       const response = await apiUtil.get('/user/profile');
       const profile = response.data?.data?.user || response.data?.data;
-      setCoinBalance(Number(profile?.coins ?? profile?.diamonds ?? 0));
+      setCoinBalance(Number(profile?.diamonds ?? profile?.coins ?? 0));
     } catch (_) { /* Keep the last confirmed balance while offline. */ }
   };
   const openRecharge = () => {
@@ -1065,39 +1128,55 @@ export default function LiveStreamScreen({ navigation, route }) {
         </View>
       )}
 
-      {/* 6. Lower Content OR Half-Screen Live Game */}
+      {/* 6. Lower Content OR Half-Screen / Fullscreen Live Game */}
       {isHalfScreenGame ? (
-        <View style={[styles.gameAreaContainer, { height: height * 0.58 }]}>
-          <LiveRoomGameView
-            game={activeGame}
-            onClose={() => {
-              setActiveGame(null);
-              setIsGameMinimized(false);
-            }}
-            onMinimize={() => {
-              setActiveGame(null);
-              setIsGameMinimized(false);
-            }}
-            coinBalance={coinBalance}
-            onUpdateCoinBalance={newBal => setCoinBalance(newBal)}
-            onRecharge={openRecharge}
-            onEmitGameWin={(amount, gameName) => {
-              const winMsg = {
-                id: 'game_win_' + Date.now(),
-                senderId: 'game_system',
-                senderName: 'Game Master',
-                text: `🎉 Won ${amount.toLocaleString()} coins in ${gameName}!`,
-                avatar: null,
-                color: '#FFD700',
-              };
-              setMessages(prev => [...prev.slice(-40), winMsg]);
-              getSocket()?.emit('live:chat_message', {
-                roomId,
-                text: `🎉 Won ${amount.toLocaleString()} coins in ${gameName}!`,
-                type: 'game_win',
-              });
-            }}
-          />
+        <View
+          style={
+            isGameFullscreen
+              ? StyleSheet.absoluteFillObject
+              : [styles.gameAreaContainer, { height: height * 0.62 }]
+          }
+        >
+          {activeGameSessionUrl ? (
+            <GameContainer
+              game={activeGame}
+              sessionUrl={activeGameSessionUrl}
+              sessionId={activeGameSessionId}
+              ticket={activeGameTicket}
+              coinsBalance={Number(user?.diamonds ?? coinBalance ?? 0)}
+              isFullscreen={isGameFullscreen}
+              onToggleFullscreen={() => setIsGameFullscreen(prev => !prev)}
+              onClose={handleCloseGame}
+              onMinimize={() => setIsGameMinimized(true)}
+              onRecharge={openRecharge}
+              onRefreshBalance={refreshBalance}
+            />
+          ) : (
+            <LiveRoomGameView
+              game={activeGame}
+              onClose={handleCloseGame}
+              onMinimize={() => setIsGameMinimized(true)}
+              coinBalance={coinBalance}
+              onUpdateCoinBalance={newBal => setCoinBalance(newBal)}
+              onRecharge={openRecharge}
+              onEmitGameWin={(amount, gameName) => {
+                const winMsg = {
+                  id: 'game_win_' + Date.now(),
+                  senderId: 'game_system',
+                  senderName: 'Game Master',
+                  text: `🎉 Won ${amount.toLocaleString()} coins in ${gameName}!`,
+                  avatar: null,
+                  color: '#FFD700',
+                };
+                setMessages(prev => [...prev.slice(-40), winMsg]);
+                getSocket()?.emit('live:chat_message', {
+                  roomId,
+                  text: `🎉 Won ${amount.toLocaleString()} coins in ${gameName}!`,
+                  type: 'game_win',
+                });
+              }}
+            />
+          )}
         </View>
       ) : (
         <>
@@ -1120,10 +1199,8 @@ export default function LiveStreamScreen({ navigation, route }) {
 
             {/* Dual Carousel Banner: Event + Direct Game (User Video Specification) */}
             <FloatingGameBannerWidget
-              onSelectGame={game => {
-                setActiveGame(game);
-                setIsGameMinimized(false);
-              }}
+              roomType="live"
+              onSelectGame={handleSelectGame}
               style={styles.floatingGameBannerLive}
             />
           </View>
@@ -1193,11 +1270,8 @@ export default function LiveStreamScreen({ navigation, route }) {
       <LiveGamesModal
         visible={gamesModalVisible}
         onClose={() => setGamesModalVisible(false)}
-        onSelectGame={game => {
-          setActiveGame(game);
-          setIsGameMinimized(false);
-        }}
-        coinBalance={coinBalance}
+        onSelectGame={handleSelectGame}
+        coinBalance={Number(user?.diamonds ?? coinBalance ?? 0)}
         onRecharge={openRecharge}
         bottomPadding={insets.bottom}
         roomType="live"
@@ -1266,6 +1340,34 @@ export default function LiveStreamScreen({ navigation, route }) {
         });
       }} />
       <GiftAnimationEngine animation={giftQueue.activeAnimation} onAnimationComplete={giftQueue.completeAnimation} fullScreen />
+
+      {/* Floating Mini Game Pill when minimized */}
+      {Boolean(activeGame && isGameMinimized) && (
+        <TouchableOpacity
+          style={[styles.floatingMiniGamePill, { bottom: insets.bottom + 80 }]}
+          activeOpacity={0.85}
+          onPress={() => setIsGameMinimized(false)}
+        >
+          <LinearGradient
+            colors={['#FF1493', '#8B5CF6']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.miniGameGradient}
+          >
+            <View style={styles.miniGameLiveDot} />
+            <MaterialCommunityIcons name="crown" size={16} color="#FFD700" />
+            <Text style={styles.miniGameText} numberOfLines={1}>
+              {activeGame?.title || 'Greedy King'}
+            </Text>
+            <TouchableOpacity
+              onPress={handleCloseGame}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <MaterialCommunityIcons name="close-circle" size={16} color="rgba(255, 255, 255, 0.85)" />
+            </TouchableOpacity>
+          </LinearGradient>
+        </TouchableOpacity>
+      )}
 
       {/* 10. Live Ended Summary Modal */}
       <LiveEndSummaryModal

@@ -49,6 +49,7 @@ export class GameSessionManager {
   private stateListeners: Set<StateChangeListener> = new Set();
   private appStateSubscription: any = null;
   private bridgeUnsubscribers: (() => void)[] = [];
+  private betQueue: Promise<void> = Promise.resolve();
 
   constructor() {
     this.setupAppStateListener();
@@ -193,55 +194,63 @@ export class GameSessionManager {
       }
     });
 
-    // BET_REQUEST: Authoritative YARO Wallet Debit (MANDATORY FINANCIAL CHECK)
+    // BET_REQUEST: Authoritative YARO Wallet Debit (queued sequentially so rapid taps never collide)
     const unsubBet = gameBridge.on<{
       spotId: string;
       amount: number;
       playerId?: string;
       reqId?: string;
-    }>('BET_REQUEST', async payload => {
+    }>('BET_REQUEST', payload => {
       if (!payload?.amount || !this.sessionId) return;
+      const sessionIdSnapshot = this.sessionId;
       const amount = Number(payload.amount);
       const spotId = payload.spotId || 'general';
-      const idempotencyKey = payload.reqId || `gk_bet_${this.sessionId}_${Date.now()}_${spotId}`;
+      const idempotencyKey =
+        payload.reqId ||
+        `gk_bet_${sessionIdSnapshot}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}_${spotId}`;
 
-      try {
-        const res = await apiUtil.post(`/games/session/${this.sessionId}/bet`, {
-          gameId: this.activeGame?.gameId || 'greedy-king',
-          amount,
-          betTarget: spotId,
-          idempotencyKey,
+      this.betQueue = this.betQueue
+        .catch(() => {})
+        .then(async () => {
+          if (!this.sessionId || this.sessionId !== sessionIdSnapshot) return;
+          try {
+            const res = await apiUtil.post(`/games/session/${sessionIdSnapshot}/bet`, {
+              gameId: this.activeGame?.gameId || 'greedy-king',
+              amount,
+              betTarget: spotId,
+              idempotencyKey,
+            });
+
+            const data = res?.data?.data || res?.data;
+            if (data?.success || res?.status === 200) {
+              const balanceAfter = data?.balanceAfter;
+              const txId = data?.transactionId;
+
+              // Notify Cocos WebView of successful authoritative debit
+              gameBridge.sendToCocos('UPDATE_SETTINGS' as any, {
+                action: 'BET_CONFIRMED',
+                spotId,
+                amount,
+                balanceAfter,
+                transactionId: txId,
+              });
+
+              // Trigger balance refresh across VoiceRoom and wallet displays
+              gameBridge.emit('WALLET_REFRESH_REQUEST', { balanceAfter });
+            } else {
+              throw new Error(data?.message || 'Debit failed');
+            }
+          } catch (err: any) {
+            const errMsg = err?.response?.data?.message || err?.message || 'Insufficient Coins';
+            console.warn('[GameSessionManager] Wallet debit rejected:', errMsg);
+            gameBridge.sendToCocos('UPDATE_SETTINGS' as any, {
+              action: 'BET_REJECTED',
+              spotId,
+              amount,
+              error: errMsg,
+            });
+          }
         });
-
-        const data = res?.data?.data || res?.data;
-        if (data?.success || res?.status === 200) {
-          const balanceAfter = data?.balanceAfter;
-          const txId = data?.transactionId;
-
-          // Notify Cocos WebView of successful authoritative debit
-          gameBridge.sendToCocos('UPDATE_SETTINGS' as any, {
-            action: 'BET_CONFIRMED',
-            spotId,
-            amount,
-            balanceAfter,
-            transactionId: txId,
-          });
-
-          // Trigger balance refresh across VoiceRoom and wallet displays
-          gameBridge.emit('WALLET_REFRESH_REQUEST', { balanceAfter });
-        } else {
-          throw new Error(data?.message || 'Debit failed');
-        }
-      } catch (err: any) {
-        const errMsg = err?.response?.data?.message || err?.message || 'Insufficient Coins';
-        console.warn('[GameSessionManager] Wallet debit rejected:', errMsg);
-        gameBridge.sendToCocos('UPDATE_SETTINGS' as any, {
-          action: 'BET_REJECTED',
-          spotId,
-          amount,
-          error: errMsg,
-        });
-      }
     });
 
     // WIN_PAYOUT & ROUND_WIN: Authoritative Winning Coins Payout to YARO Wallet (CRITICAL FINANCIAL CREDIT)

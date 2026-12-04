@@ -43,7 +43,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
   const [isMuted] = useState(true); // Default game audio to muted so Agora voice is uninterrupted
   const [dimensions, setDimensions] = useState({
     width: Dimensions.get('window').width,
-    height: Math.round(Dimensions.get('window').height * 0.92),
+    height: Math.round(Dimensions.get('window').height * 0.75),
   });
 
   // Handle hardware Back button on Android

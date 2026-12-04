@@ -262,6 +262,7 @@ apiUtil.interceptors.response.use(
     const reqUrl = String(error.config?.url || '').toLowerCase();
     const isBackgroundOrRoomApi =
       Boolean(error.config?.suppressGlobalError) ||
+      reqUrl.includes('/games/session/') ||
       reqUrl.includes('/tasks/') ||
       reqUrl.includes('/mic-heartbeat') ||
       reqUrl.includes('/fan-club/') ||

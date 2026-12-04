@@ -1140,7 +1140,7 @@ export default function LiveStreamScreen({ navigation, route }) {
             style={
               isGameFullscreen
                 ? StyleSheet.absoluteFillObject
-                : [styles.gameAreaContainer, { height: Math.round(height * 0.92), borderTopLeftRadius: 14, borderTopRightRadius: 14, overflow: 'hidden' }]
+                : [styles.gameAreaContainer, { height: Math.round(height * 0.75), borderTopLeftRadius: 14, borderTopRightRadius: 14, overflow: 'hidden' }]
             }
           >
             {activeGameSessionUrl ? (

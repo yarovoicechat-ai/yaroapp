@@ -6867,7 +6867,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    height: Math.round(Dimensions.get('window').height * 0.92),
+    height: Math.round(Dimensions.get('window').height * 0.75),
     backgroundColor: '#0B0716',
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,

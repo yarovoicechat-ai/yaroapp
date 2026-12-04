@@ -43,7 +43,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
   const [isMuted] = useState(true); // Default game audio to muted so Agora voice is uninterrupted
   const [dimensions, setDimensions] = useState({
     width: Dimensions.get('window').width,
-    height: Math.round(Dimensions.get('window').height * 0.82),
+    height: Math.round(Dimensions.get('window').height * 0.92),
   });
 
   // Handle hardware Back button on Android
@@ -80,7 +80,9 @@ export const GameContainer: React.FC<GameContainerProps> = ({
       onLayout={onLayout}
       style={[
         styles.container,
-        isFullscreen ? [styles.fullscreen, { paddingTop: insets.top }] : styles.halfScreen,
+        isFullscreen
+          ? [styles.fullscreen, { paddingTop: insets.top, paddingBottom: insets.bottom }]
+          : [styles.halfScreen, { paddingBottom: insets.bottom }],
       ]}
     >
       {/* Pure Cocos Creator WebView - No native header bar */}
@@ -115,8 +117,8 @@ const styles = StyleSheet.create({
   halfScreen: {
     flex: 1,
     width: '100%',
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
   },
   fullscreen: {
     ...StyleSheet.absoluteFillObject,

@@ -206,7 +206,7 @@ export default function CoinSellerScreen() {
         AlertService.showError('Not Found', res?.data?.message || 'Account not found');
       }
     } catch (e) {
-      AlertService.showError('Check Failed', e?.response?.data?.message || 'Account not found');
+      AlertService.showError('Check Failed', e?.response?.data?.message || e?.message || 'Account not found');
     } finally {
       setCheckingTarget(false);
     }
@@ -214,12 +214,13 @@ export default function CoinSellerScreen() {
 
   const handleTransfer = async () => {
     const cleanId = transferUserId.trim();
-    const numAmt = parseInt(transferAmount, 10);
+    const cleanAmountStr = transferAmount.replace(/,/g, '').trim();
+    const numAmt = parseInt(cleanAmountStr, 10);
     if (!cleanId) {
       AlertService.showError('Required', 'Please input the user id.');
       return;
     }
-    if (isNaN(numAmt) || numAmt < 1 || String(numAmt) !== transferAmount.trim()) {
+    if (isNaN(numAmt) || numAmt < 1 || !/^\d+$/.test(cleanAmountStr)) {
       AlertService.showError('Invalid Amount', 'Please enter a whole integer multiple of 1.');
       return;
     }
@@ -258,7 +259,7 @@ export default function CoinSellerScreen() {
           fetchUserProfile?.();
         }
       } catch (e) {
-        AlertService.showError('Transfer Failed', e?.response?.data?.message || 'Could not transfer coins');
+        AlertService.showError('Transfer Failed', e?.response?.data?.message || e?.message || 'Could not transfer coins');
       } finally {
         setTransferring(false);
       }
@@ -313,7 +314,7 @@ export default function CoinSellerScreen() {
         fetchUserProfile?.();
       }
     } catch (e) {
-      AlertService.showError('Exchange Failed', e?.response?.data?.message || 'Could not exchange beans');
+      AlertService.showError('Exchange Failed', e?.response?.data?.message || e?.message || 'Could not exchange beans');
     } finally {
       setExchanging(false);
     }

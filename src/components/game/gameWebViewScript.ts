@@ -40,31 +40,44 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
   window.formatCompactBalance = function(balance) {
     var num = Math.floor(Number(balance) || 0);
     if (!isFinite(num) || num < 0) return '0';
-    if (num >= 1e15) return (num / 1e15).toFixed(1).replace(/\.0$/, '') + 'Q';
-    if (num >= 1e12) return (num / 1e12).toFixed(1).replace(/\.0$/, '') + 'T';
-    if (num >= 1e9) return (num / 1e9).toFixed(1).replace(/\.0$/, '') + 'B';
+    if (num >= 999.9e12) return '999T+';
+    if (num >= 1e12) {
+      var t = num / 1e12;
+      return (t >= 100 ? Math.floor(t) : t.toFixed(1).replace(/\.0$/, '')) + 'T';
+    }
+    if (num >= 1e9) {
+      var b = num / 1e9;
+      return (b >= 100 ? Math.floor(b) : b.toFixed(1).replace(/\.0$/, '')) + 'B';
+    }
     return num.toLocaleString();
   };
 
   window.clampTopBalanceLabel = function(ui) {
     if (!ui) return;
-    var applyLabelClamp = function(lbl) {
+    var applyLabelClamp = function(lbl, xPos, w) {
       if (!lbl) return;
       try {
         lbl.enableWrapText = false;
         // Cocos Label.Overflow.SHRINK === 3
         lbl.overflow = 3;
+        lbl.fontSize = 18;
+        lbl.lineHeight = 22;
+        lbl.horizontalAlign = 1;
+        lbl.verticalAlign = 1;
+        if (typeof xPos === 'number' && lbl.node) {
+          lbl.node.setPosition(xPos, 0, 0);
+        }
         var ut = lbl.node && lbl.node.getComponent && lbl.node.getComponent('cc.UITransform');
-        if (ut && ut.setContentSize) ut.setContentSize(128, 36);
+        if (ut && ut.setContentSize) ut.setContentSize(w || 78, 32);
       } catch (e) {}
     };
     applyLabelClamp(ui.balanceLabel);
-    applyLabelClamp(ui._topBalanceLabel);
-    if (!ui._topBalanceLabel && ui.node) {
+    applyLabelClamp(ui._topBalanceLabel, 16, 78);
+    if (ui.node) {
       var pill = ui.node.getChildByName('pill_coins_bg');
       var topLbl = pill && pill.getChildByName('TopBalanceLabel');
       var comp = topLbl && topLbl.getComponent && topLbl.getComponent('cc.Label');
-      if (comp) applyLabelClamp(comp);
+      if (comp) applyLabelClamp(comp, 16, 78);
     }
   };
 
@@ -121,10 +134,10 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
         window.cc.view.setDesignResolutionSize(720, 1280, 4);
       } catch (e) {}
     }
+    window.dispatchEvent(new Event('resize'));
     if (window.gameManager && typeof window.gameManager._layoutForViewport === 'function') {
       try { window.gameManager._layoutForViewport(); } catch (e) {}
     }
-    window.dispatchEvent(new Event('resize'));
   };
 
   var ccPollTimer = setInterval(function() {
@@ -195,36 +208,118 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
             var visibleSize = window.cc.view.getVisibleSize();
             var halfH = visibleSize.height / 2;
 
-            // Keep TopBar (Sound, Trophy, Logo, Clock, Help) at top, and place Coin Pill + '+' right below Clock/Help so nothing overlaps
+            // Fill full viewport height so there are no dark gaps above/below stage curtains
+            var bgNode = canvas.getChildByName('Background');
+            if (bgNode) {
+              bgNode.setPosition(0, 0, 0);
+              var bgScale = Math.max(1, visibleSize.height / 1280, visibleSize.width / 720);
+              bgNode.setScale(bgScale, bgScale, 1);
+            }
+
+            // 1. Keep TopBar (Sound, Trophy, Logo, Clock, Help) cleanly below top edge
             var topBar = canvas.getChildByName('TopBar');
-            if (topBar) topBar.setPosition(0, halfH - 42, 0);
+            if (topBar) {
+              topBar.setPosition(0, halfH - 58, 0);
+              var logoNode = topBar.getChildByName('GameLogo');
+              if (logoNode) {
+                logoNode.setPosition(0, 4, 0);
+                logoNode.setScale(0.92, 0.92, 1);
+              }
+            }
 
+            // 2. Place Coin Pill + '+' right below Clock/Help so nothing overlaps TopBar or Logo
+            var pillCoinsY = halfH - 118;
             var pillCoins = canvas.getChildByName('pill_coins_bg');
-            if (pillCoins) pillCoins.setPosition(246, halfH - 102, 0);
+            if (pillCoins) {
+              pillCoins.active = true;
+              pillCoins.setPosition(246, pillCoinsY, 0);
+              pillCoins.setScale(0.94, 0.94, 1);
+            }
             var btnPlus = canvas.getChildByName('btn_plus_green');
-            if (btnPlus) btnPlus.setPosition(320, halfH - 101, 0);
+            if (btnPlus) {
+              btnPlus.active = true;
+              btnPlus.setPosition(320, pillCoinsY + 1, 0);
+              btnPlus.setScale(0.94, 0.94, 1);
+            }
+            if (this.ui) {
+              window.clampTopBalanceLabel(this.ui);
+            }
 
-            // Ensure ResultPanel (BET / TOTAL BET / WIN) and Choose Chip clear the bottom edge safely
+            // 3. Hide stray static res_pizza sprite on Canvas so it never floats over ResultPanel
+            var resPizza = canvas.getChildByName('res_pizza');
+            if (resPizza) resPizza.active = false;
+
+            // 4. Show HistoryBar (Result row + 8 recent winning badges) cleanly at the bottom
+            var historyBar = canvas.getChildByName('HistoryBar') || (this.ui ? this.ui.historyContainer : null);
+            var historyY = -halfH + 92;
+            if (historyBar) {
+              historyBar.active = true;
+              historyBar.setPosition(0, historyY, 0);
+              historyBar.setScale(1, 1, 1);
+              var hIcon = historyBar.getChildByName('HIcon');
+              if (hIcon) hIcon.setPosition(-284, -45, 0);
+              for (var hi = 0; hi < 8; hi++) {
+                var hb = historyBar.getChildByName('HistoryBadge_' + hi);
+                if (hb) hb.setPosition(-218 + hi * 64, -45, 0);
+              }
+              var hArrow = historyBar.getChildByName('HistoryArrowBtn');
+              if (hArrow) {
+                hArrow.setPosition(298, -45, 0);
+                if (!hArrow.__YARO_HIST_WIRED__ && this.ui && typeof this.ui.showHistoryModal === 'function') {
+                  hArrow.__YARO_HIST_WIRED__ = true;
+                  var mgrRef = this;
+                  hArrow.on('touch-end', function() {
+                    mgrRef.ui.showHistoryModal(mgrRef._history || []);
+                  });
+                }
+              }
+            }
+
+            // 5. ResultPanel (BET / TOTAL BET / WIN) right above HistoryBar
             var resultPanel = canvas.getChildByName('ResultPanel');
-            var rpY = -halfH + 62;
-            if (resultPanel) resultPanel.setPosition(0, rpY, 0);
+            var rpY = -halfH + 170;
+            if (resultPanel) {
+              resultPanel.active = true;
+              resultPanel.setPosition(0, rpY, 0);
+              var rpUt = resultPanel.getComponent && resultPanel.getComponent('cc.UITransform');
+              if (rpUt && rpUt.setContentSize) {
+                rpUt.setContentSize(690, 104);
+                rpUt.setAnchorPoint(0.5, 0.5);
+              }
+            }
 
+            // 6. Choose Chip Frame & chips right above ResultPanel
             var chipFrame = canvas.getChildByName('choose_chip_frame');
             var chipTitle = canvas.getChildByName('choose_chip_title');
-            var chipFrameY = rpY + 114;
+            var chipFrameY = -halfH + 300;
+            this.__YARO_CHIP_Y__ = chipFrameY;
             if (chipFrame) chipFrame.setPosition(0, chipFrameY, 0);
             if (chipTitle) chipTitle.setPosition(0, chipFrameY + 68, 0);
-            ['chip_50','chip_100','chip_500','chip_1k','chip_5k','chip_10k','chip_50k','chip_100k','chip_500k','chip_1m','chip_5m'].forEach(function(cn) {
-              var chipNode = canvas.getChildByName(cn) || (chipFrame ? chipFrame.getChildByName(cn) : null);
-              if (chipNode) chipNode.setPosition(chipNode.position.x, chipFrameY, 0);
-            });
 
-            // Re-fit Wheel cleanly between Coin Pill bottom (halfH - 136) and Choose Chip top (chipFrameY + 76)
-            var topLimit = halfH - 136;
-            var bottomLimit = chipFrameY + 76;
-            var availableH = Math.max(380, topLimit - bottomLimit);
-            var wheelCenterY = (topLimit + bottomLimit) / 2;
-            var wheelScale = Math.min(0.92, Math.max(0.65, (availableH - 10) / 660));
+            var selIdx = this.chipSelector && typeof this.chipSelector._selectedIndex === 'number'
+              ? this.chipSelector._selectedIndex
+              : 0;
+            var chipNames = ['chip_50','chip_100','chip_500','chip_1k','chip_5k','chip_10k','chip_50k','chip_100k','chip_500k','chip_1m','chip_5m'];
+            chipNames.forEach(function(cn, idx) {
+              var chipNode = canvas.getChildByName(cn) || (chipFrame ? chipFrame.getChildByName(cn) : null);
+              if (chipNode) {
+                var isSel = this.chipSelector && this.chipSelector.chipNodes
+                  ? this.chipSelector.chipNodes[selIdx] === chipNode
+                  : idx === selIdx;
+                chipNode.setPosition(chipNode.position.x, chipFrameY + (isSel ? 8 : 0), 0);
+              }
+            }, this);
+            if (this.chipSelector && this.chipSelector._glowNode && this.chipSelector.chipNodes && this.chipSelector.chipNodes[selIdx]) {
+              var curSel = this.chipSelector.chipNodes[selIdx];
+              this.chipSelector._glowNode.setPosition(curSel.position.x, chipFrameY + 8, 0);
+            }
+
+            // 7. Scale & center Ferris Wheel to fill space cleanly between TopBar/Logo and ChooseChip
+            var topLimit = halfH - 110;
+            var bottomLimit = chipFrameY + 95;
+            var availableH = Math.max(360, topLimit - bottomLimit);
+            var wheelScale = Math.min(1.06, Math.max(0.55, (availableH - 24) / 723));
+            var wheelCenterY = (topLimit + bottomLimit) / 2 + 21 * wheelScale;
 
             var wheelBase = canvas.getChildByName('wheel_base');
             if (wheelBase) { wheelBase.setPosition(0, wheelCenterY, 0); wheelBase.setScale(wheelScale, wheelScale, 1); }
@@ -236,6 +331,9 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
             if (pLeft) { pLeft.setPosition(-244 * wheelScale, wheelCenterY - 267 * wheelScale, 0); pLeft.setScale(wheelScale, wheelScale, 1); }
             var pRight = canvas.getChildByName('PillarRight');
             if (pRight) { pRight.setPosition(244 * wheelScale, wheelCenterY - 267 * wheelScale, 0); pRight.setScale(-wheelScale, wheelScale, 1); }
+            if (this._glowHaloNode) {
+              this._glowHaloNode.setScale(wheelScale, wheelScale, 1);
+            }
 
             var spotDefs = [
               { id: 'burger', angle: 90 },
@@ -255,6 +353,9 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
               var yc = wheelCenterY + radius * Math.sin(rad);
               var spot = self.bettingSpots ? self.bettingSpots.find(function(s) { return s && s.spotId === def.id; }) : null;
               if (spot) {
+                if (spot._baseScale && spot._baseScale.set) {
+                  spot._baseScale.set(wheelScale, wheelScale, 1);
+                }
                 if (spot.cardBg) { spot.cardBg.setPosition(xc, yc, 0); spot.cardBg.setScale(wheelScale, wheelScale, 1); }
                 if (spot.iconNode) { spot.iconNode.setPosition(xc, yc + 24 * wheelScale, 0); spot.iconNode.setScale(wheelScale, wheelScale, 1); }
                 var lbl = canvas.getChildByName('label_' + def.id);
@@ -263,10 +364,68 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
                 if (spot.betBadge) { spot.betBadge.setPosition(xc, yc + 76 * wheelScale, 0); spot.betBadge.setScale(wheelScale, wheelScale, 1); }
               }
             });
+
+            this.__YARO_TARGETS__ = {
+              pillY: pillCoinsY,
+              rpY: rpY
+            };
           }
         } catch (e) {}
       };
       try { gm._layoutForViewport(); } catch (e) {}
+    }
+
+    // Wrap ChipSelector._updateChipVisuals so tapping a chip preserves dynamic chipFrameY instead of jumping to -318
+    if (gm.chipSelector && typeof gm.chipSelector._updateChipVisuals === 'function' && !gm.chipSelector.__YARO_CHIPS_WRAPPED__) {
+      gm.chipSelector.__YARO_CHIPS_WRAPPED__ = true;
+      var origChipVisuals = gm.chipSelector._updateChipVisuals;
+      gm.chipSelector._updateChipVisuals = function() {
+        origChipVisuals.apply(this, arguments);
+        try {
+          var targetBaseY = typeof gm.__YARO_CHIP_Y__ === 'number' ? gm.__YARO_CHIP_Y__ : -318;
+          var nodes = this.chipNodes || [];
+          for (var ci = 0; ci < nodes.length; ci++) {
+            var cn = nodes[ci];
+            if (!cn) continue;
+            var isSel = ci === this._selectedIndex;
+            if (window.cc && window.cc.Tween) {
+              window.cc.Tween.stopAllByTarget(cn);
+            }
+            cn.setPosition(cn.position.x, targetBaseY + (isSel ? 8 : 0), 0);
+            var sc = isSel ? 1.15 : 0.96;
+            cn.setScale(sc, sc, 1);
+          }
+          if (this._glowNode && nodes[this._selectedIndex]) {
+            this._glowNode.setPosition(nodes[this._selectedIndex].position.x, targetBaseY + 8, 0);
+          }
+        } catch (e) {}
+      };
+      try { gm.chipSelector._updateChipVisuals(); } catch (e) {}
+    }
+
+    // Guard per-frame against index.js's 250ms layoutInterval overwriting Coin Pill / HistoryBar / Wheel
+    if (typeof gm.update === 'function' && !gm.__YARO_UPDATE_WRAPPED__) {
+      gm.__YARO_UPDATE_WRAPPED__ = true;
+      var origUpdate = gm.update;
+      gm.update = function() {
+        origUpdate.apply(this, arguments);
+        try {
+          var canvas = this.node;
+          var targets = this.__YARO_TARGETS__;
+          if (canvas && targets) {
+            var pc = canvas.getChildByName('pill_coins_bg');
+            var hb = canvas.getChildByName('HistoryBar') || (this.ui ? this.ui.historyContainer : null);
+            var rp = canvas.getChildByName('ResultPanel');
+            var needsRelayout =
+              (pc && Math.abs(pc.position.y - targets.pillY) > 1.5) ||
+              (hb && !hb.active) ||
+              (rp && Math.abs(rp.position.y - targets.rpY) > 1.5);
+            if (needsRelayout && typeof this._layoutForViewport === 'function') {
+              this._layoutForViewport();
+            }
+          }
+        } catch (e) {}
+      };
     }
 
     if (!initialBalanceSynced && typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number') {
@@ -274,7 +433,16 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       window.syncCocosBalance(window.__YARO_AUTHORITATIVE_BALANCE__);
     }
 
-    if (gm.__YARO_SPOT_WRAPPED__ && gm.__YARO_RECHARGE_WRAPPED__ && gm.__YARO_LAYOUT_WRAPPED__ && gm.ui && gm.ui.__YARO_FMT_WRAPPED__) {
+    if (
+      gm.__YARO_SPOT_WRAPPED__ &&
+      gm.__YARO_RECHARGE_WRAPPED__ &&
+      gm.__YARO_LAYOUT_WRAPPED__ &&
+      gm.__YARO_UPDATE_WRAPPED__ &&
+      gm.chipSelector &&
+      gm.chipSelector.__YARO_CHIPS_WRAPPED__ &&
+      gm.ui &&
+      gm.ui.__YARO_FMT_WRAPPED__
+    ) {
       clearInterval(mgrPollTimer);
     }
   }, 200);

@@ -216,11 +216,11 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
               bgNode.setScale(bgScale, bgScale, 1);
             }
 
-            // 1. Keep TopBar (Sound, Trophy, Logo, Clock, Help) slightly lower so Cut (X) fits cleanly above ?
+            // 1. Keep TopBar (Sound, Trophy, Logo, Clock, Help) lower so Cut (X) fits cleanly above ? with zero overlap
             var topBar = canvas.getChildByName('TopBar');
             if (topBar) {
-              topBar.setPosition(0, halfH - 86, 0);
-              topBar.setScale(0.88, 0.88, 1);
+              topBar.setPosition(0, halfH - 98, 0);
+              topBar.setScale(0.86, 0.86, 1);
               var logoNode = topBar.getChildByName('GameLogo');
               if (logoNode) {
                 logoNode.setPosition(0, 0, 0);
@@ -228,33 +228,33 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
               }
             }
 
-            // 1b. Cut / Close (X) icon right above ? (HelpBtn)
+            // 1b. Cut / Close (X) icon centered cleanly ABOVE ? (HelpBtn) with clear vertical gap
             try {
               var helpNode = topBar ? topBar.getChildByName('HelpBtn') : null;
-              var cutX = helpNode ? (topBar.position.x + helpNode.position.x * 0.88) : 275;
-              var cutY = halfH - 28;
+              var cutX = helpNode ? (topBar.position.x + helpNode.position.x * 0.86) : 275;
+              var cutY = halfH - 22;
               var cutBtn = canvas.getChildByName('YaroCutCloseBtn');
               if (!cutBtn && window.cc && window.cc.Node) {
                 cutBtn = new window.cc.Node('YaroCutCloseBtn');
                 var cutUt = cutBtn.addComponent('cc.UITransform');
-                if (cutUt && cutUt.setContentSize) cutUt.setContentSize(42, 42);
+                if (cutUt && cutUt.setContentSize) cutUt.setContentSize(38, 38);
                 var cutG = cutBtn.addComponent('cc.Graphics');
                 if (cutG && window.cc.Color) {
                   cutG.fillColor = new window.cc.Color(42, 12, 82, 235);
-                  cutG.circle(0, 0, 18);
+                  cutG.circle(0, 0, 15);
                   cutG.fill();
                   cutG.strokeColor = new window.cc.Color(255, 200, 60, 255);
-                  cutG.lineWidth = 2.5;
+                  cutG.lineWidth = 2.2;
                   cutG.stroke();
                 }
                 var cutLblNode = new window.cc.Node('XLabel');
                 var cutLblUt = cutLblNode.addComponent('cc.UITransform');
-                if (cutLblUt && cutLblUt.setContentSize) cutLblUt.setContentSize(34, 34);
+                if (cutLblUt && cutLblUt.setContentSize) cutLblUt.setContentSize(30, 30);
                 var cutLbl = cutLblNode.addComponent('cc.Label');
                 if (cutLbl && window.cc.Color) {
                   cutLbl.string = '✕';
-                  cutLbl.fontSize = 21;
-                  cutLbl.lineHeight = 24;
+                  cutLbl.fontSize = 18;
+                  cutLbl.lineHeight = 20;
                   cutLbl.isBold = true;
                   cutLbl.color = new window.cc.Color(255, 255, 255, 255);
                   cutLbl.horizontalAlign = 1;
@@ -281,7 +281,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
             } catch (cutErr) {}
 
             // 2. Make Coin Pill LARGER (1.08x) and place it LOWER below Clock/Help so nothing overlaps
-            var pillCoinsY = halfH - 152;
+            var pillCoinsY = halfH - 160;
             var pillCoins = canvas.getChildByName('pill_coins_bg');
             if (pillCoins) {
               pillCoins.active = true;
@@ -389,7 +389,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
             }
 
             // 7. Scale & strictly center Ferris Wheel + Stage + Pillars inside remaining 75% space
-            var topLimit = halfH - 135;
+            var topLimit = halfH - 145;
             var pillCoinsBottom = pillCoinsY - 42;
             var bottomLimit = chipFrameY + 90;
             var availableH = Math.max(300, topLimit - bottomLimit);

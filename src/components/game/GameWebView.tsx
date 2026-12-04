@@ -54,11 +54,16 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
       onGameReady?.();
     });
 
+    const unsubExit = gameBridge.on('GAME_EXIT', () => {
+      onClose?.();
+    });
+
     return () => {
       unsubReady();
+      unsubExit();
       gameBridge.setWebViewRef(null);
     };
-  }, [sessionId, onGameReady]);
+  }, [sessionId, onGameReady, onClose]);
 
   // Handle Mute changes
   useEffect(() => {
@@ -104,7 +109,16 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
     }
   }, []);
 
+  const loadFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
+    };
+  }, []);
+
   const handleRetry = () => {
+    if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
     setErrorState(null);
     setLoading(true);
     webViewRef.current?.reload();
@@ -123,7 +137,10 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
         `}
         onMessage={handleMessage}
         onLoadStart={() => setLoading(true)}
-        onLoadEnd={() => setLoading(false)}
+        onLoadEnd={() => {
+          if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
+          loadFallbackTimerRef.current = setTimeout(() => setLoading(false), 7500);
+        }}
         onError={(syntheticEvent) => {
           const { nativeEvent } = syntheticEvent;
           console.warn('[GameWebView] WebView error:', nativeEvent.description);
@@ -167,7 +184,7 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
         hardwareAccelerationAndroidEnabled={true}
         androidLayerType="hardware"
         originWhitelist={['*']}
-        style={styles.webView}
+        style={[styles.webView, loading && styles.hiddenWebView]}
       />
 
       {loading && !errorState && <GameLoading />}
@@ -186,11 +203,14 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#1B0938',
     overflow: 'hidden',
   },
   webView: {
     flex: 1,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#1B0938',
+  },
+  hiddenWebView: {
+    opacity: 0,
   },
 });

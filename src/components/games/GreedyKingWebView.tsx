@@ -62,11 +62,16 @@ export const GreedyKingWebView: React.FC<GreedyKingWebViewProps> = ({
       onGameReady?.();
     });
 
+    const unsubExit = gameBridge.on('GAME_EXIT', () => {
+      onClose?.();
+    });
+
     return () => {
       unsubReady();
+      unsubExit();
       gameBridge.setWebViewRef(null);
     };
-  }, [sessionId, onGameReady]);
+  }, [sessionId, onGameReady, onClose]);
 
   // Handle Mute changes
   useEffect(() => {
@@ -112,7 +117,16 @@ export const GreedyKingWebView: React.FC<GreedyKingWebViewProps> = ({
     }
   }, []);
 
+  const loadFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
+    };
+  }, []);
+
   const handleRetry = () => {
+    if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
     setErrorState(null);
     setLoading(true);
     webViewRef.current?.reload();
@@ -131,7 +145,10 @@ export const GreedyKingWebView: React.FC<GreedyKingWebViewProps> = ({
         `}
         onMessage={handleMessage}
         onLoadStart={() => setLoading(true)}
-        onLoadEnd={() => setLoading(false)}
+        onLoadEnd={() => {
+          if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
+          loadFallbackTimerRef.current = setTimeout(() => setLoading(false), 7500);
+        }}
         onError={(syntheticEvent) => {
           const { nativeEvent } = syntheticEvent;
           console.warn('[GreedyKingWebView] WebView error:', nativeEvent.description);
@@ -167,7 +184,7 @@ export const GreedyKingWebView: React.FC<GreedyKingWebViewProps> = ({
         hardwareAccelerationAndroidEnabled={true}
         androidLayerType="hardware"
         originWhitelist={TRUSTED_ORIGINS}
-        style={styles.webView}
+        style={[styles.webView, loading && styles.hiddenWebView]}
       />
 
       {loading && !errorState && <GameLoading />}
@@ -186,12 +203,15 @@ export const GreedyKingWebView: React.FC<GreedyKingWebViewProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0D0602',
+    backgroundColor: '#1B0938',
     overflow: 'hidden',
   },
   webView: {
     flex: 1,
-    backgroundColor: '#0D0602',
+    backgroundColor: '#1B0938',
+  },
+  hiddenWebView: {
+    opacity: 0,
   },
 });
 

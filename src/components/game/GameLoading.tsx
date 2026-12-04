@@ -6,13 +6,13 @@ interface GameLoadingProps {
 }
 
 export const GameLoading: React.FC<GameLoadingProps> = ({
-  message = 'Loading Cocos 3.8.x Game Engine...',
+  message = 'Loading Greedy King...',
 }) => {
   return (
     <View style={styles.container}>
-      <ActivityIndicator size="large" color="#FF007F" />
+      <ActivityIndicator size="large" color="#FFD54F" />
       <Text style={styles.message}>{message}</Text>
-      <Text style={styles.subMessage}>Connecting to verified game server...</Text>
+      <Text style={styles.subMessage}>Preparing game arena...</Text>
     </View>
   );
 };
@@ -20,7 +20,7 @@ export const GameLoading: React.FC<GameLoadingProps> = ({
 const styles = StyleSheet.create({
   container: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#0F172A',
+    backgroundColor: '#1B0938',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,

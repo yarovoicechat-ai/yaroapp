@@ -105,7 +105,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#0B0716',
+    backgroundColor: '#1B0938',
     overflow: 'hidden',
     zIndex: 100,
     elevation: 20,
@@ -127,6 +127,6 @@ const styles = StyleSheet.create({
   },
   webContainer: {
     flex: 1,
-    backgroundColor: '#0B0716',
+    backgroundColor: '#1B0938',
   },
 });

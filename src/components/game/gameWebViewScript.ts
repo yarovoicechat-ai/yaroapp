@@ -109,7 +109,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       document.body.style.margin = '0';
       document.body.style.padding = '0';
       document.body.style.overflow = 'hidden';
-      document.body.style.backgroundColor = '#0B0716';
+      document.body.style.backgroundColor = '#1B0938';
     }
     var canvas = document.getElementById('GameCanvas') || document.querySelector('canvas');
     if (canvas) {
@@ -216,20 +216,72 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
               bgNode.setScale(bgScale, bgScale, 1);
             }
 
-            // 1. Keep TopBar (Sound, Trophy, Logo, Clock, Help) proportional & unclipped inside 75% screen
+            // 1. Keep TopBar (Sound, Trophy, Logo, Clock, Help) slightly lower so Cut (X) fits cleanly above ?
             var topBar = canvas.getChildByName('TopBar');
             if (topBar) {
-              topBar.setPosition(0, halfH - 50, 0);
-              topBar.setScale(0.90, 0.90, 1);
+              topBar.setPosition(0, halfH - 86, 0);
+              topBar.setScale(0.88, 0.88, 1);
               var logoNode = topBar.getChildByName('GameLogo');
               if (logoNode) {
                 logoNode.setPosition(0, 0, 0);
-                logoNode.setScale(0.94, 0.94, 1);
+                logoNode.setScale(0.92, 0.92, 1);
               }
             }
 
+            // 1b. Cut / Close (X) icon right above ? (HelpBtn)
+            try {
+              var helpNode = topBar ? topBar.getChildByName('HelpBtn') : null;
+              var cutX = helpNode ? (topBar.position.x + helpNode.position.x * 0.88) : 275;
+              var cutY = halfH - 28;
+              var cutBtn = canvas.getChildByName('YaroCutCloseBtn');
+              if (!cutBtn && window.cc && window.cc.Node) {
+                cutBtn = new window.cc.Node('YaroCutCloseBtn');
+                var cutUt = cutBtn.addComponent('cc.UITransform');
+                if (cutUt && cutUt.setContentSize) cutUt.setContentSize(42, 42);
+                var cutG = cutBtn.addComponent('cc.Graphics');
+                if (cutG && window.cc.Color) {
+                  cutG.fillColor = new window.cc.Color(42, 12, 82, 235);
+                  cutG.circle(0, 0, 18);
+                  cutG.fill();
+                  cutG.strokeColor = new window.cc.Color(255, 200, 60, 255);
+                  cutG.lineWidth = 2.5;
+                  cutG.stroke();
+                }
+                var cutLblNode = new window.cc.Node('XLabel');
+                var cutLblUt = cutLblNode.addComponent('cc.UITransform');
+                if (cutLblUt && cutLblUt.setContentSize) cutLblUt.setContentSize(34, 34);
+                var cutLbl = cutLblNode.addComponent('cc.Label');
+                if (cutLbl && window.cc.Color) {
+                  cutLbl.string = '✕';
+                  cutLbl.fontSize = 21;
+                  cutLbl.lineHeight = 24;
+                  cutLbl.isBold = true;
+                  cutLbl.color = new window.cc.Color(255, 255, 255, 255);
+                  cutLbl.horizontalAlign = 1;
+                  cutLbl.verticalAlign = 1;
+                }
+                cutBtn.addChild(cutLblNode);
+                var uiLayer = canvas.layer || 33554432;
+                cutBtn.layer = uiLayer;
+                cutLblNode.layer = uiLayer;
+                cutBtn.on('touch-end', function(ev) {
+                  if (ev) ev.propagationStopped = true;
+                  window.sendToNative('GAME_EXIT', { source: 'greedy-king-cut' });
+                });
+                canvas.addChild(cutBtn);
+                if (topBar) {
+                  cutBtn.setSiblingIndex(topBar.getSiblingIndex() + 1);
+                }
+              }
+              if (cutBtn) {
+                cutBtn.active = true;
+                cutBtn.setPosition(cutX, cutY, 0);
+                cutBtn.setScale(1, 1, 1);
+              }
+            } catch (cutErr) {}
+
             // 2. Make Coin Pill LARGER (1.08x) and place it LOWER below Clock/Help so nothing overlaps
-            var pillCoinsY = halfH - 128;
+            var pillCoinsY = halfH - 152;
             var pillCoins = canvas.getChildByName('pill_coins_bg');
             if (pillCoins) {
               pillCoins.active = true;
@@ -250,13 +302,13 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
             var resPizza = canvas.getChildByName('res_pizza');
             if (resPizza) resPizza.active = false;
 
-            // 4. Show HistoryBar (Result row + 8 recent winning badges) scaled cleanly at the bottom
+            // 4. Show HistoryBar (Result row + 8 recent winning badges) slightly bigger at the bottom
             var historyBar = canvas.getChildByName('HistoryBar') || (this.ui ? this.ui.historyContainer : null);
-            var historyY = -halfH + 84;
+            var historyY = -halfH + 86;
             if (historyBar) {
               historyBar.active = true;
               historyBar.setPosition(0, historyY, 0);
-              historyBar.setScale(0.90, 0.90, 1);
+              historyBar.setScale(0.97, 0.97, 1);
               var hIcon = historyBar.getChildByName('HIcon');
               if (hIcon) hIcon.setPosition(-284, -45, 0);
               for (var hi = 0; hi < 8; hi++) {
@@ -276,13 +328,13 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
               }
             }
 
-            // 5. ResultPanel (BET / TOTAL BET / WIN) right above HistoryBar
+            // 5. ResultPanel (BET / TOTAL BET / WIN) slightly bigger right above HistoryBar
             var resultPanel = canvas.getChildByName('ResultPanel');
-            var rpY = -halfH + 154;
+            var rpY = -halfH + 162;
             if (resultPanel) {
               resultPanel.active = true;
               resultPanel.setPosition(0, rpY, 0);
-              resultPanel.setScale(0.90, 0.90, 1);
+              resultPanel.setScale(0.97, 0.97, 1);
               var rpUt = resultPanel.getComponent && resultPanel.getComponent('cc.UITransform');
               if (rpUt && rpUt.setContentSize) {
                 rpUt.setContentSize(690, 104);
@@ -290,21 +342,21 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
               }
             }
 
-            // 6. Choose Chip Frame & chips right above ResultPanel (all 7 visible chips fit cleanly inside frame, no side leak!)
+            // 6. Choose Chip Frame & chips slightly bigger right above ResultPanel (all 7 visible chips fit cleanly inside frame, no side leak!)
             var chipFrame = canvas.getChildByName('choose_chip_frame');
             var chipTitle = canvas.getChildByName('choose_chip_title');
-            var chipFrameY = -halfH + 266;
+            var chipFrameY = -halfH + 284;
             this.__YARO_CHIP_Y__ = chipFrameY;
             if (chipFrame) {
               chipFrame.setPosition(0, chipFrameY, 0);
-              chipFrame.setScale(0.90, 0.88, 1);
+              chipFrame.setScale(0.96, 0.95, 1);
             }
             if (chipTitle) {
-              chipTitle.setPosition(0, chipFrameY + 58, 0);
-              chipTitle.setScale(0.88, 0.88, 1);
+              chipTitle.setPosition(0, chipFrameY + 64, 0);
+              chipTitle.setScale(0.93, 0.93, 1);
             }
 
-            // Normalize chip spacing (step 78px from -234 to +234) so nothing leaks/clips outside frame edges
+            // Normalize chip spacing (step 82px from -246 to +246) so bigger chips stay cleanly inside frame edges
             var cs = this.chipSelector;
             var selIdx = cs && typeof cs._selectedIndex === 'number' ? cs._selectedIndex : 0;
             var chipList = (cs && cs.chipNodes && cs.chipNodes.length)
@@ -312,39 +364,39 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
               : ['chip_50','chip_100','chip_500','chip_1k','chip_5k','chip_10k','chip_50k','chip_100k','chip_500k','chip_1m','chip_5m']
                   .map(function(cn) { return canvas.getChildByName(cn) || (chipFrame ? chipFrame.getChildByName(cn) : null); })
                   .filter(Boolean);
-            var chipStep = 78;
-            var chipStartX = -234;
+            var chipStep = 82;
+            var chipStartX = -246;
             if (cs) {
               cs._baseX = chipList.map(function(_, idx) { return chipStartX + idx * chipStep; });
               cs._maxScroll = 0;
               var span = (chipList.length - 1) * chipStep;
-              cs._minScroll = Math.min(0, 468 - span);
+              cs._minScroll = Math.min(0, 492 - span);
             }
             var scrollOff = cs && typeof cs._scrollOffset === 'number' ? cs._scrollOffset : 0;
             chipList.forEach(function(chipNode, idx) {
               var isSel = idx === selIdx;
               var cx = chipStartX + idx * chipStep + scrollOff;
               chipNode.setPosition(cx, chipFrameY + (isSel ? 7 : 0), 0);
-              var sc = isSel ? 0.98 : 0.82;
+              var sc = isSel ? 1.06 : 0.90;
               chipNode.setScale(sc, sc, 1);
-              chipNode.active = Math.abs(cx) <= 248;
+              chipNode.active = Math.abs(cx) <= 262;
             });
             if (cs && cs._glowNode && chipList[selIdx]) {
               var curSel = chipList[selIdx];
               cs._glowNode.setPosition(curSel.position.x, chipFrameY + 7, 0);
-              cs._glowNode.setScale(0.84, 0.84, 1);
+              cs._glowNode.setScale(0.92, 0.92, 1);
               cs._glowNode.active = curSel.active;
             }
 
             // 7. Scale & strictly center Ferris Wheel + Stage + Pillars inside remaining 75% space
-            var topLimit = halfH - 102;
-            var pillCoinsBottom = pillCoinsY - 44.5;
-            var bottomLimit = chipFrameY + 84;
-            var availableH = Math.max(320, topLimit - bottomLimit);
+            var topLimit = halfH - 135;
+            var pillCoinsBottom = pillCoinsY - 42;
+            var bottomLimit = chipFrameY + 90;
+            var availableH = Math.max(300, topLimit - bottomLimit);
             var midY = (topLimit + bottomLimit) / 2;
-            var scaleByH = (availableH - 18) / 722;
-            var scaleByCoin = (pillCoinsBottom - 14 - midY) / 288;
-            var wheelScale = Math.min(0.88, Math.max(0.48, Math.min(scaleByH, scaleByCoin)));
+            var scaleByH = (availableH - 16) / 722;
+            var scaleByCoin = (pillCoinsBottom - 12 - midY) / 288;
+            var wheelScale = Math.min(0.84, Math.max(0.48, Math.min(scaleByH, scaleByCoin)));
             var wheelCenterY = midY + 21 * wheelScale;
 
             var wheelBase = canvas.getChildByName('wheel_base');
@@ -431,14 +483,14 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
               window.cc.Tween.stopAllByTarget(cn);
             }
             cn.setPosition(cn.position.x, targetBaseY + (isSel ? 7 : 0), 0);
-            var sc = isSel ? 0.98 : 0.82;
+            var sc = isSel ? 1.06 : 0.90;
             cn.setScale(sc, sc, 1);
-            cn.active = Math.abs(cn.position.x) <= 248;
+            cn.active = Math.abs(cn.position.x) <= 262;
           }
           if (selector._glowNode && nodes[selector._selectedIndex]) {
             var curSel = nodes[selector._selectedIndex];
             selector._glowNode.setPosition(curSel.position.x, targetBaseY + 7, 0);
-            selector._glowNode.setScale(0.84, 0.84, 1);
+            selector._glowNode.setScale(0.92, 0.92, 1);
             selector._glowNode.active = curSel.active;
           }
         } catch (e) {}
@@ -485,9 +537,263 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       };
     }
 
+    // Guard spin/result synchronization: prevent wheel-result mismatch, double win modal, and BETTING banner during DRAWING
+    if (!gm.__YARO_ROUND_SYNC_WRAPPED__) {
+      gm.__YARO_ROUND_SYNC_WRAPPED__ = true;
+      gm.__yaroRoundId = gm.__yaroRoundId || 0;
+      gm.__yaroResultRoundShown = null;
+      gm.__yaroLastResultAt = 0;
+
+      var resolveWinnerSpotIndex = function(winnerObj) {
+        if (!winnerObj || !gm.bettingSpots) return -1;
+        var wid = winnerObj.id || winnerObj.spotId;
+        if (!wid) return -1;
+        return gm.bettingSpots.findIndex(function(s) { return s && s.spotId === wid; });
+      };
+
+      var forceSnapToWinnerSpot = function(idx) {
+        if (idx < 0 || !gm.bettingSpots || !gm.bettingSpots[idx]) return;
+        gm._winningSpotIndex = idx;
+        gm._currentHighlightIndex = idx;
+        gm._spinCurrentStep = gm._spinTotalSteps || 40;
+        if (typeof gm._moveGlowToSpot === 'function') {
+          gm._moveGlowToSpot(idx, false);
+        }
+        gm.bettingSpots.forEach(function(sp, sIdx) {
+          if (!sp) return;
+          var isWin = sIdx === idx;
+          if (typeof sp.setHighlight === 'function') sp.setHighlight(isWin);
+          if (typeof sp.setDimmed === 'function') sp.setDimmed(!isWin);
+        });
+      };
+
+      var hideBettingBannerImmediately = function() {
+        try {
+          if (gm.ui && gm.ui.bettingStartedBanner) {
+            if (window.cc && window.cc.Tween) {
+              window.cc.Tween.stopAllByTarget(gm.ui.bettingStartedBanner);
+            }
+            gm.ui.bettingStartedBanner.active = false;
+          }
+        } catch (e) {}
+      };
+
+      if (gm.ui && typeof gm.ui.showBettingStartedBanner === 'function' && !gm.ui.__YARO_BANNER_WRAPPED__) {
+        gm.ui.__YARO_BANNER_WRAPPED__ = true;
+        var origShowBanner = gm.ui.showBettingStartedBanner;
+        gm.ui.showBettingStartedBanner = function() {
+          if (gm._state !== 'BETTING' || (typeof gm._roundTimer === 'number' && gm._roundTimer <= 3 && gm._roundTimer > 0)) {
+            hideBettingBannerImmediately();
+            return;
+          }
+          return origShowBanner.apply(this, arguments);
+        };
+      }
+
+      if (gm.ui && typeof gm.ui.showResultModal === 'function' && !gm.ui.__YARO_MODAL_WRAPPED__) {
+        gm.ui.__YARO_MODAL_WRAPPED__ = true;
+        var origShowResultModal = gm.ui.showResultModal;
+        gm.ui.showResultModal = function() {
+          var now = Date.now();
+          if (gm.__yaroLastModalAt && (now - gm.__yaroLastModalAt < 2000)) {
+            return;
+          }
+          gm.__yaroLastModalAt = now;
+          try {
+            if (this.winModalNode && window.cc && window.cc.Tween) {
+              window.cc.Tween.stopAllByTarget(this.winModalNode);
+            }
+          } catch (e) {}
+          return origShowResultModal.apply(this, arguments);
+        };
+      }
+
+      if (typeof gm.startSpinningPhase === 'function') {
+        var origStartSpin = gm.startSpinningPhase;
+        gm.startSpinningPhase = function() {
+          hideBettingBannerImmediately();
+          origStartSpin.apply(this, arguments);
+          try {
+            // Finish all wheel steps within ~3.6s so wheel ALWAYS lands cleanly before 5.0s server RESULT
+            if (this._spinStepIntervals && this._spinStepIntervals.length > 0) {
+              var sum = 0;
+              for (var k = 0; k < this._spinStepIntervals.length; k++) sum += this._spinStepIntervals[k];
+              var scaleDur = 3.6 / (sum || 1);
+              for (var m = 0; m < this._spinStepIntervals.length; m++) {
+                this._spinStepIntervals[m] *= scaleDur;
+              }
+            }
+            if (this.ui && typeof this.ui.setPhaseTitle === 'function') {
+              this.ui.setPhaseTitle('Drawing');
+            }
+          } catch (e) {}
+        };
+      }
+
+      if (typeof gm._updateBettingPhase === 'function') {
+        var origUpdateBetting = gm._updateBettingPhase;
+        gm._updateBettingPhase = function(dt) {
+          if (this._isServerControlled) {
+            this._roundTimer = Math.max(0.1, (this._roundTimer || 0) - dt);
+            if (this.ui && typeof this.ui.setTimer === 'function') {
+              this.ui.setTimer(this._roundTimer);
+            }
+            return;
+          }
+          return origUpdateBetting.apply(this, arguments);
+        };
+      }
+
+      if (typeof gm._updateSpinningPhase === 'function') {
+        var origUpdateSpin = gm._updateSpinningPhase;
+        gm._updateSpinningPhase = function(dt) {
+          hideBettingBannerImmediately();
+          this._spinElapsed = (this._spinElapsed || 0) + dt;
+          var rem = Math.max(0, Math.ceil((this._spinTotalDuration || 5) - this._spinElapsed));
+          if (this.ui) {
+            if (typeof this.ui.setPhaseTitle === 'function') this.ui.setPhaseTitle('Drawing');
+            if (typeof this.ui.setTimer === 'function') this.ui.setTimer(rem);
+          }
+          if (this._spinCurrentStep < this._spinTotalSteps) {
+            var interval = (this._spinStepIntervals && this._spinStepIntervals[this._spinCurrentStep]) || 0.05;
+            this._spinStepTimer = (this._spinStepTimer || 0) + dt;
+            if (this._spinStepTimer >= interval) {
+              this._spinStepTimer = Math.min(0.03, Math.max(0, this._spinStepTimer - interval));
+              this._spinCurrentStep++;
+              var nextSpot = (this._currentHighlightIndex + 1) % (this.bettingSpots ? this.bettingSpots.length : 8);
+              this._currentHighlightIndex = nextSpot;
+              if (typeof this._moveGlowToSpot === 'function') this._moveGlowToSpot(nextSpot, true);
+              if (this.audio && typeof this.audio.playTick === 'function') this.audio.playTick();
+              if (this.bettingSpots) {
+                this.bettingSpots.forEach(function(sp, idx) {
+                  if (!sp) return;
+                  var isHl = idx === nextSpot;
+                  if (typeof sp.setHighlight === 'function') sp.setHighlight(isHl);
+                  if (typeof sp.setDimmed === 'function') sp.setDimmed(!isHl);
+                });
+              }
+            }
+          } else {
+            forceSnapToWinnerSpot(this._winningSpotIndex);
+            var winSpot = this.bettingSpots ? this.bettingSpots[this._winningSpotIndex] : null;
+            if (winSpot && !winSpot._isWinFlashing && typeof winSpot.playWinFlash === 'function') {
+              winSpot.playWinFlash();
+            }
+            if (!this._isServerControlled && this._spinElapsed >= 5) {
+              this.startResultPhase();
+            }
+          }
+        };
+      }
+
+      if (typeof gm.startResultPhase === 'function') {
+        var origStartResult = gm.startResultPhase;
+        gm.startResultPhase = function() {
+          var now = Date.now();
+          var rKey = this.__yaroRoundId || 0;
+          if (this._isServerControlled) {
+            if (this.__yaroResultRoundShown === rKey || (now - (this.__yaroLastResultAt || 0) < 2500)) {
+              return;
+            }
+            this.__yaroResultRoundShown = rKey;
+          }
+          this.__yaroLastResultAt = now;
+          hideBettingBannerImmediately();
+          forceSnapToWinnerSpot(this._winningSpotIndex);
+          return origStartResult.apply(this, arguments);
+        };
+      }
+
+      if (typeof gm._onServerMessage === 'function') {
+        var origOnServerMsg = gm._onServerMessage;
+        gm._onServerMessage = function(msg) {
+          if (!msg) return origOnServerMsg.apply(this, arguments);
+          if (typeof msg.roundId === 'number') {
+            if (this.__yaroRoundId !== msg.roundId) {
+              this.__yaroRoundId = msg.roundId;
+              this.__yaroResultRoundShown = null;
+            }
+          } else if (msg.data && typeof msg.data.roundId === 'number') {
+            if (this.__yaroRoundId !== msg.data.roundId) {
+              this.__yaroRoundId = msg.data.roundId;
+              this.__yaroResultRoundShown = null;
+            }
+          }
+
+          if (msg.winner) {
+            var wIdx = resolveWinnerSpotIndex(msg.winner);
+            if (wIdx >= 0) this._winningSpotIndex = wIdx;
+          }
+
+          // Prevent stale/racing TIMER_TICK from resetting state to BETTING during DRAWING or double-calling RESULT
+          if (msg.type === 'TIMER_TICK') {
+            this._isServerControlled = true;
+            if (typeof msg.timer === 'number') {
+              this._roundTimer = msg.timer;
+              if (this.ui) {
+                this.ui.setTimer(this._roundTimer);
+                if (msg.jackpotPool && typeof this.ui.updateJackpotDisplay === 'function') {
+                  this.ui.updateJackpotDisplay(msg.jackpotPool);
+                }
+              }
+            }
+            if (msg.state === 'SPINNING' && this._state !== 'SPINNING') {
+              // Wait for PHASE_CHANGE('SPINNING') which carries winner; only fallback if not server spinning yet
+              return;
+            }
+            if (msg.state === 'RESULT') {
+              // PHASE_CHANGE('RESULT') triggers startResultPhase exactly once with authoritative winner
+              return;
+            }
+            if (msg.state === 'BETTING' && this._state !== 'BETTING' && (typeof msg.timer !== 'number' || msg.timer <= 2)) {
+              return;
+            }
+            return origOnServerMsg.apply(this, arguments);
+          }
+
+          if (msg.type === 'PHASE_CHANGE') {
+            this._isServerControlled = true;
+            if (typeof msg.timer === 'number') {
+              this._roundTimer = msg.timer;
+              if (this.ui) this.ui.setTimer(this._roundTimer);
+            }
+            if (msg.state === 'SPINNING') {
+              hideBettingBannerImmediately();
+              if (this._state === 'SPINNING') {
+                // Already spinning cleanly; just update winning target without restarting spin loop mid-way
+                return;
+              }
+              return origOnServerMsg.apply(this, arguments);
+            }
+            if (msg.state === 'RESULT') {
+              forceSnapToWinnerSpot(this._winningSpotIndex);
+              this.startResultPhase();
+              return;
+            }
+          }
+
+          return origOnServerMsg.apply(this, arguments);
+        };
+      }
+    }
+
     if (!initialBalanceSynced && typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number') {
       initialBalanceSynced = true;
       window.syncCocosBalance(window.__YARO_AUTHORITATIVE_BALANCE__);
+    }
+
+    if (!window.__YARO_READY_EMITTED__) {
+      window.__YARO_READY_EMITTED__ = true;
+      var notifyReady = function() {
+        window.sendToNative('GAME_READY', { source: 'greedy-king-cocos' });
+      };
+      if (typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(function() {
+          setTimeout(notifyReady, 60);
+        });
+      } else {
+        setTimeout(notifyReady, 80);
+      }
     }
 
     if (
@@ -495,6 +801,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       gm.__YARO_RECHARGE_WRAPPED__ &&
       gm.__YARO_LAYOUT_WRAPPED__ &&
       gm.__YARO_UPDATE_WRAPPED__ &&
+      gm.__YARO_ROUND_SYNC_WRAPPED__ &&
       gm.chipSelector &&
       gm.chipSelector.__YARO_CHIPS_WRAPPED__ &&
       gm.ui &&

@@ -36,6 +36,8 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
   onClose,
 }) => {
   const webViewRef = useRef<WebView>(null);
+  const latestCoinsRef = useRef(coinsBalance);
+  latestCoinsRef.current = coinsBalance;
   const [activeUrl, setActiveUrl] = useState(() => normalizeGameUrl(url));
   const [loading, setLoading] = useState(true);
   const [errorState, setErrorState] = useState<string | null>(null);
@@ -52,6 +54,17 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
     const unsubReady = gameBridge.on('GAME_READY', () => {
       if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
       setLoading(false);
+      const latestCoins = latestCoinsRef.current;
+      if (typeof latestCoins === 'number' && !isNaN(latestCoins) && webViewRef.current) {
+        webViewRef.current.injectJavaScript(`
+          window.__YARO_INITIAL_COINS__ = ${latestCoins};
+          window.__YARO_AUTHORITATIVE_BALANCE__ = ${latestCoins};
+          if (typeof window.syncCocosBalance === 'function') {
+            window.syncCocosBalance(Math.max(0, ${latestCoins} - (window.__YARO_PENDING_BETS__ || 0)));
+          }
+          true;
+        `);
+      }
       onGameReady?.();
     });
 
@@ -85,7 +98,7 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
         window.__YARO_INITIAL_COINS__ = ${coinsBalance};
         window.__YARO_AUTHORITATIVE_BALANCE__ = ${coinsBalance};
         if (typeof window.syncCocosBalance === 'function') {
-          window.syncCocosBalance(${coinsBalance});
+          window.syncCocosBalance(Math.max(0, ${coinsBalance} - (window.__YARO_PENDING_BETS__ || 0)));
         }
         true;
       `);
@@ -142,10 +155,13 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
           onMessage={handleMessage}
           onLoadStart={() => setLoading(true)}
           onLoadEnd={() => {
-            if (typeof coinsBalance === 'number' && !isNaN(coinsBalance) && webViewRef.current) {
+            const latestCoins = latestCoinsRef.current;
+            if (typeof latestCoins === 'number' && !isNaN(latestCoins) && webViewRef.current) {
               webViewRef.current.injectJavaScript(`
+                window.__YARO_INITIAL_COINS__ = ${latestCoins};
+                window.__YARO_AUTHORITATIVE_BALANCE__ = ${latestCoins};
                 if (typeof window.syncCocosBalance === 'function') {
-                  window.syncCocosBalance(${coinsBalance});
+                  window.syncCocosBalance(Math.max(0, ${latestCoins} - (window.__YARO_PENDING_BETS__ || 0)));
                 }
                 true;
               `);

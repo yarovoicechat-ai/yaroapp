@@ -148,6 +148,16 @@ export const GreedyKingScreen: React.FC<GreedyKingScreenProps> = ({
     };
   }, [roomId]);
 
+  // Sync latest coins when screen regains focus (e.g. after returning from Recharge)
+  useEffect(() => {
+    if (!navigation?.addListener) return;
+    const unsubFocus = navigation.addListener('focus', () => {
+      fetchUserProfile?.()?.catch?.(() => {});
+      gameSessionManager.syncWalletBalance?.();
+    });
+    return unsubFocus;
+  }, [navigation, fetchUserProfile]);
+
   // Handle hardware Back button
   useEffect(() => {
     const onBackPress = () => {

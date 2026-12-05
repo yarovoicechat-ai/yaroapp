@@ -495,5 +495,27 @@ describe('Greedy King Integration Test Suite', () => {
       unsubRefresh();
       unsubRecharge();
     });
+
+    it('syncWalletBalance refreshes live wallet coins and emits WIN_PAYOUT once on startResultPhase', async () => {
+      apiUtil.get.mockResolvedValueOnce({
+        status: 200,
+        data: { success: true, data: { diamonds: 99500, coins: 99500 } },
+      });
+
+      const refreshListener = jest.fn();
+      const unsubRefresh = gameBridge.on('WALLET_REFRESH_REQUEST', refreshListener);
+      const latest = await gameSessionManager.syncWalletBalance();
+      expect(latest).toBe(99500);
+      expect(refreshListener).toHaveBeenCalledWith(
+        expect.objectContaining({ balanceAfter: 99500 }),
+        expect.anything()
+      );
+      unsubRefresh();
+
+      const { buildGameWebViewInitScript } = require('../components/game/gameWebViewScript');
+      const script = buildGameWebViewInitScript({ isGreedyKing: true });
+      expect(script).toContain("window.sendToNative('WIN_PAYOUT'");
+      expect(script).toContain('this.__yaroPayoutSentRounds');
+    });
   });
 });

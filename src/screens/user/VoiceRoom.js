@@ -644,7 +644,11 @@ export default function VoiceRoomScreen() {
   useFocusEffect(
     useCallback(() => {
       setIsMinimized?.(false);
-    }, [setIsMinimized])
+      fetchUserProfile?.()?.catch?.(() => {});
+      if (gameSessionManager.getSessionId?.()) {
+        gameSessionManager.syncWalletBalance?.();
+      }
+    }, [setIsMinimized, fetchUserProfile])
   );
 
   // Initialize or synchronize room in context
@@ -2936,7 +2940,11 @@ export default function VoiceRoomScreen() {
         <TouchableOpacity
           style={styles.floatingMiniGamePill}
           activeOpacity={0.85}
-          onPress={() => setIsGameMinimized(false)}
+          onPress={() => {
+            setIsGameMinimized(false);
+            fetchUserProfile?.()?.catch?.(() => {});
+            gameSessionManager.syncWalletBalance?.();
+          }}
         >
           <LinearGradient
             colors={['#FF1493', '#8B5CF6']}

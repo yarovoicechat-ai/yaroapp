@@ -156,9 +156,25 @@ export const AuthProvider = ({ children }) => {
         });
       }
     });
+    const balanceSub = DeviceEventEmitter.addListener('user:balance_updated', (data) => {
+      if (!data || typeof data !== 'object') return;
+      const patch = {};
+      if (typeof data.diamonds === 'number' && !isNaN(data.diamonds)) {
+        patch.diamonds = data.diamonds;
+      } else if (typeof data.coins === 'number' && !isNaN(data.coins)) {
+        patch.diamonds = data.coins;
+      }
+      if (typeof data.beans === 'number' && !isNaN(data.beans)) {
+        patch.beans = data.beans;
+      }
+      if (Object.keys(patch).length > 0 && userRef.current) {
+        commitCanonicalUser({ ...userRef.current, ...patch });
+      }
+    });
     return () => {
       subscription.remove();
       videoPermSub.remove();
+      balanceSub.remove();
     };
   }, [commitCanonicalUser]);
 

@@ -1343,7 +1343,11 @@ export default function LiveStreamScreen({ navigation, route }) {
         <TouchableOpacity
           style={[styles.floatingMiniGamePill, { bottom: insets.bottom + 80 }]}
           activeOpacity={0.85}
-          onPress={() => setIsGameMinimized(false)}
+          onPress={() => {
+            setIsGameMinimized(false);
+            fetchUserProfile?.()?.catch?.(() => {});
+            gameSessionManager.syncWalletBalance?.();
+          }}
         >
           <LinearGradient
             colors={['#FF1493', '#8B5CF6']}

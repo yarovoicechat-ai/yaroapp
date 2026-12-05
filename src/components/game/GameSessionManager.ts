@@ -412,12 +412,41 @@ export class GameSessionManager {
   }
 
   /**
+   * Fetch latest live wallet balance from YaroServer and sync both Cocos WebView & AuthContext
+   */
+  public async syncWalletBalance(): Promise<number | undefined> {
+    if (this.betInFlightCount > 0) return this.authoritativeBalance;
+    try {
+      const walletRes = await apiUtil.get?.('/games/wallet');
+      const walletData = walletRes?.data?.data || walletRes?.data;
+      const liveBalance =
+        typeof walletData?.diamonds === 'number'
+          ? walletData.diamonds
+          : typeof walletData?.coins === 'number'
+            ? walletData.coins
+            : undefined;
+      if (typeof liveBalance === 'number' && !isNaN(liveBalance)) {
+        this.authoritativeBalance = liveBalance;
+        gameBridge.sendToCocos('UPDATE_SETTINGS' as any, {
+          action: 'SYNC_BALANCE',
+          balance: liveBalance,
+          balanceAfter: liveBalance,
+        });
+        gameBridge.emit('WALLET_REFRESH_REQUEST', { balanceAfter: liveBalance });
+        return liveBalance;
+      }
+    } catch {}
+    return this.authoritativeBalance;
+  }
+
+  /**
    * Restore minimized game back to half-screen
    */
   public restoreGame(): void {
     if (this.currentState === 'MINIMIZED') {
       this.setState('PLAYING');
       gameBridge.resumeGame();
+      void this.syncWalletBalance();
     }
   }
 
@@ -469,6 +498,7 @@ export class GameSessionManager {
         } else if (nextState === 'active') {
           if (this.currentState === 'PLAYING') {
             gameBridge.resumeGame();
+            void this.syncWalletBalance();
           }
         }
       }

@@ -22,6 +22,23 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       ? window.__YARO_INITIAL_COINS__
       : null;
 
+  // Prevent white/black canvas flash during WebView bootstrap
+  (function applyCarnivalBackdrop() {
+    var injectStyle = function() {
+      try {
+        if (document.getElementById('yaro-anti-black')) return;
+        var st = document.createElement('style');
+        st.id = 'yaro-anti-black';
+        st.textContent = 'html,body,#GameDiv,#Cocos3dGameContainer,#GameCanvas{background:#1B0938!important;}';
+        (document.head || document.documentElement).appendChild(st);
+      } catch (e) {}
+    };
+    injectStyle();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', injectStyle, { once: true });
+    }
+  })();
+
   // 1. Native Message Bridge
   window.sendToNative = function(type, payload, requestId) {
     if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
@@ -88,9 +105,14 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
     if (window.gameManager) {
       window.gameManager._balance = num;
       if (window.gameManager.ui) {
+        window.gameManager.ui._displayBalance = num;
+        window.gameManager.ui._targetBalance = num;
         window.clampTopBalanceLabel(window.gameManager.ui);
         if (typeof window.gameManager.ui.setBalance === 'function') {
           window.gameManager.ui.setBalance(num, false);
+        }
+        if (typeof window.gameManager.ui.updateBalanceDisplay === 'function') {
+          window.gameManager.ui.updateBalanceDisplay();
         }
       }
     }
@@ -150,7 +172,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
         clearInterval(ccPollTimer);
       } catch (e) {}
     }
-  }, 200);
+  }, 50);
 
   // 3. Audio Control
   window.setGameMuted = function(muted) {
@@ -700,7 +722,22 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
           this.__yaroLastResultAt = now;
           hideBettingBannerImmediately();
           forceSnapToWinnerSpot(this._winningSpotIndex);
-          return origStartResult.apply(this, arguments);
+          var res = origStartResult.apply(this, arguments);
+          if (this._isServerControlled && typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number') {
+            window.syncCocosBalance(window.__YARO_AUTHORITATIVE_BALANCE__);
+          }
+          return res;
+        };
+      }
+
+      if (typeof gm.startPayoutPhase === 'function') {
+        var origStartPayout = gm.startPayoutPhase;
+        gm.startPayoutPhase = function() {
+          var res = origStartPayout.apply(this, arguments);
+          if (this._isServerControlled && typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number') {
+            window.syncCocosBalance(window.__YARO_AUTHORITATIVE_BALANCE__);
+          }
+          return res;
         };
       }
 
@@ -723,6 +760,30 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
           if (msg.winner) {
             var wIdx = resolveWinnerSpotIndex(msg.winner);
             if (wIdx >= 0) this._winningSpotIndex = wIdx;
+          }
+
+          // Never let guest WebSocket balances (e.g. 200,000) overwrite YARO authoritative wallet balance
+          var lockedBal =
+            typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number' && !isNaN(window.__YARO_AUTHORITATIVE_BALANCE__)
+              ? window.__YARO_AUTHORITATIVE_BALANCE__
+              : 0;
+          var isWalletSyncMsg =
+            msg.type === 'AUTH_SUCCESS' ||
+            msg.type === 'INIT_STATE' ||
+            msg.type === 'BALANCE_UPDATE' ||
+            msg.type === 'BET_RESPONSE' ||
+            msg.type === 'ROUND_SETTLEMENT' ||
+            msg.type === 'ROUND_RESULT';
+          if (isWalletSyncMsg) {
+            if ('balance' in msg) msg.balance = lockedBal;
+            if (msg.data && 'balance' in msg.data) msg.data.balance = lockedBal;
+            if (msg.playerWins && typeof msg.playerWins === 'object') {
+              Object.keys(msg.playerWins).forEach(function(pk) {
+                if (msg.playerWins[pk] && 'balanceAfter' in msg.playerWins[pk]) {
+                  msg.playerWins[pk].balanceAfter = lockedBal;
+                }
+              });
+            }
           }
 
           // Prevent stale/racing TIMER_TICK from resetting state to BETTING during DRAWING or double-calling RESULT
@@ -772,14 +833,22 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
             }
           }
 
-          return origOnServerMsg.apply(this, arguments);
+          var msgRes = origOnServerMsg.apply(this, arguments);
+          if (isWalletSyncMsg && typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number') {
+            window.syncCocosBalance(window.__YARO_AUTHORITATIVE_BALANCE__);
+          }
+          return msgRes;
         };
       }
     }
 
-    if (!initialBalanceSynced && typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number') {
+    if (!initialBalanceSynced) {
       initialBalanceSynced = true;
-      window.syncCocosBalance(window.__YARO_AUTHORITATIVE_BALANCE__);
+      var bootBal =
+        typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number' && !isNaN(window.__YARO_AUTHORITATIVE_BALANCE__)
+          ? window.__YARO_AUTHORITATIVE_BALANCE__
+          : 0;
+      window.syncCocosBalance(bootBal);
     }
 
     if (!window.__YARO_READY_EMITTED__) {
@@ -789,10 +858,10 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       };
       if (typeof window.requestAnimationFrame === 'function') {
         window.requestAnimationFrame(function() {
-          setTimeout(notifyReady, 60);
+          setTimeout(notifyReady, 16);
         });
       } else {
-        setTimeout(notifyReady, 80);
+        setTimeout(notifyReady, 24);
       }
     }
 
@@ -809,7 +878,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
     ) {
       clearInterval(mgrPollTimer);
     }
-  }, 200);
+  }, 50);
 
   // 5. Intercept WebSocket for Authoritative YARO Wallet Debit
   if (typeof WebSocket !== 'undefined' && !window.__WS_INTERCEPTED__) {
@@ -844,9 +913,12 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       var msg = typeof serialized === 'string' ? JSON.parse(serialized) : serialized;
       if (msg && msg.payload) {
         var action = msg.payload.action;
-        if (action === 'BET_CONFIRMED' || action === 'PAYOUT_CONFIRMED') {
-          if (typeof msg.payload.balanceAfter === 'number') {
-            window.syncCocosBalance(msg.payload.balanceAfter);
+        if (action === 'BET_CONFIRMED' || action === 'PAYOUT_CONFIRMED' || action === 'SYNC_BALANCE') {
+          var nextBal = typeof msg.payload.balanceAfter === 'number'
+            ? msg.payload.balanceAfter
+            : msg.payload.balance;
+          if (typeof nextBal === 'number' && !isNaN(nextBal)) {
+            window.syncCocosBalance(nextBal);
           }
         } else if (action === 'BET_REJECTED') {
           if (window.gameManager) {

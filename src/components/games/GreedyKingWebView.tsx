@@ -58,6 +58,7 @@ export const GreedyKingWebView: React.FC<GreedyKingWebViewProps> = ({
     gameBridge.setSessionId(sessionId);
 
     const unsubReady = gameBridge.on('GAME_READY', () => {
+      if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
       setLoading(false);
       onGameReady?.();
     });
@@ -89,6 +90,8 @@ export const GreedyKingWebView: React.FC<GreedyKingWebViewProps> = ({
   useEffect(() => {
     if (typeof webViewRef.current?.injectJavaScript === 'function' && typeof coinsBalance === 'number' && !isNaN(coinsBalance)) {
       webViewRef.current.injectJavaScript(`
+        window.__YARO_INITIAL_COINS__ = ${coinsBalance};
+        window.__YARO_AUTHORITATIVE_BALANCE__ = ${coinsBalance};
         if (typeof window.syncCocosBalance === 'function') {
           window.syncCocosBalance(${coinsBalance});
         }
@@ -134,60 +137,80 @@ export const GreedyKingWebView: React.FC<GreedyKingWebViewProps> = ({
 
   return (
     <View style={styles.container}>
-      <WebView
-        ref={webViewRef}
-        source={{ uri: activeUrl }}
-        injectedJavaScriptBeforeContentLoaded={`
-          window.__YARO_SESSION_ID__ = ${JSON.stringify(sessionId || '')};
-          window.__YARO_TICKET__ = ${JSON.stringify(ticket || '')};
-          window.__YARO_INITIAL_COINS__ = ${typeof coinsBalance === 'number' && !isNaN(coinsBalance) ? coinsBalance : 'null'};
-          ${INJECTED_INIT_SCRIPT}
-        `}
-        onMessage={handleMessage}
-        onLoadStart={() => setLoading(true)}
-        onLoadEnd={() => {
-          if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
-          loadFallbackTimerRef.current = setTimeout(() => setLoading(false), 7500);
-        }}
-        onError={(syntheticEvent) => {
-          const { nativeEvent } = syntheticEvent;
-          console.warn('[GreedyKingWebView] WebView error:', nativeEvent.description);
-          // If games.yaroapp.in fails (DNS or network), fallback to api.yaroapp.in static hosting
-          if (activeUrl.includes('games.yaroapp.in') && !activeUrl.includes('api.yaroapp.in')) {
-            const fallback = activeUrl.replace('https://games.yaroapp.in/', 'https://api.yaroapp.in/games/');
-            console.log('[GreedyKingWebView] Retrying with production host fallback:', fallback);
-            setActiveUrl(fallback);
-            return;
-          }
-          setLoading(false);
-          setErrorState(nativeEvent.description || 'Failed to load Greedy King');
-          onError?.(nativeEvent.description);
-        }}
-        onHttpError={(syntheticEvent) => {
-          const { nativeEvent } = syntheticEvent;
-          if (nativeEvent.statusCode >= 400) {
-            console.warn('[GreedyKingWebView] HTTP error:', nativeEvent.statusCode);
+      {Boolean(activeUrl) && (
+        <WebView
+          ref={webViewRef}
+          source={{ uri: activeUrl }}
+          injectedJavaScriptBeforeContentLoaded={`
+            window.__YARO_SESSION_ID__ = ${JSON.stringify(sessionId || '')};
+            window.__YARO_TICKET__ = ${JSON.stringify(ticket || '')};
+            window.__YARO_INITIAL_COINS__ = ${typeof coinsBalance === 'number' && !isNaN(coinsBalance) ? coinsBalance : 'null'};
+            ${INJECTED_INIT_SCRIPT}
+          `}
+          onMessage={handleMessage}
+          onLoadStart={() => setLoading(true)}
+          onLoadEnd={() => {
+            if (typeof coinsBalance === 'number' && !isNaN(coinsBalance) && webViewRef.current) {
+              webViewRef.current.injectJavaScript(`
+                if (typeof window.syncCocosBalance === 'function') {
+                  window.syncCocosBalance(${coinsBalance});
+                }
+                true;
+              `);
+            }
+            if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
+            loadFallbackTimerRef.current = setTimeout(() => setLoading(false), 9000);
+          }}
+          onError={(syntheticEvent) => {
+            const { nativeEvent } = syntheticEvent;
+            console.warn('[GreedyKingWebView] WebView error:', nativeEvent.description);
+            // If games.yaroapp.in fails (DNS or network), fallback to api.yaroapp.in static hosting
             if (activeUrl.includes('games.yaroapp.in') && !activeUrl.includes('api.yaroapp.in')) {
               const fallback = activeUrl.replace('https://games.yaroapp.in/', 'https://api.yaroapp.in/games/');
+              console.log('[GreedyKingWebView] Retrying with production host fallback:', fallback);
               setActiveUrl(fallback);
               return;
             }
             setLoading(false);
-            setErrorState(`HTTP Error ${nativeEvent.statusCode}`);
-          }
-        }}
-        javaScriptEnabled={true}
-        domStorageEnabled={true}
-        allowsInlineMediaPlayback={true}
-        mediaPlaybackRequiresUserAction={false}
-        mixedContentMode="compatibility"
-        hardwareAccelerationAndroidEnabled={true}
-        androidLayerType="hardware"
-        originWhitelist={TRUSTED_ORIGINS}
-        style={[styles.webView, loading && styles.hiddenWebView]}
-      />
+            setErrorState(nativeEvent.description || 'Failed to load Greedy King');
+            onError?.(nativeEvent.description);
+          }}
+          onHttpError={(syntheticEvent) => {
+            const { nativeEvent } = syntheticEvent;
+            if (nativeEvent.statusCode >= 400) {
+              console.warn('[GreedyKingWebView] HTTP error:', nativeEvent.statusCode);
+              if (activeUrl.includes('games.yaroapp.in') && !activeUrl.includes('api.yaroapp.in')) {
+                const fallback = activeUrl.replace('https://games.yaroapp.in/', 'https://api.yaroapp.in/games/');
+                setActiveUrl(fallback);
+                return;
+              }
+              setLoading(false);
+              setErrorState(`HTTP Error ${nativeEvent.statusCode}`);
+            }
+          }}
+          javaScriptEnabled={true}
+          domStorageEnabled={true}
+          cacheEnabled={true}
+          cacheMode="LOAD_DEFAULT"
+          allowsInlineMediaPlayback={true}
+          mediaPlaybackRequiresUserAction={false}
+          mixedContentMode="compatibility"
+          hardwareAccelerationAndroidEnabled={true}
+          androidLayerType="hardware"
+          overScrollMode="never"
+          showsHorizontalScrollIndicator={false}
+          showsVerticalScrollIndicator={false}
+          originWhitelist={TRUSTED_ORIGINS}
+          style={styles.webView}
+        />
+      )}
 
-      {loading && !errorState && <GameLoading />}
+      {(loading || !activeUrl) && !errorState && (
+        <GameLoading
+          message={!activeUrl ? 'Starting Greedy King...' : 'Loading Greedy King...'}
+          onClose={onClose}
+        />
+      )}
 
       {Boolean(errorState) && (
         <GameError
@@ -209,9 +232,6 @@ const styles = StyleSheet.create({
   webView: {
     flex: 1,
     backgroundColor: '#1B0938',
-  },
-  hiddenWebView: {
-    opacity: 0,
   },
 });
 

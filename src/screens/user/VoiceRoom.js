@@ -1357,32 +1357,49 @@ export default function VoiceRoomScreen() {
   const [activeGameSessionUrl, setActiveGameSessionUrl] = useState('');
   const [activeGameSessionId, setActiveGameSessionId] = useState('');
   const [activeGameTicket, setActiveGameTicket] = useState('');
+  const gameLaunchSeqRef = useRef(0);
 
   const handleSelectGame = async (game) => {
     setGamesModalVisible(false);
+    const launchId = ++gameLaunchSeqRef.current;
+    // Open modal immediately on tap so user sees themed loader instead of delayed/dead tap
+    setActiveGame(game);
+    setActiveGameSessionUrl('');
+    setActiveGameSessionId('');
+    setActiveGameTicket('');
+    setIsGameMinimized(false);
+    setIsGameFullscreen(false);
+    if (typeof fetchUserProfile === 'function') {
+      fetchUserProfile().catch(() => {});
+    }
     try {
       const roomId = currentRoomId || room?.id || room?.roomId || '';
       const result = await gameSessionManager.launchGame({
         game,
         roomId,
-        currentUser: user,
+        currentUser: user || {},
       });
+      if (launchId !== gameLaunchSeqRef.current) return;
       if (result.success && result.sessionUrl) {
-        setActiveGame(game);
+        if (typeof result.balance === 'number') {
+          updateDiamonds?.(result.balance);
+        }
         setActiveGameSessionUrl(result.sessionUrl);
         setActiveGameSessionId(gameSessionManager.getSessionId());
         setActiveGameTicket(gameSessionManager.getLaunchTicket());
-        setIsGameMinimized(false);
-        setIsGameFullscreen(false);
       } else {
+        setActiveGame(null);
         AlertService.show('Game Launch Error', result.error || 'Failed to start game session', 'error');
       }
     } catch (err) {
+      if (launchId !== gameLaunchSeqRef.current) return;
+      setActiveGame(null);
       AlertService.show('Game Error', err?.message || 'Could not launch game', 'error');
     }
   };
 
   const handleCloseGame = async () => {
+    ++gameLaunchSeqRef.current;
     try {
       await gameSessionManager.exitGame();
     } catch {}
@@ -1399,7 +1416,7 @@ export default function VoiceRoomScreen() {
       if (typeof payload?.balanceAfter === 'number') {
         updateDiamonds?.(payload.balanceAfter);
       }
-      if (typeof fetchUserProfile === 'function') {
+      if ((typeof payload?.balanceAfter !== 'number' || Number(payload?.winAmount) > 0) && typeof fetchUserProfile === 'function') {
         fetchUserProfile();
       }
     });
@@ -2891,7 +2908,7 @@ export default function VoiceRoomScreen() {
               sessionUrl={activeGameSessionUrl}
               sessionId={activeGameSessionId}
               ticket={activeGameTicket}
-              coinsBalance={Number(user?.diamonds ?? user?.coins ?? 0)}
+              coinsBalance={Number(user?.diamonds ?? 0)}
               isFullscreen={isGameFullscreen}
               onToggleFullscreen={() => setIsGameFullscreen(prev => !prev)}
               onClose={handleCloseGame}
@@ -3936,7 +3953,7 @@ export default function VoiceRoomScreen() {
         visible={gamesModalVisible}
         onClose={() => setGamesModalVisible(false)}
         onSelectGame={handleSelectGame}
-        coinBalance={Number(user?.diamonds ?? user?.coins ?? 0)}
+        coinBalance={Number(user?.diamonds ?? 0)}
         onRecharge={() => navigation.navigate('Recharge')}
         bottomPadding={insets.bottom}
         roomType="voice"

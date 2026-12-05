@@ -50,6 +50,7 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
     gameBridge.setSessionId(sessionId);
 
     const unsubReady = gameBridge.on('GAME_READY', () => {
+      if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
       setLoading(false);
       onGameReady?.();
     });
@@ -81,6 +82,8 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
   useEffect(() => {
     if (webViewRef.current && typeof coinsBalance === 'number' && !isNaN(coinsBalance)) {
       webViewRef.current.injectJavaScript(`
+        window.__YARO_INITIAL_COINS__ = ${coinsBalance};
+        window.__YARO_AUTHORITATIVE_BALANCE__ = ${coinsBalance};
         if (typeof window.syncCocosBalance === 'function') {
           window.syncCocosBalance(${coinsBalance});
         }
@@ -126,68 +129,88 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
 
   return (
     <View style={styles.container}>
-      <WebView
-        ref={webViewRef}
-        source={{ uri: activeUrl }}
-        injectedJavaScriptBeforeContentLoaded={`
-          window.__YARO_SESSION_ID__ = ${JSON.stringify(sessionId || '')};
-          window.__YARO_TICKET__ = ${JSON.stringify(ticket || '')};
-          window.__YARO_INITIAL_COINS__ = ${typeof coinsBalance === 'number' && !isNaN(coinsBalance) ? coinsBalance : 'null'};
-          ${INJECTED_INIT_SCRIPT}
-        `}
-        onMessage={handleMessage}
-        onLoadStart={() => setLoading(true)}
-        onLoadEnd={() => {
-          if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
-          loadFallbackTimerRef.current = setTimeout(() => setLoading(false), 7500);
-        }}
-        onError={(syntheticEvent) => {
-          const { nativeEvent } = syntheticEvent;
-          console.warn('[GameWebView] WebView error:', nativeEvent.description);
-          // If games.yaroapp.in fails (DNS or network), fallback to api.yaroapp.in static hosting
-          if (activeUrl.includes('games.yaroapp.in') && !activeUrl.includes('api.yaroapp.in')) {
-            const fallback = activeUrl.replace('https://games.yaroapp.in/', 'https://api.yaroapp.in/games/');
-            console.log('[GameWebView] Retrying with production host fallback:', fallback);
-            setActiveUrl(fallback);
-            return;
-          }
-          setLoading(false);
-          setErrorState(nativeEvent.description || 'Failed to load Cocos game');
-          onError?.(nativeEvent.description);
-        }}
-        onHttpError={(syntheticEvent) => {
-          const { nativeEvent } = syntheticEvent;
-          const reqUrl = nativeEvent.url || '';
-          // Ignore subresource 404s (e.g. favicon.ico, telemetry, font-awesome webfonts) so main game is never blocked
-          const isMainDoc = reqUrl.includes('/greedy-king') && !reqUrl.includes('.png') && !reqUrl.includes('.jpg') && !reqUrl.includes('.jpeg') && !reqUrl.includes('.ico') && !reqUrl.includes('.css') && !reqUrl.includes('.woff');
-          if (!isMainDoc && !reqUrl.endsWith('/greedy-king/')) {
-            console.warn('[GameWebView] Ignored subresource HTTP error:', nativeEvent.statusCode, reqUrl);
-            return;
-          }
-          if (nativeEvent.statusCode >= 400) {
-            console.warn('[GameWebView] HTTP error:', nativeEvent.statusCode, reqUrl);
+      {Boolean(activeUrl) && (
+        <WebView
+          ref={webViewRef}
+          source={{ uri: activeUrl }}
+          injectedJavaScriptBeforeContentLoaded={`
+            window.__YARO_SESSION_ID__ = ${JSON.stringify(sessionId || '')};
+            window.__YARO_TICKET__ = ${JSON.stringify(ticket || '')};
+            window.__YARO_INITIAL_COINS__ = ${typeof coinsBalance === 'number' && !isNaN(coinsBalance) ? coinsBalance : 'null'};
+            ${INJECTED_INIT_SCRIPT}
+          `}
+          onMessage={handleMessage}
+          onLoadStart={() => setLoading(true)}
+          onLoadEnd={() => {
+            if (typeof coinsBalance === 'number' && !isNaN(coinsBalance) && webViewRef.current) {
+              webViewRef.current.injectJavaScript(`
+                if (typeof window.syncCocosBalance === 'function') {
+                  window.syncCocosBalance(${coinsBalance});
+                }
+                true;
+              `);
+            }
+            if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
+            loadFallbackTimerRef.current = setTimeout(() => setLoading(false), 9000);
+          }}
+          onError={(syntheticEvent) => {
+            const { nativeEvent } = syntheticEvent;
+            console.warn('[GameWebView] WebView error:', nativeEvent.description);
+            // If games.yaroapp.in fails (DNS or network), fallback to api.yaroapp.in static hosting
             if (activeUrl.includes('games.yaroapp.in') && !activeUrl.includes('api.yaroapp.in')) {
               const fallback = activeUrl.replace('https://games.yaroapp.in/', 'https://api.yaroapp.in/games/');
+              console.log('[GameWebView] Retrying with production host fallback:', fallback);
               setActiveUrl(fallback);
               return;
             }
             setLoading(false);
-            setErrorState(`HTTP Error ${nativeEvent.statusCode}`);
-          }
-        }}
-        javaScriptEnabled={true}
-        domStorageEnabled={true}
-        webviewDebuggingEnabled={true}
-        allowsInlineMediaPlayback={true}
-        mediaPlaybackRequiresUserAction={false}
-        mixedContentMode="compatibility"
-        hardwareAccelerationAndroidEnabled={true}
-        androidLayerType="hardware"
-        originWhitelist={['*']}
-        style={[styles.webView, loading && styles.hiddenWebView]}
-      />
+            setErrorState(nativeEvent.description || 'Failed to load Cocos game');
+            onError?.(nativeEvent.description);
+          }}
+          onHttpError={(syntheticEvent) => {
+            const { nativeEvent } = syntheticEvent;
+            const reqUrl = nativeEvent.url || '';
+            // Ignore subresource 404s (e.g. favicon.ico, telemetry, font-awesome webfonts) so main game is never blocked
+            const isMainDoc = reqUrl.includes('/greedy-king') && !reqUrl.includes('.png') && !reqUrl.includes('.jpg') && !reqUrl.includes('.jpeg') && !reqUrl.includes('.ico') && !reqUrl.includes('.css') && !reqUrl.includes('.woff');
+            if (!isMainDoc && !reqUrl.endsWith('/greedy-king/')) {
+              console.warn('[GameWebView] Ignored subresource HTTP error:', nativeEvent.statusCode, reqUrl);
+              return;
+            }
+            if (nativeEvent.statusCode >= 400) {
+              console.warn('[GameWebView] HTTP error:', nativeEvent.statusCode, reqUrl);
+              if (activeUrl.includes('games.yaroapp.in') && !activeUrl.includes('api.yaroapp.in')) {
+                const fallback = activeUrl.replace('https://games.yaroapp.in/', 'https://api.yaroapp.in/games/');
+                setActiveUrl(fallback);
+                return;
+              }
+              setLoading(false);
+              setErrorState(`HTTP Error ${nativeEvent.statusCode}`);
+            }
+          }}
+          javaScriptEnabled={true}
+          domStorageEnabled={true}
+          cacheEnabled={true}
+          cacheMode="LOAD_DEFAULT"
+          webviewDebuggingEnabled={true}
+          allowsInlineMediaPlayback={true}
+          mediaPlaybackRequiresUserAction={false}
+          mixedContentMode="compatibility"
+          hardwareAccelerationAndroidEnabled={true}
+          androidLayerType="hardware"
+          overScrollMode="never"
+          showsHorizontalScrollIndicator={false}
+          showsVerticalScrollIndicator={false}
+          originWhitelist={['*']}
+          style={styles.webView}
+        />
+      )}
 
-      {loading && !errorState && <GameLoading />}
+      {(loading || !activeUrl) && !errorState && (
+        <GameLoading
+          message={!activeUrl ? 'Starting Greedy King...' : 'Loading Greedy King...'}
+          onClose={onClose}
+        />
+      )}
 
       {Boolean(errorState) && (
         <GameError
@@ -209,8 +232,5 @@ const styles = StyleSheet.create({
   webView: {
     flex: 1,
     backgroundColor: '#1B0938',
-  },
-  hiddenWebView: {
-    opacity: 0,
   },
 });

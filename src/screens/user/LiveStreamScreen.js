@@ -128,9 +128,18 @@ export default function LiveStreamScreen({ navigation, route }) {
   const [activeGameSessionUrl, setActiveGameSessionUrl] = useState('');
   const [activeGameSessionId, setActiveGameSessionId] = useState('');
   const [activeGameTicket, setActiveGameTicket] = useState('');
+  const gameLaunchSeqRef = useRef(0);
 
   const handleSelectGame = async (game) => {
     setGamesModalVisible(false);
+    const launchId = ++gameLaunchSeqRef.current;
+    setActiveGame(game);
+    setActiveGameSessionUrl('');
+    setActiveGameSessionId('');
+    setActiveGameTicket('');
+    setIsGameMinimized(false);
+    setIsGameFullscreen(false);
+    fetchUserProfile?.()?.catch?.(() => {});
     try {
       const targetRoomId = String(roomId || room?._id || room?.id || 'live_room');
       const result = await gameSessionManager.launchGame({
@@ -138,22 +147,28 @@ export default function LiveStreamScreen({ navigation, route }) {
         roomId: targetRoomId,
         currentUser: user || { id: profile?._id || 'guest', name: profile?.name || 'Player' },
       });
+      if (launchId !== gameLaunchSeqRef.current) return;
       if (result.success && result.sessionUrl) {
-        setActiveGame(game);
+        if (typeof result.balance === 'number') {
+          setCoinBalance(result.balance);
+          updateDiamonds?.(result.balance);
+        }
         setActiveGameSessionUrl(result.sessionUrl);
         setActiveGameSessionId(gameSessionManager.getSessionId());
         setActiveGameTicket(gameSessionManager.getLaunchTicket());
-        setIsGameMinimized(false);
-        setIsGameFullscreen(false);
       } else {
+        setActiveGame(null);
         AlertService.show('Game Launch Error', result.error || 'Failed to start game session', 'error');
       }
     } catch (err) {
+      if (launchId !== gameLaunchSeqRef.current) return;
+      setActiveGame(null);
       AlertService.show('Game Error', err?.message || 'Could not launch game', 'error');
     }
   };
 
   const handleCloseGame = async () => {
+    ++gameLaunchSeqRef.current;
     try {
       await gameSessionManager.exitGame();
     } catch {}
@@ -171,7 +186,9 @@ export default function LiveStreamScreen({ navigation, route }) {
         setCoinBalance(payload.balanceAfter);
         updateDiamonds?.(payload.balanceAfter);
       }
-      fetchUserProfile?.();
+      if (typeof payload?.balanceAfter !== 'number' || Number(payload?.winAmount) > 0) {
+        fetchUserProfile?.();
+      }
     });
     const unsubRecharge = gameBridge.on('OPEN_RECHARGE', () => {
       setIsGameMinimized(true);
@@ -1143,46 +1160,19 @@ export default function LiveStreamScreen({ navigation, route }) {
                 : [styles.gameAreaContainer, { height: Math.round(height * 0.75), borderTopLeftRadius: 14, borderTopRightRadius: 14, overflow: 'hidden' }]
             }
           >
-            {activeGameSessionUrl ? (
-              <GameContainer
-                game={activeGame}
-                sessionUrl={activeGameSessionUrl}
-                sessionId={activeGameSessionId}
-                ticket={activeGameTicket}
-                coinsBalance={Number(user?.diamonds ?? coinBalance ?? 0)}
-                isFullscreen={isGameFullscreen}
-                onToggleFullscreen={() => setIsGameFullscreen(prev => !prev)}
-                onClose={handleCloseGame}
-                onMinimize={() => setIsGameMinimized(true)}
-                onRecharge={openRecharge}
-                onRefreshBalance={refreshBalance}
-              />
-            ) : (
-              <LiveRoomGameView
-                game={activeGame}
-                onClose={handleCloseGame}
-                onMinimize={() => setIsGameMinimized(true)}
-                coinBalance={coinBalance}
-                onUpdateCoinBalance={newBal => setCoinBalance(newBal)}
-                onRecharge={openRecharge}
-                onEmitGameWin={(amount, gameName) => {
-                  const winMsg = {
-                    id: 'game_win_' + Date.now(),
-                    senderId: 'game_system',
-                    senderName: 'Game Master',
-                    text: `🎉 Won ${amount.toLocaleString()} coins in ${gameName}!`,
-                    avatar: null,
-                    color: '#FFD700',
-                  };
-                  setMessages(prev => [...prev.slice(-40), winMsg]);
-                  getSocket()?.emit('live:chat_message', {
-                    roomId,
-                    text: `🎉 Won ${amount.toLocaleString()} coins in ${gameName}!`,
-                    type: 'game_win',
-                  });
-                }}
-              />
-            )}
+            <GameContainer
+              game={activeGame}
+              sessionUrl={activeGameSessionUrl}
+              sessionId={activeGameSessionId}
+              ticket={activeGameTicket}
+              coinsBalance={Number(user?.diamonds ?? coinBalance ?? 0)}
+              isFullscreen={isGameFullscreen}
+              onToggleFullscreen={() => setIsGameFullscreen(prev => !prev)}
+              onClose={handleCloseGame}
+              onMinimize={() => setIsGameMinimized(true)}
+              onRecharge={openRecharge}
+              onRefreshBalance={refreshBalance}
+            />
           </View>
         </View>
       ) : (

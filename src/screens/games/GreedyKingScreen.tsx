@@ -55,7 +55,7 @@ export const GreedyKingScreen: React.FC<GreedyKingScreenProps> = ({
   });
 
   const coinsBalance = Number(
-    profile?.diamonds ?? user?.diamonds ?? profile?.coins ?? user?.coins ?? 0
+    profile?.diamonds ?? user?.diamonds ?? 0
   );
 
   // Real-time synchronization of native wallet with game backend
@@ -122,6 +122,9 @@ export const GreedyKingScreen: React.FC<GreedyKingScreenProps> = ({
         if (!isMounted) return;
 
         if (result.success && result.sessionUrl) {
+          if (typeof result.balance === 'number') {
+            updateDiamonds?.(result.balance);
+          }
           setSessionUrl(result.sessionUrl);
           setSessionId(gameSessionManager.getSessionId());
           setTicket(gameSessionManager.getLaunchTicket());
@@ -183,7 +186,7 @@ export const GreedyKingScreen: React.FC<GreedyKingScreenProps> = ({
 
   return (
     <View onLayout={onLayout} style={[styles.container, { paddingTop: insets.top }]}>
-      <StatusBar barStyle="light-content" backgroundColor="#0D0602" translucent />
+      <StatusBar barStyle="light-content" backgroundColor="#1B0938" translucent />
 
       {/* Top Header */}
       <GameHeader
@@ -250,11 +253,11 @@ export const GreedyKingScreen: React.FC<GreedyKingScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0D0602',
+    backgroundColor: '#1B0938',
   },
   webContainer: {
     flex: 1,
-    backgroundColor: '#0D0602',
+    backgroundColor: '#1B0938',
   },
 });
 

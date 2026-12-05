@@ -50,6 +50,8 @@ export class GameSessionManager {
   private appStateSubscription: any = null;
   private bridgeUnsubscribers: (() => void)[] = [];
   private betQueue: Promise<void> = Promise.resolve();
+  private launchSeq: number = 0;
+  private authoritativeBalance: number | undefined = undefined;
 
   constructor() {
     this.setupAppStateListener();
@@ -96,27 +98,36 @@ export class GameSessionManager {
     game: GameMetadata;
     roomId: string;
     currentUser: {
-      id: string;
+      id?: string;
+      _id?: string;
+      userId?: string | number;
       name?: string;
+      nickName?: string;
       image?: string;
       diamonds?: number;
       coins?: number;
     };
-  }): Promise<{ success: boolean; sessionUrl?: string; error?: string }> {
+  }): Promise<{ success: boolean; sessionUrl?: string; balance?: number; error?: string }> {
+    const myLaunchSeq = ++this.launchSeq;
     try {
       this.activeGame = params.game;
       this.currentRoomId = params.roomId;
+      this.authoritativeBalance = undefined;
       this.setState('CREATING_SESSION');
 
       const gameId = params.game.gameId || params.game.id;
+      const resolvedUserId = String(
+        params.currentUser?.id || params.currentUser?._id || params.currentUser?.userId || ''
+      );
+      const resolvedUserName = params.currentUser?.name || params.currentUser?.nickName || 'Player';
 
-      // 1. Request launch ticket from backend (supports /games/session/ticket or /games/session)
+      // 1. Request launch ticket + live server coin balance from backend
       let response;
       const ticketBody = {
         gameId,
         roomId: params.roomId,
-        userId: params.currentUser.id,
-        userName: params.currentUser.name,
+        userId: resolvedUserId,
+        userName: resolvedUserName,
       };
       try {
         response = await apiUtil.post('/games/session/ticket', ticketBody);
@@ -124,10 +135,41 @@ export class GameSessionManager {
         response = await apiUtil.post('/games/session', ticketBody);
       }
 
+      if (myLaunchSeq !== this.launchSeq) {
+        return { success: false, error: 'Launch canceled' };
+      }
+
       const data = response?.data?.data || response?.data;
       if (!data?.ticket || !data?.sessionId) {
         throw new Error(response?.data?.message || 'Failed to acquire game ticket');
       }
+
+      let liveBalance: number | undefined =
+        typeof data.balance === 'number'
+          ? data.balance
+          : typeof data.diamonds === 'number'
+            ? data.diamonds
+            : typeof data.coins === 'number'
+              ? data.coins
+              : undefined;
+
+      if (typeof liveBalance !== 'number') {
+        try {
+          const walletRes = await apiUtil.get?.('/games/wallet');
+          const walletData = walletRes?.data?.data || walletRes?.data;
+          if (typeof walletData?.diamonds === 'number') {
+            liveBalance = walletData.diamonds;
+          } else if (typeof walletData?.coins === 'number') {
+            liveBalance = walletData.coins;
+          }
+        } catch {}
+      }
+
+      if (typeof liveBalance !== 'number' && typeof params.currentUser?.diamonds === 'number') {
+        liveBalance = Number(params.currentUser.diamonds);
+      }
+
+      this.authoritativeBalance = typeof liveBalance === 'number' && !isNaN(liveBalance) ? liveBalance : undefined;
 
       this.sessionId = data.sessionId;
       this.launchTicket = data.ticket;
@@ -139,11 +181,19 @@ export class GameSessionManager {
       // 3. Connect Socket.IO to game session
       const socket = getSocket();
       if (socket) {
-        socket.emit('game:authenticate', { ticket: data.ticket, userId: params.currentUser.id }, (res: any) => {
+        socket.emit('game:authenticate', { ticket: data.ticket, userId: resolvedUserId }, (res: any) => {
           if (res?.success) {
+            if (typeof res?.user?.diamonds === 'number' && typeof this.authoritativeBalance !== 'number') {
+              this.authoritativeBalance = Number(res.user.diamonds);
+              gameBridge.emit('WALLET_REFRESH_REQUEST', { balanceAfter: this.authoritativeBalance });
+            }
             console.log('[GameSessionManager] Socket authenticated for game session');
           }
         });
+      }
+
+      if (typeof this.authoritativeBalance === 'number') {
+        gameBridge.emit('WALLET_REFRESH_REQUEST', { balanceAfter: this.authoritativeBalance });
       }
 
       this.setState('LOADING_GAME');
@@ -153,11 +203,11 @@ export class GameSessionManager {
         data.ticket
       )}&sessionId=${encodeURIComponent(data.sessionId)}&roomId=${encodeURIComponent(
         params.roomId
-      )}&userId=${encodeURIComponent(params.currentUser.id)}&userName=${encodeURIComponent(
-        params.currentUser.name || 'Player'
+      )}&userId=${encodeURIComponent(resolvedUserId)}&userName=${encodeURIComponent(
+        resolvedUserName
       )}`;
 
-      return { success: true, sessionUrl };
+      return { success: true, sessionUrl, balance: this.authoritativeBalance };
     } catch (err: any) {
       console.error('[GameSessionManager] Launch error:', err);
       this.setState('ERROR');
@@ -173,6 +223,13 @@ export class GameSessionManager {
       if (this.currentState === 'LOADING_GAME') {
         this.setState('GAME_READY');
         this.setState('PLAYING');
+      }
+      if (typeof this.authoritativeBalance === 'number') {
+        gameBridge.sendToCocos('UPDATE_SETTINGS' as any, {
+          action: 'SYNC_BALANCE',
+          balance: this.authoritativeBalance,
+          balanceAfter: this.authoritativeBalance,
+        });
       }
     });
 
@@ -224,6 +281,9 @@ export class GameSessionManager {
             const data = res?.data?.data || res?.data;
             if (data?.success || res?.status === 200) {
               const balanceAfter = data?.balanceAfter;
+              if (typeof balanceAfter === 'number') {
+                this.authoritativeBalance = balanceAfter;
+              }
               const txId = data?.transactionId;
 
               // Notify Cocos WebView of successful authoritative debit
@@ -284,6 +344,9 @@ export class GameSessionManager {
         const data = res?.data?.data || res?.data;
         if (data?.success || res?.status === 200) {
           const balanceAfter = data?.balanceAfter;
+          if (typeof balanceAfter === 'number') {
+            this.authoritativeBalance = balanceAfter;
+          }
           const txId = data?.transactionId;
 
           // Confirm payout to Game WebView
@@ -352,6 +415,7 @@ export class GameSessionManager {
    * Exit game session cleanly
    */
   public async exitGame(): Promise<void> {
+    const exitLaunchSeq = ++this.launchSeq;
     if (this.currentState === 'ROOM_ACTIVE' || this.currentState === 'EXITING') return;
 
     this.setState('EXITING');
@@ -370,11 +434,14 @@ export class GameSessionManager {
         }
       }
     } finally {
-      this.cleanupBridgeListeners();
-      this.activeGame = null;
-      this.sessionId = '';
-      this.launchTicket = '';
-      this.setState('ROOM_ACTIVE');
+      if (exitLaunchSeq === this.launchSeq) {
+        this.cleanupBridgeListeners();
+        this.activeGame = null;
+        this.sessionId = '';
+        this.launchTicket = '';
+        this.authoritativeBalance = undefined;
+        this.setState('ROOM_ACTIVE');
+      }
     }
   }
 

@@ -180,12 +180,51 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
     audios.forEach(function(a) { a.muted = muted; });
   };
 
-  // 4. Hook Cocos GameManager: spot click debounce, real Recharge redirect, & balance sync
+  // 4. Hook Cocos GameManager: fast optimistic rapid betting, real Recharge redirect, & balance sync
   var initialBalanceSynced = false;
   var lastSpotClickTimes = {};
+  window.__YARO_PENDING_BETS__ = 0;
+  window.__YARO_PENDING_NONCES__ = {};
   var mgrPollTimer = setInterval(function() {
     var gm = window.gameManager;
     if (!gm) return;
+    if (!gm.__YARO_INIT_BAL_CLEARED__) {
+      gm.__YARO_INIT_BAL_CLEARED__ = true;
+      var initAuth = typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number' ? window.__YARO_AUTHORITATIVE_BALANCE__ : 0;
+      window.syncCocosBalance(initAuth);
+    }
+
+    // Remove Cocos 350ms BettingSpot._onTouched delay & stack-free bounce tween so rapid clicks feel instant
+    if (gm.bettingSpots && gm.bettingSpots.length > 0 && !gm.__YARO_FAST_SPOTS_WRAPPED__) {
+      gm.__YARO_FAST_SPOTS_WRAPPED__ = true;
+      gm.bettingSpots.forEach(function(sp) {
+        if (!sp) return;
+        sp._lastTouchTime = 0;
+        sp._onTouched = function(ev) {
+          if (ev) ev.propagationStopped = true;
+          var now = Date.now();
+          if (now - (this._lastTouchTime || 0) < 25) return;
+          this._lastTouchTime = now;
+          if (this._onClickCallback) this._onClickCallback(this);
+        };
+        if (typeof sp._hookTouch === 'function' && sp.node) {
+          sp._hookTouch(sp.node);
+        }
+        if (typeof sp.addBet === 'function' && !sp.__YARO_FAST_ADDBET__) {
+          sp.__YARO_FAST_ADDBET__ = true;
+          var origAddBet = sp.addBet;
+          sp.addBet = function(amt) {
+            try {
+              if (window.cc && window.cc.Tween) {
+                if (this.node) window.cc.Tween.stopAllByTarget(this.node);
+                if (this.betBadge) window.cc.Tween.stopAllByTarget(this.betBadge);
+              }
+            } catch (e) {}
+            return origAddBet.apply(this, arguments);
+          };
+        }
+      });
+    }
 
     if (typeof gm._onSpotClicked === 'function' && !gm.__YARO_SPOT_WRAPPED__) {
       gm.__YARO_SPOT_WRAPPED__ = true;
@@ -193,11 +232,69 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       gm._onSpotClicked = function(spot) {
         var now = Date.now();
         var key = spot && spot.spotId ? spot.spotId : 'general';
-        if (lastSpotClickTimes[key] && (now - lastSpotClickTimes[key] < 150)) {
+        if (lastSpotClickTimes[key] && (now - lastSpotClickTimes[key] < 25)) {
           return;
         }
         lastSpotClickTimes[key] = now;
         return origSpotClick.apply(this, arguments);
+      };
+    }
+
+    // Bypass Cocos 250ms placeBet throttle and update spot/totalBet/balance optimistically in <1ms
+    if (typeof gm.placeBet === 'function' && !gm.__YARO_PLACEBET_WRAPPED__) {
+      gm.__YARO_PLACEBET_WRAPPED__ = true;
+      gm.placeBet = function(spotId, customAmt) {
+        if (!this.bettingSpots || this.bettingSpots.length === 0) {
+          if (typeof this._setupBettingSpots === 'function') this._setupBettingSpots(this.node);
+        }
+        var spot = this.bettingSpots ? this.bettingSpots.find(function(s) { return s && s.spotId === spotId; }) : null;
+        if (!spot) return false;
+        if (this._state !== 'BETTING') {
+          if (this.ui && typeof this.ui.setStatus === 'function') this.ui.setStatus('Betting phase closed');
+          return false;
+        }
+        var amt = customAmt !== undefined ? Number(customAmt) : (this.chipSelector ? Number(this.chipSelector.selectedAmount) : 100);
+        if (!amt || amt <= 0) return false;
+        var curBal = typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number'
+          ? window.__YARO_AUTHORITATIVE_BALANCE__
+          : Number(this._balance || 0);
+        if (curBal < amt) {
+          if (this.ui && typeof this.ui.setStatus === 'function') {
+            this.ui.setStatus('Insufficient coins! Have ' + curBal + ', need ' + amt);
+          }
+          if (this.baby && typeof this.baby.setDialogue === 'function') {
+            this.baby.setDialogue('Not enough coins! Tap (+) to recharge! 💰');
+          }
+          return false;
+        }
+
+        var reqId = 'req_bet_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+        window.__YARO_PENDING_NONCES__[reqId] = { spotId: spot.spotId, amount: amt };
+        window.__YARO_PENDING_BETS__ = (window.__YARO_PENDING_BETS__ || 0) + amt;
+
+        // Instant optimistic feedback: show chip + deduct balance + update TOTAL BET immediately
+        spot.addBet(amt);
+        window.syncCocosBalance(Math.max(0, curBal - amt));
+        if (this.audio && typeof this.audio.playChipSound === 'function') this.audio.playChipSound();
+        if (this.ui) {
+          if (typeof this.ui.setStatus === 'function') this.ui.setStatus('Bet Accepted');
+          if (typeof this.ui.setTotalBet === 'function' && typeof this.getTotalBet === 'function') {
+            this.ui.setTotalBet(this.getTotalBet());
+          }
+        }
+
+        if (this.network && this.network.isConnected) {
+          // WebSocket.prototype.send intercepts PLACE_BET and forwards BET_REQUEST with reqId to native
+          this.network.placeBet(spot.spotId, amt, reqId);
+        } else {
+          window.sendToNative('BET_REQUEST', {
+            spotId: spot.spotId,
+            amount: amt,
+            playerId: this.network ? this.network.playerId : '',
+            reqId: reqId
+          }, reqId);
+        }
+        return true;
       };
     }
 
@@ -818,6 +915,10 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
               this._roundTimer = msg.timer;
               if (this.ui) this.ui.setTimer(this._roundTimer);
             }
+            if (msg.state === 'BETTING') {
+              window.__YARO_PENDING_BETS__ = 0;
+              window.__YARO_PENDING_NONCES__ = {};
+            }
             if (msg.state === 'SPINNING') {
               hideBettingBannerImmediately();
               if (this._state === 'SPINNING') {
@@ -831,6 +932,14 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
               this.startResultPhase();
               return;
             }
+          }
+
+          if (msg.type === 'BET_RESPONSE') {
+            // placeBet() already applied optimistic spot bet & balance on tap; skip duplicate addBet
+            if (msg.success) {
+              return;
+            }
+            return;
           }
 
           var msgRes = origOnServerMsg.apply(this, arguments);
@@ -871,6 +980,8 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       gm.__YARO_LAYOUT_WRAPPED__ &&
       gm.__YARO_UPDATE_WRAPPED__ &&
       gm.__YARO_ROUND_SYNC_WRAPPED__ &&
+      gm.__YARO_FAST_SPOTS_WRAPPED__ &&
+      gm.__YARO_PLACEBET_WRAPPED__ &&
       gm.chipSelector &&
       gm.chipSelector.__YARO_CHIPS_WRAPPED__ &&
       gm.ui &&
@@ -913,7 +1024,23 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       var msg = typeof serialized === 'string' ? JSON.parse(serialized) : serialized;
       if (msg && msg.payload) {
         var action = msg.payload.action;
-        if (action === 'BET_CONFIRMED' || action === 'PAYOUT_CONFIRMED' || action === 'SYNC_BALANCE') {
+        if (action === 'BET_CONFIRMED') {
+          var reqId = msg.payload.reqId;
+          var confirmedAmt = Number(msg.payload.amount || 0);
+          if (reqId && window.__YARO_PENDING_NONCES__ && window.__YARO_PENDING_NONCES__[reqId]) {
+            confirmedAmt = Number(window.__YARO_PENDING_NONCES__[reqId].amount || confirmedAmt);
+            delete window.__YARO_PENDING_NONCES__[reqId];
+            window.__YARO_PENDING_BETS__ = Math.max(0, (window.__YARO_PENDING_BETS__ || 0) - confirmedAmt);
+          } else if (confirmedAmt > 0 && window.__YARO_PENDING_BETS__ > 0) {
+            window.__YARO_PENDING_BETS__ = Math.max(0, window.__YARO_PENDING_BETS__ - confirmedAmt);
+          }
+          if (typeof msg.payload.balanceAfter === 'number') {
+            var netDisplay = Math.max(0, msg.payload.balanceAfter - (window.__YARO_PENDING_BETS__ || 0));
+            window.syncCocosBalance(netDisplay);
+          }
+        } else if (action === 'PAYOUT_CONFIRMED' || action === 'SYNC_BALANCE') {
+          window.__YARO_PENDING_BETS__ = 0;
+          window.__YARO_PENDING_NONCES__ = {};
           var nextBal = typeof msg.payload.balanceAfter === 'number'
             ? msg.payload.balanceAfter
             : msg.payload.balance;
@@ -921,13 +1048,30 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
             window.syncCocosBalance(nextBal);
           }
         } else if (action === 'BET_REJECTED') {
+          var rejId = msg.payload.reqId;
+          var rejAmt = Number(msg.payload.amount || 0);
+          var rejSpotId = msg.payload.spotId;
+          if (rejId && window.__YARO_PENDING_NONCES__ && window.__YARO_PENDING_NONCES__[rejId]) {
+            rejAmt = Number(window.__YARO_PENDING_NONCES__[rejId].amount || rejAmt);
+            rejSpotId = window.__YARO_PENDING_NONCES__[rejId].spotId || rejSpotId;
+            delete window.__YARO_PENDING_NONCES__[rejId];
+          }
+          window.__YARO_PENDING_BETS__ = Math.max(0, (window.__YARO_PENDING_BETS__ || 0) - rejAmt);
           if (window.gameManager) {
-            window.gameManager._balance = (window.gameManager._balance || 0) + (msg.payload.amount || 0);
-            if (window.gameManager.ui) {
-              window.gameManager.ui.setBalance(window.gameManager._balance, true);
+            var gm = window.gameManager;
+            if (rejSpotId && gm.bettingSpots && rejAmt > 0) {
+              var sp = gm.bettingSpots.find(function(s) { return s && s.spotId === rejSpotId; });
+              if (sp && typeof sp.setBet === 'function') {
+                sp.setBet(Math.max(0, (sp.currentBet || 0) - rejAmt));
+              }
             }
-            if (window.gameManager.baby) {
-              window.gameManager.baby.setDialogue(msg.payload.error || 'Not enough coins! Please recharge. 💰');
+            var restored = (typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number' ? window.__YARO_AUTHORITATIVE_BALANCE__ : (gm._balance || 0)) + rejAmt;
+            window.syncCocosBalance(restored);
+            if (gm.ui && typeof gm.ui.setTotalBet === 'function' && typeof gm.getTotalBet === 'function') {
+              gm.ui.setTotalBet(gm.getTotalBet());
+            }
+            if (gm.baby && typeof gm.baby.setDialogue === 'function') {
+              gm.baby.setDialogue(msg.payload.error || 'Not enough coins! Please recharge. 💰');
             }
           }
         } else if (typeof msg.payload.balance === 'number') {

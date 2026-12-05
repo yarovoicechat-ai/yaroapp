@@ -2,7 +2,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
 import { BASE_URL } from "@env";
 import { jwtDecode } from "jwt-decode";
-import dayjs from "dayjs";
 import { AlertService } from "./AlertService";
 import i18next from "i18next";
 import { clearAuthSession } from './authSession';
@@ -131,6 +130,21 @@ const refreshTokenGenerate = async (body) => {
 };
 
 let refreshPromise = null;
+const decodedExpCache = new Map();
+const getJwtExpMs = (jwt) => {
+  if (!jwt || typeof jwt !== 'string') return 0;
+  if (decodedExpCache.has(jwt)) return decodedExpCache.get(jwt);
+  let expMs = 0;
+  try {
+    const decoded = jwtDecode(jwt);
+    expMs = decoded?.exp ? Number(decoded.exp) * 1000 : 0;
+  } catch (_) {
+    expMs = 0;
+  }
+  if (decodedExpCache.size > 8) decodedExpCache.clear();
+  decodedExpCache.set(jwt, expMs);
+  return expMs;
+};
 
 // --------------------
 // Interceptor for private API
@@ -162,33 +176,20 @@ apiUtil.interceptors.request.use(async (req) => {
 
   // Skip attaching token for public APIs
   if (publicPaths.some((path) => req.url.includes(path))) {
-    console.log("Public API Request:", req.url);
     return req;
   }
 
-  const refreshToken = await AsyncStorage.getItem("refreshToken");
-  const token = await AsyncStorage.getItem("accessToken");
+  const pairs = await AsyncStorage.multiGet(["refreshToken", "accessToken"]);
+  const refreshToken = pairs[0]?.[1];
+  const token = pairs[1]?.[1];
   if (refreshToken && token) {
     req.headers.Authorization = `Bearer ${token}`;
 
-    let isExpiredAccess = true;
-    let isExpiredRefresh = true;
-
-    try {
-      const access = jwtDecode(token);
-      isExpiredAccess = dayjs.unix(access.exp).diff(dayjs()) < 1;
-    } catch (decErr) {
-      console.log("Failed to decode access token:", decErr.message);
-      isExpiredAccess = true;
-    }
-
-    try {
-      const refresh = jwtDecode(refreshToken);
-      isExpiredRefresh = dayjs.unix(refresh.exp).diff(dayjs()) < 1;
-    } catch (decErr) {
-      console.log("Failed to decode refresh token:", decErr.message);
-      isExpiredRefresh = true;
-    }
+    const nowMs = Date.now();
+    const accessExpMs = getJwtExpMs(token);
+    const refreshExpMs = getJwtExpMs(refreshToken);
+    const isExpiredAccess = !accessExpMs || accessExpMs - nowMs < 1000;
+    const isExpiredRefresh = !refreshExpMs || refreshExpMs - nowMs < 1000;
 
     if (!isExpiredAccess) {
       // Access token still valid

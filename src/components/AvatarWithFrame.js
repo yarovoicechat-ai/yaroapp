@@ -62,27 +62,46 @@ function AvatarWithFrame({
     if (!frameName || !inventoryList.length) return null;
 
     const searchKey = frameName.toLowerCase();
-    const found = inventoryList.find((item) => {
-      const idMatch =
-        String(item?._id || '').toLowerCase() === searchKey ||
-        String(item?.id || '').toLowerCase() === searchKey ||
-        String(item?.itemId || '').toLowerCase() === searchKey ||
-        String(item?.catalogItem?._id || '').toLowerCase() === searchKey ||
-        String(item?.catalogItem?.id || '').toLowerCase() === searchKey;
-      const nameMatch =
-        String(item?.name || '').toLowerCase() === searchKey ||
-        String(item?.catalogItem?.name || '').toLowerCase() === searchKey;
-      const hasMedia = Boolean(
-        item?.animationUrl ||
-        item?.frameOverlayUrl ||
-        item?.overlayUrl ||
-        item?.frameImageUrl ||
-        item?.imageUrl ||
-        item?.image ||
-        item?.catalogItem
-      );
-      return (idMatch || nameMatch) && hasMedia;
-    });
+    const isFrameCategory = (item) => {
+      const cat = String(item?.catalogItem?.category || item?.category || item?.type || '').trim().toLowerCase();
+      return !cat || ['frame', 'frames', 'avatar_frame', 'profile_frame'].includes(cat);
+    };
+    const found =
+      inventoryList.find((item) => {
+        if (!isFrameCategory(item)) return false;
+        const idMatch =
+          String(item?._id || '').toLowerCase() === searchKey ||
+          String(item?.id || '').toLowerCase() === searchKey ||
+          String(item?.itemId || '').toLowerCase() === searchKey ||
+          String(item?.catalogItem?._id || '').toLowerCase() === searchKey ||
+          String(item?.catalogItem?.id || '').toLowerCase() === searchKey;
+        const hasMedia = Boolean(
+          item?.animationUrl ||
+          item?.frameOverlayUrl ||
+          item?.overlayUrl ||
+          item?.frameImageUrl ||
+          item?.imageUrl ||
+          item?.image ||
+          item?.catalogItem
+        );
+        return idMatch && hasMedia;
+      }) ||
+      inventoryList.find((item) => {
+        if (!isFrameCategory(item)) return false;
+        const nameMatch =
+          String(item?.name || '').toLowerCase() === searchKey ||
+          String(item?.catalogItem?.name || '').toLowerCase() === searchKey;
+        const hasMedia = Boolean(
+          item?.animationUrl ||
+          item?.frameOverlayUrl ||
+          item?.overlayUrl ||
+          item?.frameImageUrl ||
+          item?.imageUrl ||
+          item?.image ||
+          item?.catalogItem
+        );
+        return nameMatch && hasMedia;
+      });
     return found ? normalizeCosmeticAsset(found) : null;
   }, [resolvedFrame, frameName, user?.storeInventory, user?.inventory, user?.activeAssets]);
 
@@ -255,12 +274,27 @@ function AvatarWithFrame({
   const defaultAvatar = getUserAvatar(null, user?.gender);
 
   const animFrameSource = useMemo(() => {
+    if (isDefaultFrame) {
+      return null;
+    }
     if (uploadedFrame?.animationUrl && /\.svga(?:[?#]|$)/i.test(uploadedFrame.animationUrl)) {
       return uploadedFrame.animationUrl;
     }
     if (typeof frameOverlaySource === 'string' && /\.svga(?:[?#]|$)/i.test(frameOverlaySource)) {
       return frameOverlaySource;
     }
+
+    // If an explicit uploaded/assigned frame media URL or static asset already exists
+    // (e.g. PNG, WebP, GIF, JPG), NEVER overwrite it with local vip_frame_1..5 SVGAs.
+    const hasExplicitOverlay = Boolean(
+      (typeof frameOverlaySource === 'number') ||
+      (typeof frameOverlaySource === 'string' && frameOverlaySource.trim().length > 0) ||
+      (typeof uploadedFrame?.animationUrl === 'string' && /^(?:https?:\/\/|file:\/\/|content:\/\/|data:|asset:\/\/)/i.test(uploadedFrame.animationUrl.trim()))
+    );
+    if (hasExplicitOverlay) {
+      return uploadedFrame?.animationUrl || null;
+    }
+
     const combinedStr = `${frameName} ${uploadedFrame?.id || ''} ${uploadedFrame?.imageUrl || ''} ${typeof frameOverlaySource === 'string' ? frameOverlaySource : ''}`.toLowerCase();
     const vipMatch = combinedStr.match(/vip[_\s-]?frame[_\s-]?([1-5])|vip[_\s-]?([1-5])/i);
     if (vipMatch) {
@@ -282,12 +316,15 @@ function AvatarWithFrame({
     if (combinedStr.includes('crown') || combinedStr.includes('imperial') || combinedStr.includes('gold') || combinedStr.includes('king') || combinedStr.includes('sovereign')) {
       return 'asset://animations/vip_frame_5.svga';
     }
-    const userTier = Number(user?.svipLevel || user?.svip || user?.vipLevel || user?.vip || 0);
-    if (userTier > 0) {
-      return `asset://animations/vip_frame_${Math.min(Math.max(userTier, 1), 5)}.svga`;
+    // Only fall back to VIP tier frame when no explicit named frame was resolved
+    if (!hasFrame) {
+      const userTier = Number(user?.svipLevel || user?.svip || user?.vipLevel || user?.vip || 0);
+      if (userTier > 0) {
+        return `asset://animations/vip_frame_${Math.min(Math.max(userTier, 1), 5)}.svga`;
+      }
     }
     return uploadedFrame?.animationUrl || null;
-  }, [uploadedFrame, frameOverlaySource, frameName, user]);
+  }, [uploadedFrame, frameOverlaySource, frameName, isDefaultFrame, hasFrame, user?.svipLevel, user?.svip, user?.vipLevel, user?.vip]);
 
   const staticFallbackFrame = useMemo(() => {
     if (typeof frameOverlaySource === 'string' && !/\.svga(?:[?#]|$)/i.test(frameOverlaySource)) {

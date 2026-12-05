@@ -21,32 +21,54 @@ class ResumableSVGAImageView(context: Context) : SVGAImageView(context) {
   var isAutoPlaying: Boolean = true
   var savedCallback: SVGACallback? = null
   var desiredScaleType: android.widget.ImageView.ScaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+  private var resumeScheduled: Boolean = false
 
   fun applyDesiredScaleType() {
+    val currentDrawable = drawable as? SVGADrawable
+    val needsScaleUpdate = scaleType != desiredScaleType || (currentDrawable != null && currentDrawable.scaleType != desiredScaleType)
+    if (!needsScaleUpdate) return
     scaleType = desiredScaleType
-    (drawable as? SVGADrawable)?.scaleType = desiredScaleType
+    currentDrawable?.scaleType = desiredScaleType
     invalidate()
   }
 
   companion object {
-    fun ensureDurationScale() {
+    @Volatile
+    private var durationScaleChecked = false
+
+    private val durationScaleMethod by lazy {
       try {
-        val method = android.animation.ValueAnimator::class.java.getDeclaredMethod(
+        android.animation.ValueAnimator::class.java.getDeclaredMethod(
           "setDurationScale",
           Float::class.javaPrimitiveType
-        )
-        method.isAccessible = true
-        method.invoke(null, 1.0f)
+        ).apply { isAccessible = true }
+      } catch (_: Exception) {
+        null
+      }
+    }
+
+    fun ensureDurationScale() {
+      if (durationScaleChecked) return
+      durationScaleChecked = true
+      try {
+        durationScaleMethod?.invoke(null, 1.0f)
       } catch (_: Exception) {}
     }
   }
 
   fun resumeIfNeeded() {
     if (!isAutoPlaying) return
+    if (drawable != null && isAnimating && callback != null) {
+      applyDesiredScaleType()
+      return
+    }
+    if (resumeScheduled) return
+    resumeScheduled = true
     post {
+      resumeScheduled = false
+      if (!isAutoPlaying) return@post
       ensureDurationScale()
       val item = lastVideoItem
-      android.util.Log.i("SvgaPlayerViewManager", "resumeIfNeeded: view=${hashCode()}, item=${item?.frames}, drawable=$drawable, isAnimating=$isAnimating")
       if (callback == null && savedCallback != null) {
         callback = savedCallback
       }
@@ -55,29 +77,31 @@ class ResumableSVGAImageView(context: Context) : SVGAImageView(context) {
           setVideoItem(item)
         }
         applyDesiredScaleType()
-        startAnimation()
+        if (!isAnimating) {
+          startAnimation()
+        }
       } else if (drawable != null) {
         applyDesiredScaleType()
-        startAnimation()
+        if (!isAnimating) {
+          startAnimation()
+        }
       }
     }
   }
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
-    android.util.Log.i("SvgaPlayerViewManager", "onAttachedToWindow: view=${hashCode()}")
     resumeIfNeeded()
   }
 
   override fun onDetachedFromWindow() {
-    android.util.Log.i("SvgaPlayerViewManager", "onDetachedFromWindow: view=${hashCode()}")
+    resumeScheduled = false
     super.onDetachedFromWindow()
   }
 
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
-    android.util.Log.i("SvgaPlayerViewManager", "onSizeChanged: view=${hashCode()}, w=$w, h=$h")
-    if (w > 0 && h > 0) {
+    if (w > 0 && h > 0 && (!isAnimating || drawable == null)) {
       resumeIfNeeded()
     }
   }
@@ -136,11 +160,7 @@ class SvgaPlayerViewManager : SimpleViewManager<SVGAImageView>() {
         }
         override fun onPause() {}
         override fun onRepeat() {}
-        override fun onStep(frame: Int, percentage: Double) {
-          if (frame % 15 == 0) {
-            android.util.Log.i("SvgaPlayerViewManager", "onStep: view=${this@apply.hashCode()}, frame=$frame")
-          }
-        }
+        override fun onStep(frame: Int, percentage: Double) {}
       }
       callback = cb
       savedCallback = cb
@@ -170,7 +190,9 @@ class SvgaPlayerViewManager : SimpleViewManager<SVGAImageView>() {
       "center" -> android.widget.ImageView.ScaleType.CENTER
       else -> android.widget.ImageView.ScaleType.FIT_CENTER
     }
-    (view as? ResumableSVGAImageView)?.desiredScaleType = targetScale
+    val rView = view as? ResumableSVGAImageView
+    if (rView != null && rView.desiredScaleType == targetScale && view.scaleType == targetScale) return
+    rView?.desiredScaleType = targetScale
     mainHandler.post {
       view.scaleType = targetScale
       (view.drawable as? SVGADrawable)?.scaleType = targetScale
@@ -186,7 +208,9 @@ class SvgaPlayerViewManager : SimpleViewManager<SVGAImageView>() {
       "center" -> android.widget.ImageView.ScaleType.CENTER
       else -> android.widget.ImageView.ScaleType.FIT_CENTER
     }
-    (view as? ResumableSVGAImageView)?.desiredScaleType = targetScale
+    val rView = view as? ResumableSVGAImageView
+    if (rView != null && rView.desiredScaleType == targetScale && view.scaleType == targetScale) return
+    rView?.desiredScaleType = targetScale
     mainHandler.post {
       view.scaleType = targetScale
       (view.drawable as? SVGADrawable)?.scaleType = targetScale
@@ -202,7 +226,6 @@ class SvgaPlayerViewManager : SimpleViewManager<SVGAImageView>() {
   @ReactProp(name = "source")
   fun setSource(view: SVGAImageView, source: String?) {
     val rView = view as? ResumableSVGAImageView
-    android.util.Log.i("SvgaPlayerViewManager", "setSource called: view=${view.hashCode()}, source=$source")
     if (source.isNullOrBlank()) {
       sources.remove(view)
       loadingSources.remove(view)
@@ -215,7 +238,6 @@ class SvgaPlayerViewManager : SimpleViewManager<SVGAImageView>() {
     }
 
     if (sources[view] == source && rView?.lastVideoItem != null) {
-      android.util.Log.i("SvgaPlayerViewManager", "source matches cached, resuming: view=${view.hashCode()}")
       rView.resumeIfNeeded()
       return
     }

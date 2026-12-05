@@ -132,11 +132,14 @@ export const resolveFrameAsset = (user, explicitFrame = null) => {
   if (!normalized) return null;
 
   let animUrl = normalized.animationUrl;
-  const isServerUrl = typeof animUrl === 'string' && /^https?:\/\//i.test(animUrl);
-  const nameStr = String(normalized.name || normalized.id || normalized.imageUrl || '').toLowerCase();
+  const isServerAnimUrl = typeof animUrl === 'string' && /^https?:\/\//i.test(animUrl);
+  const isServerImageUrl = typeof normalized.imageUrl === 'string' && /^https?:\/\//i.test(normalized.imageUrl);
+  const hasExplicitServerMedia = isServerAnimUrl || isServerImageUrl;
+  const nameStr = String(normalized.name || normalized.id || (!hasExplicitServerMedia ? normalized.imageUrl : '') || '').toLowerCase();
 
-  // Match VIP frames (vip_frame_1 .. 5, VIP 1 .. 5) only when not a server URL
-  if (!isServerUrl) {
+  // Only map generic local vip_frame_1..5 SVGAs when no explicit server media URL exists.
+  // Never overwrite a custom uploaded PNG/GIF/WebP/SVGA frame from server with a VIP frame.
+  if (!hasExplicitServerMedia) {
     const vipMatch = nameStr.match(/vip[_\s-]?frame[_\s-]?([1-5])|vip[_\s-]?([1-5])/i);
     if (vipMatch) {
       const level = vipMatch[1] || vipMatch[2];

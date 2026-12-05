@@ -540,7 +540,11 @@ export default function CoinSellerScreen() {
   // RENDER: COINS SELLER -> TRADING (Screenshots 7 & 8)
   // =========================================================================
   const renderTradingTab = () => {
-    const transferAmtNum = parseInt(transferAmount, 10) || 0;
+    const cleanTransferAmount = String(transferAmount || '').replace(/,/g, '').trim();
+    const transferAmtNum = parseInt(cleanTransferAmount, 10) || 0;
+    const hasInvalidTransferAmount =
+      cleanTransferAmount.length > 0 &&
+      (!/^\d+$/.test(cleanTransferAmount) || transferAmtNum < 1);
     return (
       <View>
         {/* Attention Warning Banner */}
@@ -693,7 +697,9 @@ export default function CoinSellerScreen() {
                     onChangeText={setTransferAmount}
                   />
                 </View>
-                <Text style={styles.redHintText}>Please enter a multiple of 1</Text>
+                {hasInvalidTransferAmount ? (
+                  <Text style={styles.redHintText}>Please enter a multiple of 1</Text>
+                ) : null}
 
                 <View style={styles.willReceiveRow}>
                   <Text style={styles.willReceiveLabel}>

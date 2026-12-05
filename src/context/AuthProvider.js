@@ -83,6 +83,9 @@ export const AuthProvider = ({ children }) => {
       userRef.current = next;
       setUser(next);
       syncEquippedState(next);
+      try {
+        DeviceEventEmitter.emit('user:cosmetics_updated', next);
+      } catch (_) {}
       await AsyncStorage.setItem('cachedUser', JSON.stringify(next));
       return next;
     },
@@ -110,7 +113,23 @@ export const AuthProvider = ({ children }) => {
       if (!response?.data?.success || !payload) {
         throw new Error(response?.data?.message || 'Item equip nahi ho saka');
       }
-      return commitCanonicalUser(payload);
+      const normalizedCat = String(category || '').trim().toLowerCase();
+      const nextPayload =
+        normalizedCat.includes('frame')
+          ? {
+              ...payload,
+              effectiveIdentity: {
+                ...(userRef.current?.effectiveIdentity || {}),
+                ...(payload?.effectiveIdentity || {}),
+                avatarFrame:
+                  payload?.equippedFrameAsset?.animationUrl ||
+                  payload?.equippedFrameAsset?.imageUrl ||
+                  payload?.equippedFrame ||
+                  null,
+              },
+            }
+          : payload;
+      return commitCanonicalUser(nextPayload);
     },
     [commitCanonicalUser],
   );

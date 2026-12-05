@@ -34,7 +34,7 @@ const normalizeUrl = (url) => {
  * or displays images/gifs if not SVGA.
  * Automatically manages lifecycle with useIsFocused so animations never freeze or disappear.
  */
-export default function SvgaView({
+function SvgaView({
   source,
   style,
   loops = 0,
@@ -129,3 +129,5 @@ export default function SvgaView({
     />
   );
 }
+
+export default React.memo(SvgaView);

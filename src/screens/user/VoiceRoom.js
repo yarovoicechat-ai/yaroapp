@@ -119,8 +119,18 @@ import {
 
 const { width, height } = Dimensions.get('window');
 
-const registerGiftAvatarPosition = (ref, receiverIds) => {
+const measuredSeatNodes = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+const registerGiftAvatarPosition = (ref, receiverIds, forceMeasure = false) => {
   if (!ref || typeof ref.measureInWindow !== 'function') return;
+  const key = receiverIds.filter(Boolean).join('|');
+  if (!forceMeasure && measuredSeatNodes) {
+    const prev = measuredSeatNodes.get(ref);
+    const now = Date.now();
+    if (prev && prev.key === key && now - prev.ts < 800) {
+      return;
+    }
+    measuredSeatNodes.set(ref, { key, ts: now });
+  }
   requestAnimationFrame(() => {
     ref.measureInWindow((x, y, avatarWidth, avatarHeight) => {
       if (!avatarWidth || !avatarHeight) return;
@@ -276,7 +286,6 @@ export default function VoiceRoomScreen() {
     lockAllSeats,
     unlockAllSeats,
     toggleLockAllSeats,
-    speakingSeatIndices,
     pendingLiveRequests,
     lastReaction,
     applyLiveSeat,
@@ -643,6 +652,7 @@ export default function VoiceRoomScreen() {
     if (route.params?.room || route.params?.roomId || route.params?.id) {
       const incoming = route.params?.room || { id: route.params?.roomId || route.params?.id };
       if (activeRoom && isSameRoom(activeRoom, incoming)) {
+        enterRoom(incoming, Boolean(incoming?.isSelfHost), incoming?.seatCount || 8, user);
         setIsMinimized?.(false);
         return;
       }
@@ -2439,7 +2449,6 @@ export default function VoiceRoomScreen() {
         bottomSeatRows={bottomSeatRows}
         isCompactLayout={isCompactLayout}
         isSixPerRow={isSixPerRow}
-        speakingSeatIndices={speakingSeatIndices}
         activeSeatSkin={activeSeatSkin}
         user={user}
         room={room}

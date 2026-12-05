@@ -1,8 +1,8 @@
 import { getRoomSeatConfig } from '../utils/roomSeats';
 import { resolveRoomMicMute } from '../utils/roomMicState';
 import { mergeCanonicalUser } from '../utils/cosmeticResolver';
-import React, { createContext, useContext, useState, useRef, useEffect } from 'react';
-import { AppState, NativeModules } from 'react-native';
+import React, { createContext, useContext, useState, useRef, useEffect, useMemo } from 'react';
+import { AppState, DeviceEventEmitter, NativeModules } from 'react-native';
 import { navigationRef, navigate, navigateToVoiceRoom } from '../utils/navigationRef';
 import { AlertService } from '../utils/AlertService';
 import { getSocket, initSocket } from '../sockets';
@@ -76,6 +76,8 @@ export const isSameUser = (u1, u2) => {
   );
 };
 
+import { VoiceRoomSpeakingContext, useVoiceRoomSpeaking } from './VoiceRoomSpeakingContext';
+
 const VoiceRoomContext = createContext();
 
 export const VoiceRoomProvider = ({ children }) => {
@@ -108,7 +110,53 @@ export const VoiceRoomProvider = ({ children }) => {
   const [currentSeatSkin, setCurrentSeatSkin] = useState(null);
   const [showSeatCharm, setShowSeatCharm] = useState(false);
 
-  // Agora State & Diagnostics
+  // Re-sync local seat and server room cosmetics whenever the user equips/updates a frame or identity asset
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('user:cosmetics_updated', (updatedUser) => {
+      if (!updatedUser || typeof updatedUser !== 'object') return;
+      const merged = mergeCanonicalUser(currentUserRef.current, updatedUser);
+      currentUserRef.current = merged;
+      const frame = merged?.equippedFrameAsset || merged?.equippedFrame || merged?.effectiveIdentity?.avatarFrame || null;
+      setSeats((prev) =>
+        prev.map((s) => {
+          if (!s?.user || !isSameUser(s.user, merged)) return s;
+          return {
+            ...s,
+            user: {
+              ...s.user,
+              ...merged,
+              equippedFrame: frame,
+              equippedFrameAsset: merged?.equippedFrameAsset || null,
+            },
+          };
+        })
+      );
+      const roomId = activeRoomIdRef.current;
+      const sock = socketRef.current || getSocket();
+      if (sock?.connected && roomId) {
+        sock.emit('voice_room:join', {
+          roomId,
+          user: {
+            id: merged?._id || merged?.id || '',
+            userId: String(merged?.userId || merged?._id || merged?.id || ''),
+            name: merged?.name || 'User',
+            image: merged?.image || merged?.avatar || '',
+            avatar: merged?.image || merged?.avatar || 'https://api.yaroapp.in/uploads/avatars/female_default.webp',
+            gender: merged?.gender,
+            level: merged?.level,
+            equippedFrame: merged?.equippedFrameAsset || merged?.equippedFrame || null,
+            equippedFrameAsset: merged?.equippedFrameAsset || null,
+          },
+          silent: true,
+          resync: true,
+        });
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Returning to current active room (e.g. from minimized floating state or other screens)
+  // Keep VoiceRoomContext value memoized cleanly below.
   const [agoraStatus, setAgoraStatus] = useState('disconnected'); // 'connecting' | 'connected' | 'error'
   const [agoraErrorMessage, setAgoraErrorMessage] = useState(null);
 
@@ -991,6 +1039,49 @@ export const VoiceRoomProvider = ({ children }) => {
     if (previousRoomId && (previousRoomId === roomId || isSameRoom(previousRoomId, roomData) || isSameRoom(activeRoomRef.current, roomData))) {
       // Returning to current active room (e.g. from minimized floating state or other screens)
       console.log('📡 [VoiceRoomContext] Already inside active room session:', previousRoomId);
+      const latestUser = mergeCanonicalUser(currentUserRef.current, currentUser);
+      if (latestUser) {
+        currentUserRef.current = latestUser;
+        const latestFrame = latestUser?.equippedFrameAsset || latestUser?.equippedFrame || latestUser?.effectiveIdentity?.avatarFrame || null;
+        setSeats((prev) =>
+          prev.map((s) =>
+            s?.user && isSameUser(s.user, latestUser)
+              ? {
+                  ...s,
+                  user: {
+                    ...s.user,
+                    equippedFrame: latestFrame,
+                    equippedFrameAsset: latestUser?.equippedFrameAsset || null,
+                    effectiveIdentity: latestUser?.effectiveIdentity || s.user.effectiveIdentity,
+                    nameEffect: latestUser?.nameEffect || s.user.nameEffect,
+                  },
+                }
+              : s
+          )
+        );
+      }
+      const sock = socketRef.current || getSocket();
+      if (sock?.connected) {
+        sock.emit('voice_room:join', {
+          roomId: previousRoomId,
+          user: {
+            id: latestUser?._id || latestUser?.id || '',
+            userId: currentUserId,
+            name: latestUser?.name || (userIsHost ? 'Host' : 'Guest'),
+            image: latestUser?.image || latestUser?.avatar || roomData?.coverImage || '',
+            avatar: latestUser?.image || latestUser?.avatar || roomData?.coverImage || 'https://api.yaroapp.in/uploads/avatars/female_default.webp',
+            gender: latestUser?.gender,
+            level: latestUser?.level,
+            equippedFrame: latestUser?.equippedFrameAsset || latestUser?.equippedFrame || null,
+            equippedFrameAsset: latestUser?.equippedFrameAsset || null,
+          },
+          isHost: Boolean(userIsHost || roomData?.isSelfHost),
+          customSeats,
+          roomTitle: roomData?.title,
+          silent: true,
+          resync: true,
+        });
+      }
       setIsMinimized(false);
       return true;
     }
@@ -1730,16 +1821,19 @@ export const VoiceRoomProvider = ({ children }) => {
         const reconnectHandler = () => {
           if (activeRoomIdRef.current) {
             console.log('📡 [VoiceRoom] Socket reconnected, re-joining room channel:', activeRoomIdRef.current);
+            const latestUser = currentUserRef.current || currentUser;
             sock.emit('voice_room:join', {
               roomId: activeRoomIdRef.current,
               user: {
-                id: currentUser?._id || currentUser?.id || '',
+                id: latestUser?._id || latestUser?.id || '',
                 userId: currentUserId,
-                name: currentUser?.name || (actuallyOwner ? 'Host' : 'Guest'),
-                image: currentUser?.image || currentUser?.avatar || roomData.coverImage || '',
-                avatar: currentUser?.image || currentUser?.avatar || roomData.coverImage || 'https://api.yaroapp.in/uploads/avatars/female_default.webp',
-                gender: currentUser?.gender,
-                level: currentUser?.level,
+                name: latestUser?.name || (actuallyOwner ? 'Host' : 'Guest'),
+                image: latestUser?.image || latestUser?.avatar || roomData.coverImage || '',
+                avatar: latestUser?.image || latestUser?.avatar || roomData.coverImage || 'https://api.yaroapp.in/uploads/avatars/female_default.webp',
+                gender: latestUser?.gender,
+                level: latestUser?.level,
+                equippedFrame: latestUser?.equippedFrameAsset || latestUser?.equippedFrame || null,
+                equippedFrameAsset: latestUser?.equippedFrameAsset || null,
               },
               isHost: actuallyOwner,
               customSeats,
@@ -2579,96 +2673,136 @@ export const VoiceRoomProvider = ({ children }) => {
 
   };
 
+  const contextValue = useMemo(
+    () => ({
+      activeRoom,
+      isMinimized,
+      setIsMinimized,
+      isMuted,
+      currentSeatIndex,
+      isOwner,
+      isGlobalRoomManager,
+      admins,
+      bannedChatUsers,
+      mutedUsers,
+      locallyMutedUsers,
+      seatCount,
+      seats,
+      pendingLiveRequests,
+      lastReaction,
+      onlineCount,
+      onlineUsers,
+      joinedNotification,
+      setJoinedNotification,
+      activeEntryEffect,
+      setActiveEntryEffect,
+      activeVipEntry,
+      setActiveVipEntry,
+      chatMessages,
+      enterRoom,
+      updateRoomDetails,
+      takeSeat,
+      leaveSeat,
+      applyLiveSeat,
+      respondLiveRequest,
+      minimizeRoom,
+      maximizeRoom,
+      leaveRoom,
+      toggleMic,
+      clearChat,
+      toggleAdmin,
+      toggleChatBan,
+      toggleMuteUser,
+      kickFromSeat,
+      removeFromSeat,
+      kickFromRoom,
+      kickFromRoom24h,
+      setChatMessages,
+      lockSeat,
+      unlockSeat,
+      toggleSeatLock,
+      lockAllSeats,
+      unlockAllSeats,
+      toggleLockAllSeats,
+      broadcastChatMessage,
+      broadcastReaction,
+      agoraStatus,
+      agoraErrorMessage,
+      isMusicPlaying,
+      isMusicLoading,
+      musicEnhancementStatus,
+      getMusicProgress,
+      seekMusicMixing,
+      currentTrack,
+      musicVolume,
+      bassLevel,
+      micVolume,
+      speakerphoneEnabled,
+      startMusicMixing,
+      pauseMusicMixing,
+      resumeMusicMixing,
+      stopMusicMixing,
+      setMusicVolume,
+      setBassLevel,
+      registerOnSongEnded,
+      setMicVolume,
+      setSpeakerphoneEnabled,
+      setRoomSeatCount,
+      currentRoomTheme,
+      currentSeatSkin,
+      updateRoomTheme,
+      updateRoomSeatSkin,
+      showSeatCharm,
+      setShowSeatCharm,
+      updateSeatCharm,
+    }),
+    [
+      activeRoom,
+      isMinimized,
+      isMuted,
+      currentSeatIndex,
+      isOwner,
+      isGlobalRoomManager,
+      admins,
+      bannedChatUsers,
+      mutedUsers,
+      locallyMutedUsers,
+      seatCount,
+      seats,
+      pendingLiveRequests,
+      lastReaction,
+      onlineCount,
+      onlineUsers,
+      joinedNotification,
+      activeEntryEffect,
+      activeVipEntry,
+      chatMessages,
+      agoraStatus,
+      agoraErrorMessage,
+      isMusicPlaying,
+      isMusicLoading,
+      musicEnhancementStatus,
+      currentTrack,
+      musicVolume,
+      bassLevel,
+      micVolume,
+      speakerphoneEnabled,
+      currentRoomTheme,
+      currentSeatSkin,
+      showSeatCharm,
+    ]
+  );
+
   return (
-    <VoiceRoomContext.Provider
-      value={{
-        activeRoom,
-        isMinimized,
-        setIsMinimized,
-        isMuted,
-        currentSeatIndex,
-        isOwner,
-        isGlobalRoomManager,
-        admins,
-        bannedChatUsers,
-        mutedUsers,
-        locallyMutedUsers,
-        seatCount,
-        seats,
-        speakingSeatIndices,
-        pendingLiveRequests,
-        lastReaction,
-        onlineCount,
-        onlineUsers,
-        joinedNotification,
-        setJoinedNotification,
-        activeEntryEffect,
-        setActiveEntryEffect,
-        activeVipEntry,
-        setActiveVipEntry,
-        chatMessages,
-        enterRoom,
-        updateRoomDetails,
-        takeSeat,
-        leaveSeat,
-        applyLiveSeat,
-        respondLiveRequest,
-        minimizeRoom,
-        maximizeRoom,
-        leaveRoom,
-        toggleMic,
-        clearChat,
-        toggleAdmin,
-        toggleChatBan,
-        toggleMuteUser,
-        kickFromSeat,
-        removeFromSeat,
-        kickFromRoom,
-        kickFromRoom24h,
-        setChatMessages,
-        lockSeat,
-        unlockSeat,
-        toggleSeatLock,
-        lockAllSeats,
-        unlockAllSeats,
-        toggleLockAllSeats,
-        broadcastChatMessage,
-        broadcastReaction,
-        agoraStatus,
-        agoraErrorMessage,
-        isMusicPlaying,
-        isMusicLoading,
-        musicEnhancementStatus,
-        getMusicProgress,
-        seekMusicMixing,
-        currentTrack,
-        musicVolume,
-        bassLevel,
-        micVolume,
-        speakerphoneEnabled,
-        startMusicMixing,
-        pauseMusicMixing,
-        resumeMusicMixing,
-        stopMusicMixing,
-        setMusicVolume,
-        setBassLevel,
-        registerOnSongEnded,
-        setMicVolume,
-        setSpeakerphoneEnabled,
-        setRoomSeatCount,
-        currentRoomTheme,
-        currentSeatSkin,
-        updateRoomTheme,
-        updateRoomSeatSkin,
-        showSeatCharm,
-        setShowSeatCharm,
-        updateSeatCharm,
-      }}
-    >
-      {children}
+    <VoiceRoomContext.Provider value={contextValue}>
+      <VoiceRoomSpeakingContext.Provider value={speakingSeatIndices}>
+        {children}
+      </VoiceRoomSpeakingContext.Provider>
     </VoiceRoomContext.Provider>
   );
 };
+
+export { useVoiceRoomSpeaking };
 
 export const useVoiceRoom = () => {
   const context = useContext(VoiceRoomContext);

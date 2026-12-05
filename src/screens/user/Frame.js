@@ -33,7 +33,7 @@ const Frame = () => {
   const initialFrames = useMemo(() => {
     const list = Array.isArray(user?.storeInventory) ? user.storeInventory
       : Array.isArray(user?.inventory) ? user.inventory : [];
-    return list.filter((item) => ['frame', 'frames'].includes(
+    return list.filter((item) => ['frame', 'frames', 'avatar_frame', 'profile_frame'].includes(
       String(item.catalogItem?.category || item.category || '').trim().toLowerCase()
     ));
   }, [user?.storeInventory, user?.inventory]);
@@ -59,7 +59,7 @@ const Frame = () => {
         const items = response?.data?.data?.items;
         if (!isMounted) return;
         if (Array.isArray(items)) {
-          setFrameInventory(items.filter((item) => ['frame', 'frames'].includes(
+          setFrameInventory(items.filter((item) => ['frame', 'frames', 'avatar_frame', 'profile_frame'].includes(
             String(item.catalogItem?.category || item.category || '').trim().toLowerCase(),
           )));
         }

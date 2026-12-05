@@ -320,7 +320,7 @@ export default function BottomTabsNavigator() {
       <Tab.Navigator
         detachInactiveScreens={false}
         screenOptions={{
-          freezeOnBlur: false,
+          freezeOnBlur: true,
           animation: "none",
           headerShown: false,
           tabBarStyle: {

@@ -9,6 +9,7 @@ import IdentityDisplayName from '../identity/IdentityDisplayName';
 import AvatarWithFrame from '../AvatarWithFrame';
 import SvgaView from '../SvgaView';
 import { DEFAULT_SEAT_IMAGE, LOCK_SEAT_IMAGE, getDefaultSeatMicImage, getDefaultSeatLockImage } from '../../utils/cosmeticResolver';
+import { useVoiceRoomSpeaking } from '../../context/VoiceRoomSpeakingContext';
 
 const { width } = Dimensions.get('window');
 const seatNameEffect = user => user?.nameEffect || user?.effectiveIdentity?.nameEffect ||
@@ -67,12 +68,12 @@ const renderSeatPostTag = (seatUser) => {
   );
 };
 
-export default function VoiceRoomSeatGrid({
+function VoiceRoomSeatGrid({
   topTwoSeats,
   bottomSeatRows,
   isCompactLayout,
   isSixPerRow = false,
-  speakingSeatIndices,
+  speakingSeatIndices: propSpeakingSeatIndices,
   activeSeatSkin,
   user,
   room,
@@ -82,6 +83,9 @@ export default function VoiceRoomSeatGrid({
   activeSeatReactions,
   styles,
 }) {
+  const contextSpeakingSeatIndices = useVoiceRoomSpeaking();
+  const speakingSeatIndices = propSpeakingSeatIndices || contextSpeakingSeatIndices;
+  const seatNodeRefs = React.useRef({});
   return (
       <View style={styles.seatsAreaContainer}>
         {/* 1. TOP ROW: 2 FEATURED SEATS (Centered: Host 👑 & Co-Host 💖) */}
@@ -107,17 +111,26 @@ export default function VoiceRoomSeatGrid({
                       size={62}
                     >
                       <View
-                        ref={(ref) => registerGiftAvatarPosition(ref, [
-                          seat.user.userId,
-                          seat.user.id,
-                          seat.user._id,
-                          seat.user.name,
-                          seat.seatIndex === 0 ? 'host' : null,
-                          seat.seatIndex === 1 ? 'cohost' : null,
-                          seat.seatIndex === 0 ? room?.hostId : null,
-                          seat.seatIndex === 0 ? room?.ownerId : null,
-                          seat.seatIndex === 0 ? room?.hostName : null,
-                        ])}
+                        ref={(ref) => {
+                          if (ref) seatNodeRefs.current[seat.seatIndex] = ref;
+                          else delete seatNodeRefs.current[seat.seatIndex];
+                        }}
+                        onLayout={() => {
+                          const node = seatNodeRefs.current[seat.seatIndex];
+                          if (node) {
+                            registerGiftAvatarPosition?.(node, [
+                              seat.user.userId,
+                              seat.user.id,
+                              seat.user._id,
+                              seat.user.name,
+                              seat.seatIndex === 0 ? 'host' : null,
+                              seat.seatIndex === 1 ? 'cohost' : null,
+                              seat.seatIndex === 0 ? room?.hostId : null,
+                              seat.seatIndex === 0 ? room?.ownerId : null,
+                              seat.seatIndex === 0 ? room?.hostName : null,
+                            ], true);
+                          }
+                        }}
                         style={[styles.topFeaturedAvatarBox, { width: 60, height: 60, borderRadius: 30 }]}
                       >
                         <AvatarWithFrame
@@ -225,12 +238,21 @@ export default function VoiceRoomSeatGrid({
                         size={circleSize}
                       >
                         <View
-                          ref={(ref) => registerGiftAvatarPosition(ref, [
-                            seat.user.userId,
-                            seat.user.id,
-                            seat.user._id,
-                            seat.user.name,
-                          ])}
+                          ref={(ref) => {
+                            if (ref) seatNodeRefs.current[seat.seatIndex] = ref;
+                            else delete seatNodeRefs.current[seat.seatIndex];
+                          }}
+                          onLayout={() => {
+                            const node = seatNodeRefs.current[seat.seatIndex];
+                            if (node) {
+                              registerGiftAvatarPosition?.(node, [
+                                seat.user.userId,
+                                seat.user.id,
+                                seat.user._id,
+                                seat.user.name,
+                              ], true);
+                            }
+                          }}
                           style={[
                           styles.occupiedAvatarContainer,
                           {
@@ -346,3 +368,5 @@ export default function VoiceRoomSeatGrid({
 
   );
 }
+
+export default React.memo(VoiceRoomSeatGrid);

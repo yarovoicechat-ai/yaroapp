@@ -20,6 +20,14 @@ const AppTheme = {
   },
 };
 
+const RoomTheme = {
+  ...DefaultTheme,
+  colors: {
+    ...DefaultTheme.colors,
+    background: "#0C0806",
+  },
+};
+
 import { setupDeepLinkListener, executePendingDeepLink } from "./src/utils/deepLinkHandler";
 
 const linking = {
@@ -85,7 +93,7 @@ const AppWrapper = () => {
     <View style={[styles.appRoot, { backgroundColor: rootBackground }]}>
       <NavigationContainer
         ref={navigationRef}
-        theme={{ ...AppTheme, colors: { ...AppTheme.colors, background: rootBackground } }}
+        theme={activeScreen === 'VoiceRoom' ? RoomTheme : AppTheme}
         linking={linking}
         onReady={() => {
           syncActiveScreen();

@@ -14,6 +14,6 @@ export const AUTH_STORAGE_KEYS = [
 // Preserve language, notification state and non-auth caches on logout.
 export const clearAuthSession = async ({ notify = true } = {}) => {
   await AsyncStorage.multiRemove(AUTH_STORAGE_KEYS);
-  if (notify) DeviceEventEmitter.emit(AUTH_SESSION_EXPIRED_EVENT);
+  DeviceEventEmitter.emit(AUTH_SESSION_EXPIRED_EVENT, { notify });
 };
 

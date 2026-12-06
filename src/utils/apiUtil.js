@@ -130,6 +130,26 @@ const refreshTokenGenerate = async (body) => {
 };
 
 let refreshPromise = null;
+let memoryAccessToken = null;
+let memoryRefreshToken = null;
+
+export const setMemoryAuthTokens = (accessToken, refreshToken) => {
+  if (accessToken !== undefined) memoryAccessToken = accessToken || null;
+  if (refreshToken !== undefined) memoryRefreshToken = refreshToken || null;
+};
+
+export const clearMemoryAuthTokens = () => {
+  memoryAccessToken = null;
+  memoryRefreshToken = null;
+};
+
+DeviceEventEmitter.addListener('auth-session-expired', clearMemoryAuthTokens);
+DeviceEventEmitter.addListener('auth-tokens-updated', (tokens) => {
+  if (tokens) {
+    setMemoryAuthTokens(tokens.accessToken, tokens.refreshToken);
+  }
+});
+
 const decodedExpCache = new Map();
 const getJwtExpMs = (jwt) => {
   if (!jwt || typeof jwt !== 'string') return 0;
@@ -179,9 +199,14 @@ apiUtil.interceptors.request.use(async (req) => {
     return req;
   }
 
-  const pairs = await AsyncStorage.multiGet(["refreshToken", "accessToken"]);
-  const refreshToken = pairs[0]?.[1];
-  const token = pairs[1]?.[1];
+  let refreshToken = memoryRefreshToken;
+  let token = memoryAccessToken;
+  if (!refreshToken || !token) {
+    const pairs = await AsyncStorage.multiGet(["refreshToken", "accessToken"]);
+    refreshToken = pairs[0]?.[1] || null;
+    token = pairs[1]?.[1] || null;
+    setMemoryAuthTokens(token, refreshToken);
+  }
   if (refreshToken && token) {
     req.headers.Authorization = `Bearer ${token}`;
 
@@ -215,6 +240,7 @@ apiUtil.interceptors.request.use(async (req) => {
       const newAccess = refreshResponse.data?.data?.accessToken;
 
       if (newAccess) {
+        setMemoryAuthTokens(newAccess, refreshToken);
         await AsyncStorage.setItem("accessToken", newAccess);
         req.headers.Authorization = `Bearer ${newAccess}`;
       }

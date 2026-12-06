@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useContext } from "react";
+import React, { useRef, useState, useEffect, useContext, useMemo, useCallback } from "react";
 import {
   View,
   Text,
@@ -132,7 +132,7 @@ const CustomTabBar = ({ state, descriptors, navigation, totalUnread }) => {
 
   // Center of active tab for the scoop notch
   const activeCx = (state.index + 0.5) * tabWidth;
-  const svgPath = getCurvedNotchPath(barWidth, BAR_HEIGHT, activeCx);
+  const svgPath = useMemo(() => getCurvedNotchPath(barWidth, BAR_HEIGHT, activeCx), [barWidth, activeCx]);
 
   const activeRoute = state.routes[state.index];
   // Hide bottom tab bar completely when camera preview / CreateLiveScreen is active
@@ -255,9 +255,14 @@ const CustomTabBar = ({ state, descriptors, navigation, totalUnread }) => {
 
 export default function BottomTabsNavigator() {
   const { user } = useContext(AuthContext);
+  const currentUserId = String(user?._id || user?.id || user?.userId || "");
   const [totalUnread, setTotalUnread] = useState(0);
+  const lastUnreadFetchRef = useRef(0);
 
-  const fetchUnread = async () => {
+  const fetchUnread = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastUnreadFetchRef.current < 15000) return;
+    lastUnreadFetchRef.current = now;
     try {
       const res = await apiUtil.get("/chat/conversations");
       const convs = res.data?.data?.conversations || [];
@@ -266,20 +271,19 @@ export default function BottomTabsNavigator() {
     } catch (err) {
       // silently fail
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (user) fetchUnread();
-  }, [user]);
+    if (currentUserId) fetchUnread(true);
+  }, [currentUserId, fetchUnread]);
 
   useEffect(() => {
     const socket = getSocket();
-    if (!socket || !user) return;
+    if (!socket || !currentUserId) return;
 
     const handleNewMessage = ({ conversationId: convId, message }) => {
       const msg = message?._doc || message;
       const senderId = String(msg?.sender?._id || msg?.sender || '');
-      const currentUserId = String(user?._id || user?.id || user?.userId || '');
       if (senderId && senderId !== currentUserId) {
         setTotalUnread((prev) => prev + 1);
         const currentRoute = navigationRef.isReady() ? navigationRef.getCurrentRoute() : null;
@@ -298,7 +302,7 @@ export default function BottomTabsNavigator() {
     };
 
     const handleUnreadRefresh = () => {
-      fetchUnread();
+      fetchUnread(true);
     };
 
     socket.on("newMessageNotification", handleNewMessage);
@@ -309,11 +313,11 @@ export default function BottomTabsNavigator() {
       socket.off("chatUnreadUpdated", handleUnreadRefresh);
       socket.off("messagesSeen", handleUnreadRefresh);
     };
-  }, [user]);
+  }, [currentUserId, fetchUnread]);
 
-  const onTabStateChange = () => {
-    if (user) fetchUnread();
-  };
+  const onTabStateChange = useCallback(() => {
+    if (currentUserId) fetchUnread(false);
+  }, [currentUserId, fetchUnread]);
 
   return (
     <View style={{ flex: 1 }}>

@@ -10,7 +10,7 @@ import {
   Image,
   StatusBar,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import RankingRulesModal from '../../components/ranking/RankingRulesModal';
@@ -221,9 +221,20 @@ export default function Ranking() {
   const topSafeInset = getAppTopSafeInset(insets.top);
   const bottomPadding = getStackScreenBottomPadding(insets.bottom, 70);
   const navigation = useNavigation();
+  const route = useRoute();
   const { user } = useContext(AuthContext);
 
-  const [activeCategory, setActiveCategory] = useState('Honor'); // 'Honor' | 'Charm' | 'Room'
+  const initialCat = ['Honor', 'Charm', 'Room'].includes(route?.params?.initialCategory)
+    ? route.params.initialCategory
+    : 'Honor';
+  const [activeCategory, setActiveCategory] = useState(initialCat); // 'Honor' | 'Charm' | 'Room'
+
+  useEffect(() => {
+    const requested = route?.params?.initialCategory;
+    if (['Honor', 'Charm', 'Room'].includes(requested)) {
+      setActiveCategory(requested);
+    }
+  }, [route?.params?.initialCategory]);
   const [activePeriod, setActivePeriod] = useState('Daily'); // 'Daily' | 'Weekly' | 'Monthly'
   const [rankingData, setRankingData] = useState([]);
   const [loading, setLoading] = useState(false);

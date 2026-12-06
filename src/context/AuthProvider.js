@@ -2,12 +2,13 @@ import React, {
   createContext,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
 import { AppState, DeviceEventEmitter, Image } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { apiUtil } from '../utils/apiUtil';
+import { apiUtil, setMemoryAuthTokens, clearMemoryAuthTokens } from '../utils/apiUtil';
 import { initSocket, getSocket } from '../sockets/';
 import { attachSocketListeners } from '../utils/initializeSocket';
 import { setDynamicDefaultAssets } from '../utils/cosmeticResolver';
@@ -56,6 +57,18 @@ export const AuthProvider = ({ children }) => {
 
   const warmedImagesRef = useRef(new Set());
   const lastBalanceEventAtRef = useRef(0);
+  const cachePersistTimerRef = useRef(null);
+
+  const schedulePersistCachedUser = useCallback((profile) => {
+    if (!profile || typeof profile !== 'object') return;
+    if (cachePersistTimerRef.current) clearTimeout(cachePersistTimerRef.current);
+    cachePersistTimerRef.current = setTimeout(() => {
+      cachePersistTimerRef.current = null;
+      // Avoid serializing huge storeInventory / transaction arrays on every balance or cosmetic tick.
+      const { storeInventory, transactions, ...lightweight } = profile;
+      AsyncStorage.setItem('cachedUser', JSON.stringify(lightweight)).catch(() => undefined);
+    }, 350);
+  }, []);
   const syncEquippedState = useCallback((profile) => {
     // Warm only the equipped previews; never download the entire store at login.
     const assets = [profile?.equippedFrameAsset, profile?.equippedChatBubbleAsset,
@@ -88,10 +101,10 @@ export const AuthProvider = ({ children }) => {
       try {
         DeviceEventEmitter.emit('user:cosmetics_updated', next);
       } catch (_) {}
-      await AsyncStorage.setItem('cachedUser', JSON.stringify(next));
+      schedulePersistCachedUser(next);
       return next;
     },
-    [syncEquippedState],
+    [syncEquippedState, schedulePersistCachedUser],
   );
 
   /**
@@ -240,10 +253,12 @@ export const AuthProvider = ({ children }) => {
       ]);
       const stored = Object.fromEntries(values);
       if (!stored.accessToken || !stored.refreshToken) {
+        clearMemoryAuthTokens();
         setIsAuthenticated(false);
         return;
       }
 
+      setMemoryAuthTokens(stored.accessToken, stored.refreshToken);
       setIsAuthenticated(true);
       setRole(stored.role || 'user');
 
@@ -279,7 +294,8 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     const authExpiredSubscription = DeviceEventEmitter.addListener(
       AUTH_SESSION_EXPIRED_EVENT,
-      () => {
+      (payload) => {
+        if (payload?.notify === false) return;
         userRef.current = null;
         setUser(null);
         setRole(null);
@@ -308,12 +324,13 @@ export const AuthProvider = ({ children }) => {
     };
   }, [loadAuthState]);
 
-  const login = async ({
+  const login = useCallback(async ({
     accessToken,
     refreshToken,
     role: nextRole,
     gender,
   }) => {
+    setMemoryAuthTokens(accessToken, refreshToken);
     await AsyncStorage.multiSet([
       ['accessToken', accessToken],
       ['refreshToken', refreshToken],
@@ -331,9 +348,10 @@ export const AuthProvider = ({ children }) => {
         attachSocketListeners(socket, setHosts);
       })(),
     ]);
-  };
+  }, [fetchUserProfile]);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
+    clearMemoryAuthTokens();
     await clearAuthSession({ notify: false });
     userRef.current = null;
     setUser(null);
@@ -341,44 +359,72 @@ export const AuthProvider = ({ children }) => {
     setRole(null);
     setIsAuthenticated(false);
     getSocket()?.disconnect();
-  };
+  }, [syncEquippedState]);
 
   const updateUserLocally = useCallback((patch) => {
     setUser((previous) => {
       const next = { ...(previous || {}), ...patch };
       userRef.current = next;
-      AsyncStorage.setItem('cachedUser', JSON.stringify(next)).catch(() => undefined);
+      schedulePersistCachedUser(next);
       return next;
     });
-  }, []);
+  }, [schedulePersistCachedUser]);
+
+  const updateCoins = useCallback((coins) => updateUserLocally({ coins }), [updateUserLocally]);
+  const updateDiamonds = useCallback((diamonds) => updateUserLocally({ diamonds }), [updateUserLocally]);
+  const updateBeans = useCallback((beans) => updateUserLocally({ beans }), [updateUserLocally]);
+
+  const contextValue = useMemo(
+    () => ({
+      user,
+      setUser,
+      role,
+      isAuthenticated,
+      loading,
+      login,
+      logout,
+      hosts,
+      setHosts,
+      fetchUserProfile,
+      updateCoins,
+      updateDiamonds,
+      updateBeans,
+      equipCosmetic,
+      equippedFrame,
+      setEquippedFrame,
+      equippedMicWave,
+      setEquippedMicWave,
+      equippedEntry,
+      setEquippedEntry,
+      equippedChatBubble,
+      setEquippedChatBubble,
+    }),
+    [
+      user,
+      role,
+      isAuthenticated,
+      loading,
+      login,
+      logout,
+      hosts,
+      fetchUserProfile,
+      updateCoins,
+      updateDiamonds,
+      updateBeans,
+      equipCosmetic,
+      equippedFrame,
+      setEquippedFrame,
+      equippedMicWave,
+      setEquippedMicWave,
+      equippedEntry,
+      setEquippedEntry,
+      equippedChatBubble,
+      setEquippedChatBubble,
+    ]
+  );
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        setUser,
-        role,
-        isAuthenticated,
-        loading,
-        login,
-        logout,
-        hosts,
-        setHosts,
-        fetchUserProfile,
-        updateCoins: (coins) => updateUserLocally({ coins }),
-        updateDiamonds: (diamonds) => updateUserLocally({ diamonds }),
-        updateBeans: (beans) => updateUserLocally({ beans }),
-        equipCosmetic,
-        equippedFrame,
-        setEquippedFrame,
-        equippedMicWave,
-        setEquippedMicWave,
-        equippedEntry,
-        setEquippedEntry,
-        equippedChatBubble,
-        setEquippedChatBubble,
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

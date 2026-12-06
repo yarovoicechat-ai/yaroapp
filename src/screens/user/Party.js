@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useContext, useCallback, useRef, useMemo } from 'react';
 import {
   AppState,
   View,
@@ -7,17 +7,15 @@ import {
   TouchableOpacity,
   ScrollView,
   Image,
+  ImageBackground,
   Dimensions,
-  FlatList,
   RefreshControl,
   View as ScreenBackgroundView,
   StatusBar as ScreenBackgroundStatusBar,
-  StyleSheet as ScreenBackgroundStyleSheet,
   ActivityIndicator,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAppTopSafeInset, getTabScreenBottomPadding } from '../../utils/safeAreaUtils';
@@ -27,7 +25,6 @@ import { useVoiceRoom, isSameRoom } from '../../context/VoiceRoomContext';
 import { AlertService } from '../../utils/AlertService';
 import { apiUtil } from '../../utils/apiUtil';
 import { getSocket } from '../../sockets';
-import { getUserAvatar } from '../../utils/avatarUtil';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { countries } from '../../constants/countries';
 import { ROOM_CATEGORY_TAGS, ROOM_SEAT_OPTIONS } from '../../constants/party';
@@ -36,12 +33,66 @@ import CountryPickerModal from '../../components/party/CountryPickerModal';
 import CreateRoomModal from '../../components/party/CreateRoomModal';
 import DailyCheckinModal from '../../components/party/DailyCheckinModal';
 import RoomLockModal from '../../components/room/RoomLockModal';
-import SvgaView from '../../components/SvgaView';
+
+const PARTY_BG = require('../../assets/backgraund/party_bg.png');
+const RECENT_ROOMS_KEY = '@yaro_recent_party_rooms';
 
 const { width } = Dimensions.get('window');
-const cardWidth = (width - 44) / 2;
+const cardWidth = (width - 37) / 2;
+const compactCardWidth = (width - 46) / 3;
 
 const TOP_NAV_TABS = ['Follow', 'Explore', 'Nearby', 'Beauty', 'New'];
+
+const QUICK_CATEGORIES = [
+  {
+    key: 'wealth',
+    label: 'Wealth',
+    colors: ['#38BDF8', '#2563EB', '#1E3A8A'],
+    iconSet: 'mci',
+    iconName: 'crown',
+    iconColor: '#FDE047',
+  },
+  {
+    key: 'charm',
+    label: 'Charm',
+    colors: ['#F472B6', '#EC4899', '#9D174D'],
+    iconSet: 'ion',
+    iconName: 'heart',
+    iconColor: '#FCE7F3',
+  },
+  {
+    key: 'room',
+    label: 'Room',
+    colors: ['#FBBF24', '#D97706', '#92400E'],
+    iconSet: 'mci',
+    iconName: 'crown-circle',
+    iconColor: '#FEF9C3',
+  },
+  {
+    key: 'games',
+    label: 'Games',
+    colors: ['#818CF8', '#6366F1', '#4338CA'],
+    iconSet: 'ion',
+    iconName: 'game-controller',
+    iconColor: '#EDE9FE',
+  },
+  {
+    key: 'music',
+    label: 'Music',
+    colors: ['#C084FC', '#9333EA', '#581C87'],
+    iconSet: 'ion',
+    iconName: 'musical-notes',
+    iconColor: '#F5F3FF',
+  },
+];
+
+const SUB_FILTER_CHIPS = [
+  { id: 'all', label: 'All', emoji: '' },
+  { id: 'hot', label: 'Hot', emoji: '🔥' },
+  { id: 'recent', label: 'Recent', emoji: '🕒' },
+  { id: 'favourites', label: 'Favourites', emoji: '🩷' },
+  { id: 'protected', label: 'Protected', emoji: '🛡️' },
+];
 
 // A room can be reached with an old user-ID alias as well as its canonical
 // channel ID.  Keep the list canonical here so an owner can never appear as
@@ -101,8 +152,32 @@ export default function PartyScreen() {
 
   const [activeTab, setActiveTab] = useState('Explore');
   const [selectedCountry, setSelectedCountry] = useState('');
+  const [subFilter, setSubFilter] = useState('all');
+  const [musicOnly, setMusicOnly] = useState(false);
+  const [isCompactGrid, setIsCompactGrid] = useState(false);
+  const [recentRoomIds, setRecentRoomIds] = useState([]);
   const [countryPickerVisible, setCountryPickerVisible] = useState(false);
   const [countrySearch, setCountrySearch] = useState('');
+
+  useEffect(() => {
+    AsyncStorage.getItem(RECENT_ROOMS_KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setRecentRoomIds(parsed.map(String));
+      })
+      .catch(() => {});
+  }, []);
+
+  const recordRecentRoom = useCallback((roomItem) => {
+    const key = getRoomCanonicalKey(roomItem);
+    if (!key) return;
+    setRecentRoomIds((prev) => {
+      const next = [key, ...prev.filter((k) => k !== key)].slice(0, 20);
+      AsyncStorage.setItem(RECENT_ROOMS_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, []);
 
   // Daily Sign-In & Task Check-In State
   const [dailyCheckinVisible, setDailyCheckinVisible] = useState(false);
@@ -151,45 +226,74 @@ export default function PartyScreen() {
   const [roomsError, setRoomsError] = useState(false);
   const roomFetchSeq = useRef(0);
   const hasLoadedRoomsRef = useRef(false);
-  const countryFilteredRooms = selectedCountry
-    ? rooms.filter((room) => {
-        const c = String(room?.country || '').trim().toLowerCase();
-        const sc = selectedCountry.trim().toLowerCase();
-        if ((sc === 'india' || sc === 'in') && (!c || c === 'india' || c === 'in')) return true;
-        return c === sc || c.includes(sc);
-      })
-    : rooms;
+  const lastFocusFetchRef = useRef(0);
 
   const myCountryName = String(user?.country?.name || user?.country || '').trim().toLowerCase();
-  const followingIds = new Set(
+  const followingIds = useMemo(() => new Set(
     Array.isArray(user?.following)
       ? user.following.map((id) => String(id?._id || id || '').trim()).filter(Boolean)
       : []
-  );
+  ), [user?.following]);
 
-  const visibleRooms = [...countryFilteredRooms].sort((a, b) => {
-    if (activeTab === 'New') {
-      const ta = new Date(a?.createdAt || a?.updatedAt || 0).getTime() || 0;
-      const tb = new Date(b?.createdAt || b?.updatedAt || 0).getTime() || 0;
-      return tb - ta;
+  const visibleRooms = useMemo(() => {
+    let list = selectedCountry
+      ? rooms.filter((room) => {
+          const c = String(room?.country || '').trim().toLowerCase();
+          const sc = selectedCountry.trim().toLowerCase();
+          if ((sc === 'india' || sc === 'in') && (!c || c === 'india' || c === 'in')) return true;
+          return c === sc || c.includes(sc);
+        })
+      : [...rooms];
+
+    if (musicOnly) {
+      list = list.filter((r) => /music|song|sing|dj|audio/i.test(`${r?.category || ''} ${r?.title || ''}`));
     }
-    if (activeTab === 'Nearby' && myCountryName) {
-      const aMatch = String(a?.country || '').trim().toLowerCase() === myCountryName ? 1 : 0;
-      const bMatch = String(b?.country || '').trim().toLowerCase() === myCountryName ? 1 : 0;
-      if (aMatch !== bMatch) return bMatch - aMatch;
+
+    if (subFilter === 'protected') {
+      list = list.filter((r) => Boolean(r?.isLocked || r?.hasPin || /private\s*\(pin\)/i.test(r?.mode || '')));
+    } else if (subFilter === 'favourites' && followingIds.size > 0) {
+      const favs = list.filter((r) => followingIds.has(getRoomOwnerKey(r)));
+      if (favs.length > 0) list = favs;
+    } else if (subFilter === 'recent' && recentRoomIds.length > 0) {
+      const recentSet = new Set(recentRoomIds);
+      const recents = list.filter((r) => recentSet.has(getRoomCanonicalKey(r)));
+      if (recents.length > 0) {
+        list = [...recents].sort(
+          (a, b) => recentRoomIds.indexOf(getRoomCanonicalKey(a)) - recentRoomIds.indexOf(getRoomCanonicalKey(b))
+        );
+        return list;
+      }
     }
-    if (activeTab === 'Follow' && followingIds.size > 0) {
-      const aFollow = followingIds.has(getRoomOwnerKey(a)) ? 1 : 0;
-      const bFollow = followingIds.has(getRoomOwnerKey(b)) ? 1 : 0;
-      if (aFollow !== bFollow) return bFollow - aFollow;
-    }
-    if (activeTab === 'Beauty') {
-      const aBeauty = /beauty|music|chat/i.test(String(a?.category || '')) ? 1 : 0;
-      const bBeauty = /beauty|music|chat/i.test(String(b?.category || '')) ? 1 : 0;
-      if (aBeauty !== bBeauty) return bBeauty - aBeauty;
-    }
-    return 0;
-  });
+
+    return [...list].sort((a, b) => {
+      if (subFilter === 'hot') {
+        const oa = Number(a?.onlineCount || 0);
+        const ob = Number(b?.onlineCount || 0);
+        if (oa !== ob) return ob - oa;
+      }
+      if (activeTab === 'New') {
+        const ta = new Date(a?.createdAt || a?.updatedAt || 0).getTime() || 0;
+        const tb = new Date(b?.createdAt || b?.updatedAt || 0).getTime() || 0;
+        return tb - ta;
+      }
+      if (activeTab === 'Nearby' && myCountryName) {
+        const aMatch = String(a?.country || '').trim().toLowerCase() === myCountryName ? 1 : 0;
+        const bMatch = String(b?.country || '').trim().toLowerCase() === myCountryName ? 1 : 0;
+        if (aMatch !== bMatch) return bMatch - aMatch;
+      }
+      if (activeTab === 'Follow' && followingIds.size > 0) {
+        const aFollow = followingIds.has(getRoomOwnerKey(a)) ? 1 : 0;
+        const bFollow = followingIds.has(getRoomOwnerKey(b)) ? 1 : 0;
+        if (aFollow !== bFollow) return bFollow - aFollow;
+      }
+      if (activeTab === 'Beauty') {
+        const aBeauty = /beauty|music|chat/i.test(String(a?.category || '')) ? 1 : 0;
+        const bBeauty = /beauty|music|chat/i.test(String(b?.category || '')) ? 1 : 0;
+        if (aBeauty !== bBeauty) return bBeauty - aBeauty;
+      }
+      return 0;
+    });
+  }, [rooms, selectedCountry, musicOnly, subFilter, followingIds, recentRoomIds, activeTab, myCountryName]);
 
   // Fetch real active rooms from backend
   const fetchRooms = useCallback(async (options = {}) => {
@@ -236,10 +340,14 @@ export default function PartyScreen() {
   }, [fetchRooms]);
 
   useFocusEffect(useCallback(() => {
-    fetchRooms({ silent: hasLoadedRoomsRef.current });
+    const now = Date.now();
+    if (!hasLoadedRoomsRef.current || now - lastFocusFetchRef.current > 8000) {
+      lastFocusFetchRef.current = now;
+      fetchRooms({ silent: hasLoadedRoomsRef.current });
+    }
     const interval = setInterval(() => {
       fetchRooms({ silent: true });
-    }, 20000);
+    }, 25000);
     return () => clearInterval(interval);
   }, [fetchRooms]));
 
@@ -285,6 +393,7 @@ export default function PartyScreen() {
       setLockedRoomTarget(roomItem);
       return;
     }
+    recordRecentRoom(roomItem);
     if (activeRoom && isSameRoom(activeRoom, roomItem)) {
       setIsMinimized?.(false);
       navigation.navigate('VoiceRoom', { room: activeRoom, isPinVerified: isOwner });
@@ -497,6 +606,28 @@ export default function PartyScreen() {
     await launchRoomWithConfig(config);
   };
 
+  const handleQuickCategoryPress = (key) => {
+    if (key === 'wealth') {
+      navigation.navigate('Ranking', { initialCategory: 'Honor' });
+      return;
+    }
+    if (key === 'charm') {
+      navigation.navigate('Ranking', { initialCategory: 'Charm' });
+      return;
+    }
+    if (key === 'room') {
+      navigation.navigate('Ranking', { initialCategory: 'Room' });
+      return;
+    }
+    if (key === 'games') {
+      navigation.navigate('GreedyKing');
+      return;
+    }
+    if (key === 'music') {
+      setMusicOnly((prev) => !prev);
+    }
+  };
+
   const renderTopNavAndFilters = () => (
     <View style={styles.headerContainer}>
       {/* 1. Top Bar Navigation Tabs & Right Action Icons */}
@@ -515,35 +646,37 @@ export default function PartyScreen() {
                 activeOpacity={0.8}
                 style={styles.tabButton}
               >
-                <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
-                  {tab}
-                </Text>
+                <View style={styles.tabTitleRow}>
+                  <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
+                    {tab}
+                  </Text>
+                  {tab === 'Explore' && isActive ? (
+                    <Text style={styles.explorePlusGlyph}>+</Text>
+                  ) : null}
+                </View>
                 {isActive && <View style={styles.activeIndicator} />}
               </TouchableOpacity>
             );
           })}
         </View>
 
-        {/* Right Action Icons: Search & HD Trophy (Leaderboard) */}
+        {/* Right Action Icons: Search & Notifications Bell */}
         <View style={styles.rightIconsGroup}>
           <TouchableOpacity
             activeOpacity={0.8}
             style={styles.iconCircleBtn}
             onPress={() => navigation.navigate('Search')}
           >
-            <Icon name="search" size={20} color="#1E293B" />
+            <Icon name="search" size={18} color="#FFFFFF" />
           </TouchableOpacity>
 
           <TouchableOpacity
             activeOpacity={0.8}
-            style={styles.trophyIconBtn}
-            onPress={() => navigation.navigate('Ranking')}
+            style={styles.iconCircleBtn}
+            onPress={() => navigation.navigate('Notifications')}
           >
-            <SvgaView
-              source="asset://animations/game_ranking_enter.svga"
-              style={styles.trophyIconImg}
-              resizeMode="contain"
-            />
+            <Icon name="notifications-outline" size={19} color="#FFFFFF" />
+            <View style={styles.bellUnreadDot} />
           </TouchableOpacity>
         </View>
       </View>
@@ -577,7 +710,7 @@ export default function PartyScreen() {
             >
               {isSelected ? (
                 <LinearGradient
-                  colors={['#8B5CF6', '#6C5CE7']}
+                  colors={['#8B5CF6', '#6D28D9']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
                   style={[StyleSheet.absoluteFillObject, { borderRadius: 20 }]}
@@ -586,7 +719,7 @@ export default function PartyScreen() {
               {Boolean(chip.flag) ? <Text style={{ fontSize: 13, marginRight: 4 }}>{chip.flag}</Text> : null}
               <Text
                 style={{
-                  color: isSelected ? '#FFFFFF' : '#475569',
+                  color: isSelected ? '#FFFFFF' : '#1E293B',
                   fontSize: 12,
                   fontWeight: isSelected ? '900' : '700',
                 }}
@@ -598,29 +731,36 @@ export default function PartyScreen() {
         })}
       </ScrollView>
 
-      {/* Selected Country Active Filter Badge */}
-      {selectedCountry ? (
-        <View style={{ marginHorizontal: 16, marginBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <TouchableOpacity
-            onPress={() => setSelectedCountry('')}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              backgroundColor: '#EDE9FE',
-              borderRadius: 12,
-              paddingHorizontal: 10,
-              paddingVertical: 5,
-              borderWidth: 1,
-              borderColor: '#DDD6FE',
-            }}
-            activeOpacity={0.7}
-          >
-            <Text style={{ color: '#6D28D9', fontSize: 11, fontWeight: '800' }}>
-              Filtering: {selectedCountry} Rooms
-            </Text>
-            <Icon name="close-circle" size={15} color="#6D28D9" style={{ marginLeft: 6 }} />
-          </TouchableOpacity>
-          <Text style={{ color: '#94A3B8', fontSize: 11, fontWeight: '600' }}>
+      {/* Selected Country / Music Active Filter Badge */}
+      {(selectedCountry || musicOnly) ? (
+        <View style={{ marginHorizontal: 14, marginBottom: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            {selectedCountry ? (
+              <TouchableOpacity
+                onPress={() => setSelectedCountry('')}
+                style={styles.activeFilterTag}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.activeFilterTagText}>
+                  Filtering: {selectedCountry}
+                </Text>
+                <Icon name="close-circle" size={14} color="#6D28D9" style={{ marginLeft: 5 }} />
+              </TouchableOpacity>
+            ) : null}
+            {musicOnly ? (
+              <TouchableOpacity
+                onPress={() => setMusicOnly(false)}
+                style={styles.activeFilterTag}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.activeFilterTagText}>
+                  🎵 Music Rooms
+                </Text>
+                <Icon name="close-circle" size={14} color="#6D28D9" style={{ marginLeft: 5 }} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          <Text style={{ color: '#475569', fontSize: 11, fontWeight: '700' }}>
             {visibleRooms.length} room{visibleRooms.length === 1 ? '' : 's'} live
           </Text>
         </View>
@@ -628,18 +768,149 @@ export default function PartyScreen() {
     </View>
   );
 
+  const renderQuickCategoryRow = () => (
+    <View style={styles.quickCategoryRow}>
+      {QUICK_CATEGORIES.map((cat) => {
+        const isMusicActive = cat.key === 'music' && musicOnly;
+        return (
+          <TouchableOpacity
+            key={cat.key}
+            activeOpacity={0.86}
+            onPress={() => handleQuickCategoryPress(cat.key)}
+            style={[
+              styles.quickCategoryCard,
+              isMusicActive && styles.quickCategoryCardActive,
+            ]}
+          >
+            <LinearGradient
+              colors={cat.colors}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0.4, y: 1 }}
+              style={StyleSheet.absoluteFillObject}
+            />
+            <View style={styles.quickCategoryIconWrap}>
+              {cat.iconSet === 'mci' ? (
+                <MaterialCommunityIcons name={cat.iconName} size={23} color={cat.iconColor} />
+              ) : (
+                <Icon name={cat.iconName} size={22} color={cat.iconColor} />
+              )}
+            </View>
+            <View style={styles.quickCategoryLabelBar}>
+              <Text style={styles.quickCategoryLabel} numberOfLines={1}>
+                {cat.label}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+
+  const renderSubFilterRow = () => (
+    <View style={styles.subFilterWrapper}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.subFilterScroll}
+      >
+        {SUB_FILTER_CHIPS.map((chip) => {
+          const active = subFilter === chip.id;
+          return (
+            <TouchableOpacity
+              key={chip.id}
+              activeOpacity={0.82}
+              onPress={() => setSubFilter(chip.id)}
+              style={[styles.subFilterPill, active && styles.subFilterPillActive]}
+            >
+              {active ? (
+                <LinearGradient
+                  colors={['#8B5CF6', '#6D28D9']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={[StyleSheet.absoluteFillObject, { borderRadius: 16 }]}
+                />
+              ) : null}
+              {chip.emoji ? <Text style={styles.subFilterEmoji}>{chip.emoji}</Text> : null}
+              <Text style={[styles.subFilterText, active && styles.subFilterTextActive]}>
+                {chip.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+
+      <TouchableOpacity
+        activeOpacity={0.8}
+        style={[styles.gridToggleBtn, isCompactGrid && styles.gridToggleBtnActive]}
+        onPress={() => setIsCompactGrid((prev) => !prev)}
+      >
+        <Icon
+          name={isCompactGrid ? 'apps' : 'grid-outline'}
+          size={17}
+          color={isCompactGrid ? '#FFFFFF' : '#6D28D9'}
+        />
+      </TouchableOpacity>
+    </View>
+  );
+
+  const renderBottomGamePromoBanner = () => (
+    <View style={styles.bottomPromoContainer}>
+      <TouchableOpacity
+        activeOpacity={0.9}
+        onPress={() => navigation.navigate('GreedyKing')}
+        style={styles.bottomPromoCard}
+      >
+        <LinearGradient
+          colors={['#2E1065', '#6D28D9', '#A21CAF']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0.7 }}
+          style={StyleSheet.absoluteFillObject}
+        />
+        <View style={styles.bottomPromoLeft}>
+          <View style={styles.bottomPromoTag}>
+            <MaterialCommunityIcons name="crown" size={13} color="#FDE047" />
+            <Text style={styles.bottomPromoTagText}>YARO GAMES</Text>
+          </View>
+          <Text style={styles.bottomPromoTitle} numberOfLines={1}>
+            Greedy King Arena
+          </Text>
+          <Text style={styles.bottomPromoSub} numberOfLines={1}>
+            Spin & Win up to 45x Rewards
+          </Text>
+        </View>
+        <LinearGradient
+          colors={['#FDE047', '#F59E0B']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.bottomPromoCta}
+        >
+          <Icon name="game-controller" size={16} color="#451A03" />
+          <Text style={styles.bottomPromoCtaText}>Play</Text>
+        </LinearGradient>
+      </TouchableOpacity>
+      <View style={styles.bottomPromoDotsRow}>
+        <View style={[styles.bottomPromoDot, styles.bottomPromoDotActive]} />
+        <View style={styles.bottomPromoDot} />
+        <View style={styles.bottomPromoDot} />
+      </View>
+    </View>
+  );
+
   const renderRoomCard = ({ item, keyProp }) => (
     <TouchableOpacity
       key={keyProp}
       activeOpacity={0.88}
-      style={styles.cardContainer}
+      style={[
+        styles.cardContainer,
+        isCompactGrid && styles.cardContainerCompact,
+      ]}
       onPress={() => handleRoomCardPress(item)}
     >
-      <Image source={{ uri: item.coverImage }} style={styles.cardCoverImg} resizeMode="cover" />
+      <Image source={{ uri: item.coverImage }} style={styles.cardCoverImg} resizeMode="cover" fadeDuration={0} />
       
       {/* Bottom Gradient overlay */}
       <LinearGradient
-        colors={['transparent', 'rgba(0, 0, 0, 0.4)', 'rgba(0, 0, 0, 0.88)']}
+        colors={['transparent', 'rgba(0, 0, 0, 0.35)', 'rgba(0, 0, 0, 0.86)']}
         style={StyleSheet.absoluteFillObject}
       />
 
@@ -677,10 +948,10 @@ export default function PartyScreen() {
   );
 
   return (
-    <ScreenBackgroundView style={[{ flex: 1, backgroundColor: '#F8FAFC' }]}>
-      <ScreenBackgroundStatusBar translucent backgroundColor="transparent" barStyle="dark-content" animated />
-      <LinearGradient colors={['#F8FAFC', '#F1F5F9', '#E2E8F0']} style={ScreenBackgroundStyleSheet.absoluteFillObject} />
-      
+    <ScreenBackgroundView style={styles.screenRoot}>
+      <ScreenBackgroundStatusBar translucent backgroundColor="transparent" barStyle="light-content" animated />
+      <ImageBackground source={PARTY_BG} style={StyleSheet.absoluteFillObject} resizeMode="cover" fadeDuration={0} />
+
       <ScrollView
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -689,18 +960,27 @@ export default function PartyScreen() {
             onRefresh={handleRefreshRooms}
             progressViewOffset={topSafeInset + 12}
             colors={['#7C3AED', '#EC4899']}
-            tintColor="#7C3AED"
+            tintColor="#FFFFFF"
           />
         }
         contentContainerStyle={[
           styles.listContentContainer,
-          { paddingBottom: bottomTabBarPadding + 64 },
+          { paddingBottom: bottomTabBarPadding + 68 },
         ]}
       >
         {/* 1. Top Nav Tabs & Country Filter Chips */}
         {renderTopNavAndFilters()}
 
-        {/* 2. First 4 Rooms Grid (before banner) */}
+        {/* 2. Hero Panel-Managed Banner */}
+        <AdminBannerCarousel placement="party" refreshTrigger={bannerRefreshTrigger} compactHero />
+
+        {/* 3. Colorful Quick Category Tiles (Wealth, Charm, Room, Games, Music) */}
+        {renderQuickCategoryRow()}
+
+        {/* 4. Sub-Filter Chips Row + Grid Toggle */}
+        {renderSubFilterRow()}
+
+        {/* 5. First 4 Rooms Grid */}
         {loadingRooms && rooms.length === 0 ? (
           <ActivityIndicator size="large" color="#7C3AED" style={{ marginVertical: 55 }} />
         ) : visibleRooms.length > 0 ? (
@@ -710,18 +990,22 @@ export default function PartyScreen() {
             )}
           </View>
         ) : (
-          <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 40, paddingHorizontal: 24, backgroundColor: '#FFFFFF', marginHorizontal: 16, borderRadius: 24, borderWidth: 1, borderColor: '#F1F5F9', elevation: 1 }}>
-            <Text style={{ fontSize: 44, marginBottom: 8 }}>
+          <View style={styles.emptyStateCard}>
+            <Text style={{ fontSize: 42, marginBottom: 8 }}>
               {selectedCountry ? (countries.find(c => c.name.toLowerCase() === selectedCountry.toLowerCase())?.flag || '🌍') : '🎙️'}
             </Text>
-            <Text style={{ fontSize: 17, fontWeight: '800', color: '#1E293B', marginTop: 4, textAlign: 'center' }}>
+            <Text style={styles.emptyStateTitle}>
               {roomsError
                 ? 'Could Not Load Rooms'
-                : selectedCountry
-                  ? `No Active Rooms in ${selectedCountry}`
-                  : 'No Active Voice Rooms'}
+                : subFilter === 'protected'
+                  ? 'No Protected Rooms Live'
+                  : musicOnly
+                    ? 'No Music Rooms Live Right Now'
+                    : selectedCountry
+                      ? `No Active Rooms in ${selectedCountry}`
+                      : 'No Active Voice Rooms'}
             </Text>
-            <Text style={{ fontSize: 13, color: '#64748B', textAlign: 'center', marginTop: 6, lineHeight: 19 }}>
+            <Text style={styles.emptyStateSub}>
               {roomsError
                 ? 'Check your internet connection and try again.'
                 : selectedCountry
@@ -729,16 +1013,10 @@ export default function PartyScreen() {
                   : 'Start your own voice room now and meet amazing people!'}
             </Text>
 
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 18 }}>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
               <TouchableOpacity
                 onPress={handleOpenGoLive}
-                style={{
-                  backgroundColor: '#7C3AED',
-                  borderRadius: 14,
-                  paddingHorizontal: 18,
-                  paddingVertical: 11,
-                  elevation: 2,
-                }}
+                style={styles.emptyPrimaryBtn}
                 activeOpacity={0.85}
               >
                 <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>
@@ -746,28 +1024,27 @@ export default function PartyScreen() {
                 </Text>
               </TouchableOpacity>
 
-              {selectedCountry ? (
+              {(selectedCountry || musicOnly || subFilter !== 'all') ? (
                 <TouchableOpacity
-                  onPress={() => setSelectedCountry('')}
-                  style={{
-                    backgroundColor: '#EEF2FF',
-                    borderRadius: 14,
-                    paddingHorizontal: 14,
-                    paddingVertical: 11,
+                  onPress={() => {
+                    setSelectedCountry('');
+                    setMusicOnly(false);
+                    setSubFilter('all');
                   }}
+                  style={styles.emptySecondaryBtn}
                   activeOpacity={0.8}
                 >
-                  <Text style={{ color: '#4F46E5', fontWeight: '800', fontSize: 13 }}>Show All</Text>
+                  <Text style={{ color: '#6D28D9', fontWeight: '800', fontSize: 13 }}>Show All</Text>
                 </TouchableOpacity>
               ) : null}
             </View>
           </View>
         )}
 
-        {/* 3. Panel-managed banner after the first four rooms */}
-        <AdminBannerCarousel placement="party" refreshTrigger={bannerRefreshTrigger} />
+        {/* 6. Bottom Promo Banner (Greedy King) */}
+        {renderBottomGamePromoBanner()}
 
-        {/* 4. Remaining Rooms Grid (after banner) */}
+        {/* 7. Remaining Rooms Grid */}
         {visibleRooms.length > 4 && (
           <View style={styles.roomsGridContainer}>
             {visibleRooms.slice(4).map((item, idx) =>
@@ -902,157 +1179,252 @@ export default function PartyScreen() {
 }
 
 const styles = StyleSheet.create({
+  screenRoot: {
+    flex: 1,
+    backgroundColor: '#EFE9FD',
+  },
   headerContainer: {
-    paddingBottom: 8,
+    paddingBottom: 2,
   },
   // 1. Top Nav Row
   topNavRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingBottom: 8,
+    paddingHorizontal: 14,
+    paddingBottom: 6,
   },
   leftTabsGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
+    gap: 14,
   },
   tabButton: {
     alignItems: 'center',
     position: 'relative',
     paddingVertical: 4,
   },
+  tabTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
   tabText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
-    color: '#64748B',
+    color: 'rgba(255, 255, 255, 0.84)',
   },
   tabTextActive: {
-    fontSize: 18,
+    fontSize: 16.5,
     fontWeight: '900',
-    color: '#0F172A',
+    color: '#FFFFFF',
+  },
+  explorePlusGlyph: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '900',
+    marginLeft: 1,
+    marginTop: -2,
   },
   activeIndicator: {
     position: 'absolute',
-    bottom: -2,
-    width: 22,
+    bottom: -1,
+    width: 24,
     height: 3,
-    backgroundColor: '#6C5CE7',
+    backgroundColor: '#FFFFFF',
     borderRadius: 2,
   },
   rightIconsGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 9,
   },
   iconCircleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#F1F5F9',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  trophyIconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'transparent',
-  },
-  trophyIconImg: {
-    width: 44,
-    height: 44,
-    backgroundColor: 'transparent',
-  },
-  crownBadgeBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
     position: 'relative',
   },
-  newBadgeTag: {
+  bellUnreadDot: {
     position: 'absolute',
-    bottom: -4,
-    backgroundColor: '#FF2D55',
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-    borderRadius: 6,
-  },
-  newBadgeText: {
-    color: '#FFF',
-    fontSize: 8,
-    fontWeight: '800',
+    top: 6,
+    right: 7,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#EF4444',
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
   },
 
   // 2. Country / Filter Chips Row
   filterChipsScroll: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    gap: 7,
     alignItems: 'center',
-  },
-  popularPillBtn: {
-    borderRadius: 20,
-    overflow: 'hidden',
-    elevation: 2,
-  },
-  popularPillGradient: {
-    paddingHorizontal: 18,
-    paddingVertical: 7,
-  },
-  popularPillText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
   },
   countryGroupPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
-    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: 'rgba(255, 255, 255, 0.95)',
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 5,
     gap: 4,
+    overflow: 'hidden',
   },
   countryGroupPillActive: {
-    borderColor: '#6C5CE7',
-    backgroundColor: '#F5F3FF',
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    backgroundColor: '#7C3AED',
   },
-  flagsRow: {
+  activeFilterTag: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
   },
-  flagEmoji: {
-    fontSize: 14,
+  activeFilterTagText: {
+    color: '#6D28D9',
+    fontSize: 11,
+    fontWeight: '800',
   },
 
-  // 4. Party Rooms Grid
-  listContentContainer: {
-    paddingHorizontal: 0,
+  // 3. 5 Quick Category Tiles
+  quickCategoryRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 14,
+    gap: 7,
+    marginBottom: 8,
+  },
+  quickCategoryCard: {
+    flex: 1,
+    height: 62,
+    borderRadius: 12,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.36)',
+    elevation: 3,
+    shadowColor: '#4C1D95',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+  },
+  quickCategoryCardActive: {
+    borderWidth: 2,
+    borderColor: '#FDE047',
+  },
+  quickCategoryIconWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingTop: 4,
   },
-  columnWrapper: {
-    justifyContent: 'space-between',
-    marginBottom: 14,
+  quickCategoryLabelBar: {
+    width: '100%',
+    paddingVertical: 3,
+    alignItems: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.22)',
+  },
+  quickCategoryLabel: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.1,
+  },
+
+  // 4. Sub-Filter Pills Row + Grid Toggle
+  subFilterWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 14,
+    paddingRight: 14,
+    marginBottom: 8,
+    gap: 6,
+  },
+  subFilterScroll: {
+    gap: 6,
+    alignItems: 'center',
+    paddingRight: 4,
+  },
+  subFilterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    borderRadius: 16,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: 'rgba(226, 232, 240, 0.95)',
+    overflow: 'hidden',
+  },
+  subFilterPillActive: {
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    backgroundColor: '#7C3AED',
+  },
+  subFilterEmoji: {
+    fontSize: 11,
+    marginRight: 4,
+  },
+  subFilterText: {
+    color: '#334155',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  subFilterTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  gridToggleBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(221, 214, 254, 0.95)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  gridToggleBtnActive: {
+    backgroundColor: '#7C3AED',
+    borderColor: '#FFFFFF',
+  },
+
+  // 5. Party Rooms Grid
+  listContentContainer: {
+    paddingHorizontal: 0,
+    paddingTop: 2,
   },
   cardContainer: {
     width: cardWidth,
-    height: 220,
-    borderRadius: 20,
-    marginBottom: 14,
+    height: cardWidth,
+    borderRadius: 16,
+    marginBottom: 10,
     overflow: 'hidden',
-    backgroundColor: '#1E293B',
+    backgroundColor: '#1E1B4B',
     position: 'relative',
     elevation: 4,
-    shadowColor: '#64748B',
+    shadowColor: '#4C1D95',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.16,
     shadowRadius: 8,
+  },
+  cardContainerCompact: {
+    width: compactCardWidth,
+    height: compactCardWidth + 14,
+    borderRadius: 12,
   },
   cardCoverImg: {
     ...StyleSheet.absoluteFillObject,
@@ -1061,12 +1433,12 @@ const styles = StyleSheet.create({
   },
   onlineDotOverlay: {
     position: 'absolute',
-    top: 10,
-    left: 10,
+    top: 9,
+    left: 9,
     width: 14,
     height: 14,
     borderRadius: 7,
-    backgroundColor: 'rgba(255, 255, 255, 0.9)',
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1081,14 +1453,16 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    padding: 10,
+    paddingHorizontal: 10,
+    paddingBottom: 8,
+    paddingTop: 18,
   },
   roomStatusTitle: {
     color: '#FFFFFF',
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '700',
-    marginBottom: 6,
-    textShadowColor: 'rgba(0, 0, 0, 0.75)',
+    marginBottom: 4,
+    textShadowColor: 'rgba(0, 0, 0, 0.8)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
   },
@@ -1098,7 +1472,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   flagIconText: {
-    fontSize: 15,
+    fontSize: 14,
   },
   listenersGroup: {
     flexDirection: 'row',
@@ -1108,9 +1482,131 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 11.5,
     fontWeight: '800',
-    textShadowColor: 'rgba(0, 0, 0, 0.75)',
+    textShadowColor: 'rgba(0, 0, 0, 0.8)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
+  },
+
+  // Empty State Card
+  emptyStateCard: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 32,
+    paddingHorizontal: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    marginHorizontal: 14,
+    marginBottom: 12,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(221, 214, 254, 0.9)',
+    elevation: 2,
+  },
+  emptyStateTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#1E293B',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  emptyStateSub: {
+    fontSize: 12.5,
+    color: '#64748B',
+    textAlign: 'center',
+    marginTop: 6,
+    lineHeight: 18,
+  },
+  emptyPrimaryBtn: {
+    backgroundColor: '#7C3AED',
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    elevation: 2,
+  },
+  emptySecondaryBtn: {
+    backgroundColor: '#EDE9FE',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+
+  // Bottom Promo Banner (Greedy King)
+  bottomPromoContainer: {
+    marginHorizontal: 14,
+    marginTop: 2,
+    marginBottom: 10,
+  },
+  bottomPromoCard: {
+    height: 92,
+    borderRadius: 16,
+    overflow: 'hidden',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(253, 224, 71, 0.45)',
+    elevation: 4,
+    shadowColor: '#581C87',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+  },
+  bottomPromoLeft: {
+    flex: 1,
+    marginRight: 12,
+  },
+  bottomPromoTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 3,
+  },
+  bottomPromoTagText: {
+    color: '#FDE047',
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+  },
+  bottomPromoTitle: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '900',
+  },
+  bottomPromoSub: {
+    color: '#E9D5FF',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  bottomPromoCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    elevation: 2,
+  },
+  bottomPromoCtaText: {
+    color: '#451A03',
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  bottomPromoDotsRow: {
+    flexDirection: 'row',
+    alignSelf: 'center',
+    gap: 5,
+    marginTop: 7,
+  },
+  bottomPromoDot: {
+    width: 6,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: 'rgba(139, 92, 246, 0.35)',
+  },
+  bottomPromoDotActive: {
+    width: 16,
+    backgroundColor: '#7C3AED',
   },
   // Go Live Header & Modal Styles
   goLiveHeaderBtn: {
@@ -1288,9 +1784,9 @@ const styles = StyleSheet.create({
   roomsGridContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 4,
+    gap: 9,
+    paddingHorizontal: 14,
+    paddingTop: 2,
   },
 
   /* Floating Go Live FAB (Just Above Bottom Tab Bar, on Right Side) */

@@ -31,7 +31,7 @@ const normalizeBanner = (item, index) => {
   return { ...item, id: String(item?._id || item?.id || `banner-${index}`), image };
 };
 
-export default function AdminBannerCarousel({ placement, refreshTrigger = 0 }) {
+export default function AdminBannerCarousel({ placement, refreshTrigger = 0, compactHero = false }) {
   const navigation = useNavigation();
   const { user } = useContext(AuthContext) || {};
   const { enterRoom } = useVoiceRoom ? useVoiceRoom() : { enterRoom: () => {} };
@@ -174,7 +174,7 @@ export default function AdminBannerCarousel({ placement, refreshTrigger = 0 }) {
   if (!banners.length) return null;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, compactHero && styles.compactHeroContainer]}>
       <FlatList
         ref={listRef}
         data={banners}
@@ -193,19 +193,21 @@ export default function AdminBannerCarousel({ placement, refreshTrigger = 0 }) {
         }}
         renderItem={({ item }) => (
           <TouchableOpacity
-            style={styles.card}
+            style={[styles.card, compactHero && styles.compactHeroCard]}
             activeOpacity={0.9}
             onPress={() => openBanner(item)}
             accessibilityRole="button"
             accessibilityLabel={item.title || 'Promotion banner'}
           >
-            <Image source={{ uri: item.image }} style={styles.image} resizeMode="cover" />
-            <LinearGradient
-              colors={['transparent', 'rgba(15, 10, 34, 0.08)', 'rgba(15, 10, 34, 0.78)']}
-              locations={[0, 0.42, 1]}
-              style={StyleSheet.absoluteFillObject}
-            />
-            {item.title ? <Text style={styles.title} numberOfLines={2}>{item.title}</Text> : null}
+            <Image source={{ uri: item.image }} style={styles.image} resizeMode="cover" fadeDuration={0} />
+            {!compactHero && (
+              <LinearGradient
+                colors={['transparent', 'rgba(15, 10, 34, 0.08)', 'rgba(15, 10, 34, 0.78)']}
+                locations={[0, 0.42, 1]}
+                style={StyleSheet.absoluteFillObject}
+              />
+            )}
+            {item.title && !compactHero ? <Text style={styles.title} numberOfLines={2}>{item.title}</Text> : null}
           </TouchableOpacity>
         )}
       />
@@ -232,12 +234,18 @@ export default function AdminBannerCarousel({ placement, refreshTrigger = 0 }) {
 
 const styles = StyleSheet.create({
   container: { marginHorizontal: 16, marginTop: 8, marginBottom: 6 },
+  compactHeroContainer: { marginHorizontal: 14, marginTop: 4, marginBottom: 8 },
   card: {
     width: CARD_WIDTH,
     height: 146,
     borderRadius: 22,
     overflow: 'hidden',
     backgroundColor: '#4C1D95',
+  },
+  compactHeroCard: {
+    width: Dimensions.get('window').width - 28,
+    height: 118,
+    borderRadius: 16,
   },
   image: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
   title: {

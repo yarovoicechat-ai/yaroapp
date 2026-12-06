@@ -2,7 +2,7 @@ import { getRoomSeatConfig } from '../utils/roomSeats';
 import { resolveRoomMicMute } from '../utils/roomMicState';
 import { mergeCanonicalUser } from '../utils/cosmeticResolver';
 import React, { createContext, useContext, useState, useRef, useEffect, useMemo } from 'react';
-import { AppState, DeviceEventEmitter, NativeModules } from 'react-native';
+import { AppState, DeviceEventEmitter, InteractionManager, NativeModules } from 'react-native';
 import { navigationRef, navigate, navigateToVoiceRoom } from '../utils/navigationRef';
 import { AlertService } from '../utils/AlertService';
 import { getSocket, initSocket } from '../sockets';
@@ -181,6 +181,7 @@ export const VoiceRoomProvider = ({ children }) => {
 
   const socketRef = useRef(null);
   const activeRoomIdRef = useRef(null);
+  const lastRoomJoinEmitAtRef = useRef(0);
   const currentSeatIndexRef = useRef(null);
   const currentUserRef = useRef(null);
   const agoraEngineRef = useRef(null);
@@ -1061,7 +1062,10 @@ export const VoiceRoomProvider = ({ children }) => {
         );
       }
       const sock = socketRef.current || getSocket();
-      if (sock?.connected) {
+      const nowMs = Date.now();
+      const joinedJustNow = previousRoomId === roomId && nowMs - lastRoomJoinEmitAtRef.current < 2500;
+      if (sock?.connected && !joinedJustNow) {
+        lastRoomJoinEmitAtRef.current = nowMs;
         sock.emit('voice_room:join', {
           roomId: previousRoomId,
           user: {
@@ -1221,7 +1225,14 @@ export const VoiceRoomProvider = ({ children }) => {
       clearTimeout(agoraAuthRefreshTimerRef.current);
       agoraAuthRefreshTimerRef.current = null;
     }
-    initAgoraVoice(roomId, roomSessionId);
+
+    const scheduleDeferredAgoraInit = () => {
+      InteractionManager.runAfterInteractions(() => {
+        if (roomSessionRef.current === roomSessionId && activeRoomIdRef.current === roomId) {
+          initAgoraVoice(roomId, roomSessionId);
+        }
+      });
+    };
 
     setChatMessages([]);
     roomMemberIdsRef.current.clear();
@@ -1953,7 +1964,8 @@ export const VoiceRoomProvider = ({ children }) => {
           if (!rememberEntryEvent(data)) return;
         });
 
-        // Join room on server
+        // Join room on server immediately before heavy native audio engine initialization
+        lastRoomJoinEmitAtRef.current = Date.now();
         sock.emit('voice_room:join', {
           roomId,
           user: {
@@ -1983,10 +1995,14 @@ export const VoiceRoomProvider = ({ children }) => {
         });
 
         sock.emit('voice_room:subscribe_gifts', { roomId });
+        scheduleDeferredAgoraInit();
         InAppReviewService.recordRoomJoined(roomId, currentUserId);
+      } else {
+        scheduleDeferredAgoraInit();
       }
     } catch (err) {
       console.warn('VoiceRoom socket initialization error:', err);
+      scheduleDeferredAgoraInit();
     }
   };
 
@@ -2020,25 +2036,39 @@ export const VoiceRoomProvider = ({ children }) => {
       AlertService.show('Seat unavailable', 'The room connection is not ready. Please try again.', 'warning');
       return false;
     }
+    const optimisticSeatUser = {
+      id: currentUser?._id || currentUser?.id || '',
+      userId: currentUserId,
+      name: currentUser?.name || 'You',
+      image: currentUser?.image || currentUser?.avatar || '',
+      avatar: currentUser?.image || currentUser?.avatar || 'https://api.yaroapp.in/uploads/avatars/male_default.webp',
+      gender: currentUser?.gender,
+      level: currentUser?.level,
+      equippedFrame: currentUser?.equippedFrameAsset || currentUser?.equippedFrame || null,
+      equippedFrameAsset: currentUser?.equippedFrameAsset || null,
+      equippedTag: currentUser?.equippedTag || null,
+      equippedTagAsset: currentUser?.equippedTagAsset || null,
+      role: currentUser?.role || null,
+      isSvip: Boolean(currentUser?.isSvip || currentUser?.equippedSvipId),
+      svipLevel: currentUser?.svipLevel || (currentUser?.equippedSvipId ? 1 : null),
+    };
+    if (!targetSeat?.user) {
+      setSeats((prev) =>
+        prev.map((s) => {
+          if (s.seatIndex === newSeatIndex) {
+            return { ...s, user: { ...optimisticSeatUser, isCurrentUser: true }, isMuted: false };
+          }
+          if (s.user && String(s.user.userId || s.user.id || s.user._id || '') === String(currentUserId)) {
+            return { ...s, user: null, isMuted: true };
+          }
+          return s;
+        })
+      );
+    }
     sock.emit('voice_room:take_seat', {
         roomId,
         seatIndex: newSeatIndex,
-        user: {
-          id: currentUser?._id || currentUser?.id || '',
-          userId: currentUserId,
-          name: currentUser?.name || 'You',
-          image: currentUser?.image || currentUser?.avatar || '',
-          avatar: currentUser?.image || currentUser?.avatar || 'https://api.yaroapp.in/uploads/avatars/male_default.webp',
-          gender: currentUser?.gender,
-          level: currentUser?.level,
-          equippedFrame: currentUser?.equippedFrameAsset || currentUser?.equippedFrame || null,
-          equippedFrameAsset: currentUser?.equippedFrameAsset || null,
-          equippedTag: currentUser?.equippedTag || null,
-          equippedTagAsset: currentUser?.equippedTagAsset || null,
-          role: currentUser?.role || null,
-          isSvip: Boolean(currentUser?.isSvip || currentUser?.equippedSvipId),
-          svipLevel: currentUser?.svipLevel || (currentUser?.equippedSvipId ? 1 : null),
-        },
+        user: optimisticSeatUser,
       });
 
     return true;

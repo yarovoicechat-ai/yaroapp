@@ -62,13 +62,16 @@ const linking = {
 
 const AppWrapper = () => {
   const ui = useUI();
-  const [activeScreen, setActiveScreen] = useState('');
-  const syncActiveScreen = () => setActiveScreen(navigationRef.getCurrentRoute()?.name || '');
-  const rootBackground = activeScreen === 'VoiceRoom' ? '#0C0806' : '#FFFFFF';
+  const [isVoiceRoomActive, setIsVoiceRoomActive] = useState(false);
+  const syncActiveScreen = React.useCallback(() => {
+    const nextIsRoom = (navigationRef.getCurrentRoute()?.name || '') === 'VoiceRoom';
+    setIsVoiceRoomActive((prev) => (prev === nextIsRoom ? prev : nextIsRoom));
+  }, []);
+  const rootBackground = isVoiceRoomActive ? '#0C0806' : '#FFFFFF';
 
   useEffect(() => {
-    NativeModules.SystemBars?.setRoomAppearance(activeScreen === 'VoiceRoom');
-  }, [activeScreen]);
+    NativeModules.SystemBars?.setRoomAppearance(isVoiceRoomActive);
+  }, [isVoiceRoomActive]);
 
   useEffect(() => {
     setAlertRef(ui);
@@ -93,7 +96,7 @@ const AppWrapper = () => {
     <View style={[styles.appRoot, { backgroundColor: rootBackground }]}>
       <NavigationContainer
         ref={navigationRef}
-        theme={activeScreen === 'VoiceRoom' ? RoomTheme : AppTheme}
+        theme={isVoiceRoomActive ? RoomTheme : AppTheme}
         linking={linking}
         onReady={() => {
           syncActiveScreen();

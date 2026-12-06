@@ -654,6 +654,8 @@ describe('Greedy King Integration Test Suite', () => {
       expect(script).toContain('window.__YARO_COMPUTE_DISPLAY_BALANCE__');
       expect(script).toContain('window.__YARO_SENT_PAYOUT_ROUNDS__');
       expect(script).toContain('gm.ui.__yaroOrigSetBalance');
+      expect(script).toContain("window.sendToNative('BET_REQUEST'");
+      expect(script).toMatch(/window\.sendToNative\('BET_REQUEST'[\s\S]*?return;\s*\}/);
 
       await gameSessionManager.exitGame();
     });

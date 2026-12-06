@@ -1138,7 +1138,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
     }
   }, 50);
 
-  // 5. Intercept WebSocket for Authoritative YARO Wallet Debit
+  // 5. Intercept WebSocket so PLACE_BET is processed exclusively via Authoritative YARO Wallet (prevents YaroGameServer double-debit/ghost-credit)
   if (typeof WebSocket !== 'undefined' && !window.__WS_INTERCEPTED__) {
     window.__WS_INTERCEPTED__ = true;
     var origSend = WebSocket.prototype.send;
@@ -1158,6 +1158,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
               playerId: parsed.playerId,
               reqId: reqId
             }, reqId);
+            return;
           }
         }
       } catch (err) {}

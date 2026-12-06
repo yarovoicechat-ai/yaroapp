@@ -1,7 +1,6 @@
 import { isBannerForPlacement } from '../utils/bannerPlacement';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
-  Dimensions,
   FlatList,
   Image,
   Linking,
@@ -9,6 +8,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -18,8 +18,6 @@ import { AuthContext } from '../context/AuthProvider';
 import { useVoiceRoom } from '../context/VoiceRoomContext';
 
 const LIVE_BANNERS_URL = 'https://api.yaroapp.in/api/public/banners';
-const CARD_WIDTH = Dimensions.get('window').width - 32;
-const COMPACT_CARD_WIDTH = Dimensions.get('window').width - 28;
 
 const normalizeBanner = (item, index) => {
   const rawImage = item?.imageUrl || item?.image || item?.url;
@@ -49,7 +47,13 @@ export default function AdminBannerCarousel({
   const rawIndexRef = useRef(0);
   const resetTimerRef = useRef(null);
   const cacheKey = `adminBannersCache:${placement}`;
-  const slideWidth = compactHero ? COMPACT_CARD_WIDTH : CARD_WIDTH;
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const safeWidth = Math.max(300, windowWidth || 360);
+  const horizontalMargin = compactHero ? (safeWidth < 365 ? 10 : safeWidth >= 600 ? 20 : 14) : 16;
+  const slideWidth = Math.max(240, safeWidth - horizontalMargin * 2);
+  const cardHeight = compactHero
+    ? Math.round(Math.min(Math.max(slideWidth * 0.27, windowHeight < 710 ? 84 : 94), 132))
+    : Math.round(Math.min(Math.max(slideWidth * 0.36, 118), 172));
 
   const carouselData = React.useMemo(() => {
     if (banners.length <= 1) return banners;
@@ -202,7 +206,13 @@ export default function AdminBannerCarousel({
   if (!banners.length) return null;
 
   return (
-    <View style={[styles.container, compactHero && styles.compactHeroContainer]}>
+    <View
+      style={[
+        styles.container,
+        compactHero && styles.compactHeroContainer,
+        { marginHorizontal: horizontalMargin },
+      ]}
+    >
       <FlatList
         ref={listRef}
         data={carouselData}
@@ -227,7 +237,11 @@ export default function AdminBannerCarousel({
         }}
         renderItem={({ item }) => (
           <TouchableOpacity
-            style={[styles.card, compactHero && styles.compactHeroCard]}
+            style={[
+              styles.card,
+              compactHero && styles.compactHeroCard,
+              { width: slideWidth, height: cardHeight },
+            ]}
             activeOpacity={0.9}
             onPress={() => openBanner(item)}
             accessibilityRole="button"
@@ -270,15 +284,11 @@ const styles = StyleSheet.create({
   container: { marginHorizontal: 16, marginTop: 8, marginBottom: 6 },
   compactHeroContainer: { marginHorizontal: 14, marginTop: 4, marginBottom: 8 },
   card: {
-    width: CARD_WIDTH,
-    height: 146,
     borderRadius: 22,
     overflow: 'hidden',
     backgroundColor: '#4C1D95',
   },
   compactHeroCard: {
-    width: Dimensions.get('window').width - 28,
-    height: 118,
     borderRadius: 16,
   },
   image: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },

@@ -5,7 +5,6 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Dimensions,
   Image,
   Animated,
 } from 'react-native';
@@ -15,8 +14,6 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiUtil } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 const DAILY_REWARDS = [
   { day: 1, reward: '50', icon: 'coin', label: 'Day 1' },
@@ -226,7 +223,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   modalCard: {
-    width: Math.min(SCREEN_WIDTH - 40, 340),
+    width: '100%',
+    maxWidth: 340,
     backgroundColor: '#0F172A',
     borderRadius: 24,
     overflow: 'hidden',

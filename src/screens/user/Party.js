@@ -9,12 +9,13 @@ import {
   FlatList,
   Image,
   ImageBackground,
-  Dimensions,
   Modal,
+  Platform,
   RefreshControl,
   View as ScreenBackgroundView,
   StatusBar as ScreenBackgroundStatusBar,
   ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
@@ -43,8 +44,45 @@ const PARTY_CAT_CHARM = require('../../assets/icons/party_cat_charm.png');
 const PARTY_CAT_ROOM = require('../../assets/icons/party_cat_room.png');
 const RECENT_ROOMS_KEY = '@yaro_recent_party_rooms';
 
-const { width } = Dimensions.get('window');
-const cardWidth = (width - 37) / 2;
+const clampVal = (value, min, max) => Math.min(Math.max(value, min), max);
+
+export const getResponsivePartyMetrics = (rawWidth, rawHeight) => {
+  const width = Math.max(300, Number(rawWidth) || 360);
+  const height = Math.max(520, Number(rawHeight) || 740);
+  const isSmallWidth = width < 365;
+  const isShortHeight = height < 710;
+  const isTablet = width >= 600;
+  const gridColumns = width >= 900 ? 4 : width >= 600 ? 3 : 2;
+  const horizontalPad = isSmallWidth ? 10 : isTablet ? 20 : 14;
+  const gridGap = isSmallWidth ? 8 : isTablet ? 14 : 10;
+  const cardWidth = Math.floor((width - horizontalPad * 2 - gridGap * (gridColumns - 1)) / gridColumns);
+  const cardHeight = Math.round(cardWidth * (isTablet ? 0.92 : 0.98));
+  const quickCatHeight = Math.round(clampVal(width * 0.175, isShortHeight ? 56 : 64, 92));
+  const listCoverSize = isSmallWidth ? 64 : isTablet ? 84 : 76;
+  const topTabGap = isSmallWidth ? 10 : isTablet ? 20 : 13;
+  const topTabFont = isSmallWidth ? 13.5 : isTablet ? 16 : 14.5;
+  const topTabActiveFont = isSmallWidth ? 15 : isTablet ? 17.5 : 16;
+  const actionBtnSize = isSmallWidth ? 30 : 34;
+
+  return {
+    width,
+    height,
+    isSmallWidth,
+    isShortHeight,
+    isTablet,
+    gridColumns,
+    horizontalPad,
+    gridGap,
+    cardWidth,
+    cardHeight,
+    quickCatHeight,
+    listCoverSize,
+    topTabGap,
+    topTabFont,
+    topTabActiveFont,
+    actionBtnSize,
+  };
+};
 
 const TOP_NAV_TABS = ['Follow', 'Explore', 'Nearby', 'Beauty', 'New'];
 
@@ -123,6 +161,11 @@ export default function PartyScreen() {
   const navigation = useNavigation();
   const isFocused = useIsFocused();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const layout = useMemo(
+    () => getResponsivePartyMetrics(windowWidth, windowHeight),
+    [windowWidth, windowHeight]
+  );
   const topSafeInset = getAppTopSafeInset(insets.top);
   const bottomTabBarPadding = getTabScreenBottomPadding(insets.bottom);
   const { user } = useContext(AuthContext);
@@ -680,9 +723,14 @@ export default function PartyScreen() {
   const renderTopNavAndFilters = () => (
     <View style={styles.headerContainer}>
       {/* 1. Top Bar Navigation Tabs & Right Action Icons */}
-      <View style={[styles.topNavRow, { paddingTop: topSafeInset + 4 }]}>
-        {/* Left Tabs */}
-        <View style={styles.leftTabsGroup}>
+      <View style={[styles.topNavRow, { paddingTop: topSafeInset + 4, paddingHorizontal: layout.horizontalPad }]}>
+        {/* Scrollable Left Tabs so narrow screens / larger fonts never collide with right icons */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.leftTabsScroll}
+          contentContainerStyle={[styles.leftTabsGroup, { gap: layout.topTabGap }]}
+        >
           {TOP_NAV_TABS.map((tab) => {
             const isActive = activeTab === tab;
             return (
@@ -696,35 +744,57 @@ export default function PartyScreen() {
                 style={styles.tabButton}
               >
                 <View style={styles.tabTitleRow}>
-                  <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
+                  <Text
+                    maxFontSizeMultiplier={1.15}
+                    style={[
+                      styles.tabText,
+                      { fontSize: layout.topTabFont },
+                      isActive && [styles.tabTextActive, { fontSize: layout.topTabActiveFont }],
+                    ]}
+                  >
                     {tab}
                   </Text>
                   {tab === 'Explore' && isActive ? (
-                    <Text style={styles.explorePlusGlyph}>+</Text>
+                    <Text maxFontSizeMultiplier={1.15} style={styles.explorePlusGlyph}>+</Text>
                   ) : null}
                 </View>
                 {isActive && <View style={styles.activeIndicator} />}
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
 
         {/* Right Action Icons: Search & Mine / Home Room */}
         <View style={styles.rightIconsGroup}>
           <TouchableOpacity
             activeOpacity={0.8}
-            style={styles.iconCircleBtn}
+            style={[
+              styles.iconCircleBtn,
+              {
+                width: layout.actionBtnSize,
+                height: layout.actionBtnSize,
+                borderRadius: layout.actionBtnSize / 2,
+              },
+            ]}
             onPress={() => navigation.navigate('Search')}
           >
-            <Icon name="search" size={18} color="#FFFFFF" />
+            <Icon name="search" size={layout.isSmallWidth ? 16 : 18} color="#FFFFFF" />
           </TouchableOpacity>
 
           <TouchableOpacity
             activeOpacity={0.85}
-            style={styles.mineRoomIconBtn}
+            style={[
+              styles.mineRoomIconBtn,
+              { width: layout.actionBtnSize + 2, height: layout.actionBtnSize + 2 },
+            ]}
             onPress={handleOpenMineIcon}
           >
-            <Image source={PARTY_MINE_ICON} style={styles.mineRoomIconImg} resizeMode="contain" fadeDuration={0} />
+            <Image
+              source={PARTY_MINE_ICON}
+              style={{ width: layout.actionBtnSize - 1, height: layout.actionBtnSize - 1 }}
+              resizeMode="contain"
+              fadeDuration={0}
+            />
           </TouchableOpacity>
         </View>
       </View>
@@ -733,7 +803,10 @@ export default function PartyScreen() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterChipsScroll}
+        contentContainerStyle={[
+          styles.filterChipsScroll,
+          { paddingHorizontal: layout.horizontalPad, paddingVertical: layout.isShortHeight ? 4 : 6 },
+        ]}
       >
         {POPULAR_COUNTRY_CHIPS.map((chip) => {
           const isSelected = chip.name === 'MORE'
@@ -764,11 +837,12 @@ export default function PartyScreen() {
                   style={[StyleSheet.absoluteFillObject, { borderRadius: 20 }]}
                 />
               ) : null}
-              {Boolean(chip.flag) ? <Text style={{ fontSize: 13, marginRight: 4 }}>{chip.flag}</Text> : null}
+              {Boolean(chip.flag) ? <Text maxFontSizeMultiplier={1.15} style={{ fontSize: 13, marginRight: 4 }}>{chip.flag}</Text> : null}
               <Text
+                maxFontSizeMultiplier={1.15}
                 style={{
                   color: isSelected ? '#FFFFFF' : '#1E293B',
-                  fontSize: 12,
+                  fontSize: layout.isSmallWidth ? 11.5 : 12,
                   fontWeight: isSelected ? '900' : '700',
                 }}
               >
@@ -781,7 +855,7 @@ export default function PartyScreen() {
 
       {/* Selected Country Active Filter Badge */}
       {selectedCountry ? (
-        <View style={{ marginHorizontal: 14, marginBottom: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+        <View style={{ marginHorizontal: layout.horizontalPad, marginBottom: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
           <TouchableOpacity
             onPress={() => setSelectedCountry('')}
             style={styles.activeFilterTag}
@@ -801,13 +875,13 @@ export default function PartyScreen() {
   );
 
   const renderQuickCategoryRow = () => (
-    <View style={styles.quickCategoryRow}>
+    <View style={[styles.quickCategoryRow, { paddingHorizontal: layout.horizontalPad, gap: layout.gridGap }]}>
       {QUICK_CATEGORIES.map((cat) => (
         <TouchableOpacity
           key={cat.key}
           activeOpacity={0.86}
           onPress={() => handleQuickCategoryPress(cat.key)}
-          style={styles.quickCategoryCard}
+          style={[styles.quickCategoryCard, { height: layout.quickCatHeight }]}
           accessibilityLabel={cat.label}
         >
           <Image
@@ -822,10 +896,11 @@ export default function PartyScreen() {
   );
 
   const renderSubFilterRow = () => (
-    <View style={styles.subFilterWrapper}>
+    <View style={[styles.subFilterWrapper, { paddingHorizontal: layout.horizontalPad }]}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={styles.subFilterScrollWrap}
         contentContainerStyle={styles.subFilterScroll}
       >
         {SUB_FILTER_CHIPS.map((chip) => {
@@ -845,8 +920,8 @@ export default function PartyScreen() {
                   style={[StyleSheet.absoluteFillObject, { borderRadius: 16 }]}
                 />
               ) : null}
-              {chip.emoji ? <Text style={styles.subFilterEmoji}>{chip.emoji}</Text> : null}
-              <Text style={[styles.subFilterText, active && styles.subFilterTextActive]}>
+              {chip.emoji ? <Text maxFontSizeMultiplier={1.15} style={styles.subFilterEmoji}>{chip.emoji}</Text> : null}
+              <Text maxFontSizeMultiplier={1.15} style={[styles.subFilterText, active && styles.subFilterTextActive]}>
                 {chip.label}
               </Text>
             </TouchableOpacity>
@@ -886,7 +961,13 @@ export default function PartyScreen() {
   const renderGridRoomCard = ({ item }) => (
     <TouchableOpacity
       activeOpacity={0.88}
-      style={styles.cardContainer}
+      style={[
+        styles.cardContainer,
+        {
+          width: layout.cardWidth,
+          height: layout.cardHeight,
+        },
+      ]}
       onPress={() => handleRoomCardPress(item)}
     >
       <Image source={{ uri: item.coverImage }} style={styles.cardCoverImg} resizeMode="cover" fadeDuration={0} />
@@ -948,17 +1029,23 @@ export default function PartyScreen() {
     return (
       <TouchableOpacity
         activeOpacity={0.88}
-        style={styles.listCardContainer}
+        style={[
+          styles.listCardContainer,
+          { marginHorizontal: layout.horizontalPad },
+        ]}
         onPress={() => handleRoomCardPress(item)}
       >
         <Image
           source={{ uri: item.coverImage || item.hostAvatar }}
-          style={styles.listCardCover}
+          style={[
+            styles.listCardCover,
+            { width: layout.listCoverSize, height: layout.listCoverSize },
+          ]}
           resizeMode="cover"
           fadeDuration={0}
         />
 
-        <View style={styles.listCardMiddle}>
+        <View style={[styles.listCardMiddle, { minHeight: layout.listCoverSize - 4 }]}>
           <View style={styles.listCardTopBlock}>
             <View style={styles.listCardTitleRow}>
               <Text style={styles.listCardFlag}>{resolveRoomFlag(item)}</Text>
@@ -992,7 +1079,7 @@ export default function PartyScreen() {
           </View>
         </View>
 
-        <View style={styles.listCardRightCol}>
+        <View style={[styles.listCardRightCol, { minHeight: layout.listCoverSize - 4 }]}>
           {item.isOfficialPinned ? (
             <View style={styles.listRightCrownBadge}>
               <MaterialCommunityIcons name="crown" size={15} color="#F59E0B" />
@@ -1019,7 +1106,7 @@ export default function PartyScreen() {
   };
 
   const renderEmptyRoomsState = () => (
-    <View style={styles.emptyStateCard}>
+    <View style={[styles.emptyStateCard, { marginHorizontal: layout.horizontalPad }]}>
       <Text style={{ fontSize: 42, marginBottom: 8 }}>
         {subFilter === 'official'
           ? '👑'
@@ -1098,12 +1185,27 @@ export default function PartyScreen() {
           <ActivityIndicator size="large" color="#7C3AED" style={{ marginVertical: 55 }} />
         ) : (
           <FlatList
-            key={isListMode ? 'party-rooms-flatlist' : 'party-rooms-grid'}
+            key={isListMode ? 'party-rooms-flatlist' : `party-rooms-grid-${layout.gridColumns}`}
             data={visibleRooms}
             keyExtractor={(item, idx) => getRoomCanonicalKey(item) || String(item?._id || item?.id || idx)}
-            numColumns={isListMode ? 1 : 2}
-            columnWrapperStyle={isListMode ? undefined : styles.gridColumnWrapper}
+            numColumns={isListMode ? 1 : layout.gridColumns}
+            columnWrapperStyle={
+              isListMode
+                ? undefined
+                : [
+                    styles.gridColumnWrapper,
+                    {
+                      paddingHorizontal: layout.horizontalPad,
+                      justifyContent: layout.gridColumns > 2 ? 'flex-start' : 'space-between',
+                      gap: layout.gridColumns > 2 ? layout.gridGap : 0,
+                    },
+                  ]
+            }
             renderItem={({ item }) => (isListMode ? renderListRoomCard({ item }) : renderGridRoomCard({ item }))}
+            initialNumToRender={8}
+            maxToRenderPerBatch={8}
+            windowSize={7}
+            removeClippedSubviews={Platform.OS === 'android'}
             showsVerticalScrollIndicator={false}
             overScrollMode="always"
             refreshControl={
@@ -1131,7 +1233,18 @@ export default function PartyScreen() {
         onRequestClose={() => !openingMineCategory && setMineCategoryModalVisible(false)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={[styles.modalSheet, { paddingBottom: bottomTabBarPadding + 20 }]}>
+          <View
+            style={[
+              styles.modalSheet,
+              {
+                paddingBottom: bottomTabBarPadding + 20,
+                maxHeight: Math.round(layout.height * 0.85),
+                width: '100%',
+                maxWidth: layout.isTablet ? 520 : '100%',
+                alignSelf: 'center',
+              },
+            ]}
+          >
             <View style={styles.modalHeaderRow}>
               <View style={styles.modalTitleBadge}>
                 <Icon name="home" size={20} color="#7C3AED" />
@@ -1145,55 +1258,57 @@ export default function PartyScreen() {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.mineCategorySubtitle}>
-              Select which category you want to open your voice room in:
-            </Text>
+            <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
+              <Text style={styles.mineCategorySubtitle}>
+                Select which category you want to open your voice room in:
+              </Text>
 
-            <View style={styles.mineCategoriesGrid}>
-              {MINE_ROOM_CATEGORIES.map((cat) => {
-                const isBusy = openingMineCategory === cat.tag;
-                return (
-                  <TouchableOpacity
-                    key={cat.tag}
-                    activeOpacity={0.85}
-                    disabled={Boolean(openingMineCategory)}
-                    onPress={() => handleSelectMineCategory(cat.tag)}
-                    style={styles.mineCategoryItem}
-                  >
-                    <LinearGradient
-                      colors={cat.colors}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={styles.mineCategoryIconBox}
+              <View style={styles.mineCategoriesGrid}>
+                {MINE_ROOM_CATEGORIES.map((cat) => {
+                  const isBusy = openingMineCategory === cat.tag;
+                  return (
+                    <TouchableOpacity
+                      key={cat.tag}
+                      activeOpacity={0.85}
+                      disabled={Boolean(openingMineCategory)}
+                      onPress={() => handleSelectMineCategory(cat.tag)}
+                      style={styles.mineCategoryItem}
                     >
-                      {isBusy ? (
-                        <ActivityIndicator size="small" color="#FFFFFF" />
-                      ) : (
-                        <Icon name={cat.icon} size={22} color="#FFFFFF" />
-                      )}
-                    </LinearGradient>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.mineCategoryName}>{cat.tag}</Text>
-                      <Text style={styles.mineCategoryDesc} numberOfLines={1}>{cat.subtitle}</Text>
-                    </View>
-                    <Icon name="chevron-forward" size={18} color="#94A3B8" />
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+                      <LinearGradient
+                        colors={cat.colors}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.mineCategoryIconBox}
+                      >
+                        {isBusy ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <Icon name={cat.icon} size={22} color="#FFFFFF" />
+                        )}
+                      </LinearGradient>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.mineCategoryName}>{cat.tag}</Text>
+                        <Text style={styles.mineCategoryDesc} numberOfLines={1}>{cat.subtitle}</Text>
+                      </View>
+                      <Icon name="chevron-forward" size={18} color="#94A3B8" />
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
 
-            <TouchableOpacity
-              activeOpacity={0.8}
-              disabled={Boolean(openingMineCategory)}
-              onPress={() => {
-                setMineCategoryModalVisible(false);
-                handleOpenGoLive();
-              }}
-              style={styles.mineCustomizeBtn}
-            >
-              <Icon name="options-outline" size={16} color="#6D28D9" style={{ marginRight: 6 }} />
-              <Text style={styles.mineCustomizeText}>Customize Room Title, Cover & Seats</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                disabled={Boolean(openingMineCategory)}
+                onPress={() => {
+                  setMineCategoryModalVisible(false);
+                  handleOpenGoLive();
+                }}
+                style={styles.mineCustomizeBtn}
+              >
+                <Icon name="options-outline" size={16} color="#6D28D9" style={{ marginRight: 6 }} />
+                <Text style={styles.mineCustomizeText}>Customize Room Title, Cover & Seats</Text>
+              </TouchableOpacity>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -1220,7 +1335,10 @@ export default function PartyScreen() {
       {isDailyTaskEnabled && (
         <View
           pointerEvents="box-none"
-          style={[styles.floatingGoLiveWrapper, { bottom: bottomTabBarPadding + 14 }]}
+          style={[
+            styles.floatingGoLiveWrapper,
+            { bottom: bottomTabBarPadding + 14, right: layout.horizontalPad },
+          ]}
         >
           <TouchableOpacity
             activeOpacity={0.88}
@@ -1317,10 +1435,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingBottom: 6,
   },
+  leftTabsScroll: {
+    flex: 1,
+    minWidth: 0,
+    marginRight: 8,
+  },
   leftTabsGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
+    paddingRight: 4,
   },
   tabButton: {
     alignItems: 'center',
@@ -1461,6 +1585,10 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     gap: 6,
   },
+  subFilterScrollWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
   subFilterScroll: {
     gap: 6,
     alignItems: 'center',
@@ -1525,8 +1653,6 @@ const styles = StyleSheet.create({
     paddingTop: 2,
   },
   cardContainer: {
-    width: cardWidth,
-    height: cardWidth,
     borderRadius: 16,
     marginBottom: 10,
     overflow: 'hidden',

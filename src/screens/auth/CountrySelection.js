@@ -36,6 +36,7 @@ const CountrySelectionScreen = () => {
 
   // Extract selected country from params (for highlighting)
   const selectedCountry = route.params?.selectedCountry || route.params?.country || {};
+  const selectedName = String(selectedCountry.name || '').trim().toLowerCase();
   const selectedCode = selectedCountry.code || '+91';
 
   // Recommended countries filter
@@ -82,12 +83,27 @@ const CountrySelectionScreen = () => {
       } catch (err) {
         console.warn('Country onSelect callback error:', err);
       }
+      if (navigation.canGoBack()) {
+        navigation.goBack();
+        return;
+      }
     }
     if (route.params?.returnScreen) {
       const { returnScreen, onSelect, selectedCountry: _sc, ...restParams } = route.params;
       navigation.navigate({
         name: returnScreen,
         params: { ...restParams, selectedCountry: country },
+        merge: true,
+      });
+      return;
+    }
+    const navState = navigation.getState?.();
+    const routes = Array.isArray(navState?.routes) ? navState.routes : [];
+    const prevRoute = routes.length >= 2 ? routes[routes.length - 2] : null;
+    if (prevRoute?.name) {
+      navigation.navigate({
+        name: prevRoute.name,
+        params: { selectedCountry: country },
         merge: true,
       });
       return;
@@ -121,7 +137,9 @@ const CountrySelectionScreen = () => {
   };
 
   const renderCountryItem = ({ item }) => {
-    const isSelected = Boolean(selectedCode && selectedCode === item.code);
+    const isSelected = selectedName
+      ? item.name.toLowerCase() === selectedName
+      : Boolean(selectedCode && selectedCode === item.code);
     return (
       <TouchableOpacity
         style={[styles.countryItem, isSelected ? styles.countryItemActive : null]}
@@ -149,7 +167,9 @@ const CountrySelectionScreen = () => {
       <View style={styles.recommendedContainer}>
         <Text style={styles.sectionHeaderTitle}>Recommended</Text>
         {recommendedCountries.map(item => {
-          const isSelected = Boolean(selectedCode && selectedCode === item.code);
+          const isSelected = selectedName
+            ? item.name.toLowerCase() === selectedName
+            : Boolean(selectedCode && selectedCode === item.code);
           return (
             <TouchableOpacity
               key={`rec-${item.id}`}

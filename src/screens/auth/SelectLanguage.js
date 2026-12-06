@@ -91,14 +91,7 @@ const SelectLanguage = () => {
         await AsyncStorage.setItem('accessToken', accessToken);
         await AsyncStorage.setItem('refreshToken', refreshToken);
         await AsyncStorage.setItem('role', role);
-        if (idToken) {
-          await login({ accessToken, refreshToken, role, gender, isRegister: true });
-        } else {
-          navigation.reset({
-            index: 0,
-            routes: [{ name: 'SignIn' }],
-          });
-        }
+        await login({ accessToken, refreshToken, role, gender, isRegister: true });
       } else {
         AlertService.show('Login Failed', res.data.message || 'Please try again.', 'error');
       }

@@ -468,7 +468,13 @@ const Wallet = ({ route } = {}) => {
     return (
       <TouchableOpacity
         style={styles.tabButton}
-        onPress={() => setActiveTab(tabKey)}
+        onPress={() => {
+          if (tabKey === 'OfflineCoin') {
+            navigation.navigate('OfflineCoinSellers');
+            return;
+          }
+          setActiveTab(tabKey);
+        }}
         activeOpacity={0.8}
       >
         {isActive ? (
@@ -598,7 +604,7 @@ const Wallet = ({ route } = {}) => {
             {isOfflineCoinEnabled ? (
               <TouchableOpacity
                 activeOpacity={0.88}
-                onPress={() => setActiveTab('OfflineCoin')}
+                onPress={() => navigation.navigate('OfflineCoinSellers')}
                 style={styles.offlineBannerShortcut}
               >
                 <LinearGradient

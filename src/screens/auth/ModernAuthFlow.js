@@ -605,7 +605,7 @@ export function ProfileDetailsScreen() {
   const [loading, setLoading] = useState(false);
   const [avatarUri, setAvatarUri] = useState(null);
   const [age, setAge] = useState(null);
-  const [countryConfirmed, setCountryConfirmed] = useState(Boolean(params.selectedCountry));
+  const [countryConfirmed, setCountryConfirmed] = useState(true);
 
   // Date of Birth interactive modal states
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -671,8 +671,6 @@ export function ProfileDetailsScreen() {
   const handleOpenCountrySelect = () => {
     navigation.navigate('CountrySelection', {
       selectedCountry: country,
-      returnScreen: 'ProfileDetails',
-      ...authDataRef.current,
       onSelect: (selected) => {
         if (selected) { setCountry(selected); setCountryConfirmed(true); }
       },
@@ -680,10 +678,14 @@ export function ProfileDetailsScreen() {
   };
 
   const submit = async () => {
-    if (!dob || !age || !countryConfirmed) { AlertService.show("Profile Required", "Select your date of birth and country.", "warning"); return; }
+    if (!dob || !age || !country?.name || !countryConfirmed) {
+      AlertService.show('Profile Required', 'Please select your date of birth and country.', 'warning');
+      return;
+    }
     try {
       setLoading(true);
       const deviceId = await DeviceInfo.getUniqueId();
+      const safeAvatar = avatarUri && /^https?:\/\//i.test(avatarUri) ? avatarUri : undefined;
       const payload = {
         deviceId,
         userFrom: 'app',
@@ -693,7 +695,7 @@ export function ProfileDetailsScreen() {
         age,
         dob,
         name: displayName.trim() || authDataRef.current.fullName || params.fullName || undefined,
-        avatar: avatarUri || undefined,
+        avatar: safeAvatar,
       };
 
       const authData = authDataRef.current;
@@ -800,11 +802,12 @@ export function ProfileDetailsScreen() {
           <Detail
             icon="calendar-outline"
             label="Date of Birth"
-            value={dob}
+            value={dob || 'Tap to select Date of Birth'}
+            valueColor={dob ? undefined : '#94A3B8'}
             chevron
             rightBadge={
               <View style={s.editBadge}>
-                <Text style={s.editBadgeText}>Change</Text>
+                <Text style={s.editBadgeText}>{dob ? 'Change' : 'Select'}</Text>
               </View>
             }
             onPress={handleOpenDatePicker}

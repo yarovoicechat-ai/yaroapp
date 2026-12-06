@@ -55,6 +55,7 @@ import SystemNoticeScreen from "../screens/chats/SystemNoticeScreen";
 import AgencyDetails from "../screens/user/AgencyDetails";
 import AgencyDashboard from "../screens/user/AgencyDashboard";
 import CoinSellerScreen from "../screens/user/CoinSellerScreen";
+import OfflineCoinSellersScreen from "../screens/user/OfflineCoinSellersScreen";
 import AgencyCenterScreen from "../screens/user/AgencyCenterScreen";
 import JoinAgencyScreen from "../screens/user/JoinAgencyScreen";
 import ChangeAgencyScreen from "../screens/user/ChangeAgencyScreen";
@@ -207,6 +208,9 @@ export default function AppStack() {
       <Stack.Screen name="EventScreen" component={EventScreen} />
       <Stack.Screen name="TeamBlackScreen" component={TeamBlackScreen} />
       <Stack.Screen name="FriendsScreen" component={FriendsScreen} />
+      <Stack.Screen name="OfflineCoinSellers" component={OfflineCoinSellersScreen} />
+      <Stack.Screen name="Seller" component={OfflineCoinSellersScreen} />
+      <Stack.Screen name="OfflineCoin" component={OfflineCoinSellersScreen} />
     </Stack.Navigator>
   );
 }

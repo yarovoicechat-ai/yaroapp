@@ -282,7 +282,7 @@ export default function MeScreen() {
           <Ionicons name="storefront-outline" size={25} color="#B45309" />
         </View>
       ),
-      onPress: () => navigation.navigate('Wallet', { initialTab: 'OfflineCoin' }),
+      onPress: () => navigation.navigate('OfflineCoinSellers'),
     }] : []),
     {
       id: 'joinAgency',

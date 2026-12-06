@@ -1157,6 +1157,7 @@ export default function VoiceRoomScreen() {
   const [pkPanelTrigger, setPkPanelTrigger] = useState(0);
   const [crossRoomPkModalVisible, setCrossRoomPkModalVisible] = useState(false);
   const [watchTogetherActive, setWatchTogetherActive] = useState(false);
+  const [activeWatchSession, setActiveWatchSession] = useState(null);
   const [ytSearchModalVisible, setYtSearchModalVisible] = useState(false);
   const [calculatorModalVisible, setCalculatorModalVisible] = useState(false);
   const [calculatorSession, setCalculatorSession] = useState(null);
@@ -1300,6 +1301,20 @@ export default function VoiceRoomScreen() {
     }
   }, [currentTrack, startMusicMixing]);
 
+  const hasActiveRoomLock = React.useMemo(() => {
+    if (isEffectiveGlobalRoomManager) return true;
+    const nowMs = Date.now();
+    if (user?.roomLockExpiresAt && new Date(user.roomLockExpiresAt).getTime() > nowMs) return true;
+    if (Array.isArray(user?.storeInventory)) {
+      return user.storeInventory.some((it) => {
+        const cat = String(it?.category || '').trim().toLowerCase();
+        if (cat !== 'room lock' && cat !== 'room_lock') return false;
+        return !it?.expiresAt || new Date(it.expiresAt).getTime() > nowMs;
+      });
+    }
+    return false;
+  }, [isEffectiveGlobalRoomManager, user?.roomLockExpiresAt, user?.storeInventory]);
+
   const [dynamicVideoAccess, setDynamicVideoAccess] = useState(false);
 
   useEffect(() => {
@@ -1359,6 +1374,7 @@ export default function VoiceRoomScreen() {
       if (!alive) return;
       const data = res?.data?.data || res?.data;
       if (data && data.videoId && data.isActive !== false) {
+        setActiveWatchSession(data);
         setWatchTogetherActive(true);
       }
     }).catch(() => {});
@@ -2441,8 +2457,12 @@ export default function VoiceRoomScreen() {
           roomId={currentRoomId || room?.id || room?.roomId}
           isHost={Boolean(hasVideoAccess)}
           currentUser={user}
+          initialSession={activeWatchSession}
           onOpenSearch={() => setYtSearchModalVisible(true)}
-          onClosePlayer={() => setWatchTogetherActive(false)}
+          onClosePlayer={() => {
+            setWatchTogetherActive(false);
+            setActiveWatchSession(null);
+          }}
         />
       )}
 
@@ -3307,12 +3327,24 @@ export default function VoiceRoomScreen() {
         onSelectVideo={async (video) => {
           try {
             const targetRoomId = currentRoomId || room?.id || room?.roomId;
+            const optimistic = {
+              ...video,
+              videoTitle: video.title || video.videoTitle || 'YouTube Video',
+              status: 'playing',
+              currentTime: 0,
+              expectedCurrentTime: 0,
+            };
+            setActiveWatchSession(optimistic);
             setWatchTogetherActive(true);
             const socket = getSocket();
             if (socket) {
               socket.emit('roomWatch:selectVideo', { roomId: targetRoomId, videoData: video });
             }
-            await apiUtil.post(`/voice-club/rooms/${targetRoomId}/watch/select`, video);
+            const selectRes = await apiUtil.post(`/voice-club/rooms/${targetRoomId}/watch/select`, video);
+            const serverSession = selectRes?.data?.data;
+            if (serverSession?.videoId) {
+              setActiveWatchSession(serverSession);
+            }
           } catch (err) {
             console.warn('[WatchTogether] Select error:', err);
           }
@@ -3376,7 +3408,11 @@ export default function VoiceRoomScreen() {
         }}
         onLockSeats={() => {
           setToolsModalVisible(false);
-          setRoomLockModalMode('set_pin');
+          if (!currentRoomLocked && !hasActiveRoomLock) {
+            setRoomLockModalMode('not_purchased');
+          } else {
+            setRoomLockModalMode('set_pin');
+          }
           setRoomLockModalVisible(true);
         }}
         onOpenThemeModal={() => {
@@ -3460,7 +3496,11 @@ export default function VoiceRoomScreen() {
           }
         }}
         onBuyLock={() => {
-          navigation.navigate('VipCenter');
+          navigation.navigate('Store', { initialCategory: 'Room Lock' });
+        }}
+        onLockRequired={() => {
+          setRoomLockModalMode('not_purchased');
+          setRoomLockModalVisible(true);
         }}
       />
 

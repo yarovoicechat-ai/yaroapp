@@ -33,6 +33,7 @@ export default function RoomLockModal({
   onSuccess,
   onUnlockRoom,
   onBuyLock,
+  onLockRequired,
 }) {
   const [pin, setPin] = useState('');
   const [loading, setLoading] = useState(false);
@@ -142,7 +143,16 @@ export default function RoomLockModal({
         }
       }
     } catch (err) {
+      const code = err?.response?.data?.code;
       const msg = err?.response?.data?.message || err?.message || 'Operation failed';
+      if (code === 'ROOM_LOCK_REQUIRED') {
+        if (onLockRequired) {
+          onLockRequired(msg);
+          return;
+        }
+        AlertService.show('Room Lock Pass Required', msg, 'info');
+        return;
+      }
       AlertService.show('Notice', msg, 'info');
     } finally {
       setLoading(false);

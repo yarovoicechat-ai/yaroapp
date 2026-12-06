@@ -9,7 +9,7 @@ import {
   Dimensions,
   StatusBar,
 } from 'react-native';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useNavigation, useFocusEffect, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
@@ -34,13 +34,24 @@ const Image = AssetImage;
 const { width } = Dimensions.get('window');
 const ITEM_WIDTH = (width - 48) / 2;
 const STORE_DURATIONS = [3, 7, 15, 30];
+const ROOM_LOCK_DURATIONS = [7, 15, 30];
 
 const getPriceOptions = (item) => {
+  const isRoomLock = String(item?.category || '').trim().toLowerCase() === 'room lock';
+  const allowedDurations = isRoomLock ? ROOM_LOCK_DURATIONS : STORE_DURATIONS;
   if (Array.isArray(item?.priceOptions) && item.priceOptions.length) {
-    return item.priceOptions
-      .filter(option => STORE_DURATIONS.includes(Number(option.days)))
+    const filtered = item.priceOptions
+      .filter(option => allowedDurations.includes(Number(option.days)))
       .map(option => ({ days: Number(option.days), diamonds: Number(option.diamonds) || 0 }))
       .sort((a, b) => a.days - b.days);
+    if (filtered.length > 0) return filtered;
+  }
+  if (isRoomLock) {
+    return [
+      { days: 7, diamonds: 10000 },
+      { days: 15, diamonds: 20000 },
+      { days: 30, diamonds: 40000 },
+    ];
   }
   const price = Number(item?.price) || 0;
   const ratios = { 3: 0.15, 7: 0.3, 15: 0.55, 30: 1 };
@@ -66,26 +77,39 @@ const StoreAsset = CosmeticAsset;
 
 
 // Store categories: Unique ID, Frames, Chat Bubble, Theme, Tassel, Entry, Mic Wave, Profile Card, Room Card, Profile Entry, Badge, Tag
-const STORE_CATEGORIES = ['Unique ID', 'Frames', 'Chat Bubble', 'Theme', 'Seat Skin', 'Entrance', 'Entry', 'Mic Wave', 'Profile Card', 'Room Card', 'Profile Entry', 'Badge', 'Tag'];
+const STORE_CATEGORIES = ['Room Lock', 'Unique ID', 'Frames', 'Chat Bubble', 'Theme', 'Seat Skin', 'Entrance', 'Entry', 'Mic Wave', 'Profile Card', 'Room Card', 'Profile Entry', 'Badge', 'Tag'];
 
 const createEmptyCatalog = () =>
   STORE_CATEGORIES.reduce((result, category) => ({ ...result, [category]: [] }), {});
 
 export default function StoreScreen() {
   const navigation = useNavigation();
+  const route = useRoute();
   const insets = useSafeAreaInsets();
   const topSafeInset = getAppTopSafeInset(insets.top);
   const bottomPadding = getStackScreenBottomPadding(insets.bottom, 24);
   const { user, fetchUserProfile } = useContext(AuthContext);
 
+  const requestedCategory = route?.params?.initialCategory;
   const [catalog, setCatalog] = useState(createEmptyCatalog);
-  const [activeCategory, setActiveCategory] = useState('Unique ID');
+  const [activeCategory, setActiveCategory] = useState(
+    requestedCategory && STORE_CATEGORIES.includes(requestedCategory) ? requestedCategory : 'Unique ID'
+  );
   const [selectedItem, setSelectedItem] = useState(null);
   const [confirmModalVisible, setConfirmModalVisible] = useState(false);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
   const [previewModalVisible, setPreviewModalVisible] = useState(false);
   const [purchasing, setPurchasing] = useState(false);
-  const [selectedDurationDays, setSelectedDurationDays] = useState(30);
+  const [selectedDurationDays, setSelectedDurationDays] = useState(7);
+
+  React.useEffect(() => {
+    if (requestedCategory && STORE_CATEGORIES.includes(requestedCategory)) {
+      setActiveCategory(requestedCategory);
+      if (catalog[requestedCategory]?.[0]) {
+        setSelectedItem(catalog[requestedCategory][0]);
+      }
+    }
+  }, [requestedCategory, catalog]);
 
   useFocusEffect(React.useCallback(() => {
     let isMounted = true;
@@ -112,6 +136,7 @@ export default function StoreScreen() {
               : (rawCat === 'Profile Entry' || rawCat === 'Profile Entries') ? 'Profile Entry'
               : (rawCat === 'Badge' || rawCat === 'Badges') ? 'Badge'
               : (rawCat === 'Tag' || rawCat === 'Tags') ? 'Tag'
+              : (rawCat === 'Room Lock' || rawCat === 'RoomLock') ? 'Room Lock'
               : rawCat;
             if (cat === 'Theme') {
               const location = String(item.themeLocation || item.metadata?.themeLocation || 'STORE')
@@ -131,7 +156,12 @@ export default function StoreScreen() {
             || liveCatalog[previous?.category]?.[0]
             || firstItem
           );
-          setActiveCategory(previous => liveCatalog[previous]?.length ? previous : (firstItem?.category || previous));
+          setActiveCategory(previous => {
+            if (requestedCategory && STORE_CATEGORIES.includes(requestedCategory) && liveCatalog[requestedCategory]?.length) {
+              return requestedCategory;
+            }
+            return liveCatalog[previous]?.length ? previous : (firstItem?.category || previous);
+          });
         }
       } catch (error) {
         if (isMounted) {
@@ -246,6 +276,35 @@ export default function StoreScreen() {
       return <View style={[styles.previewCard, { alignItems: 'center', justifyContent: 'center' }]}>
         <StoreAsset item={item} style={{ width: '100%', height: 190 }} />
       </View>;
+    }
+
+    // 0. ROOM LOCK PREVIEW
+    if (activeCategory === 'Room Lock') {
+      const lockExp = user?.roomLockExpiresAt ? new Date(user.roomLockExpiresAt) : null;
+      const isActivePass = Boolean(lockExp && lockExp.getTime() > Date.now());
+      return (
+        <LinearGradient
+          colors={['#78350F', '#B45309', '#D97706']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.previewCard}
+        >
+          <View style={styles.framePreviewRow}>
+            <View style={[styles.previewFrameRing, { borderColor: '#FDE047', backgroundColor: 'rgba(0,0,0,0.28)', justifyContent: 'center', alignItems: 'center' }]}>
+              <MaterialCommunityIcons name="shield-lock" size={34} color="#FDE047" />
+            </View>
+            <View style={styles.previewTextCol}>
+              <Text style={styles.previewTitle}>{item?.name || 'Room Lock Pass'}</Text>
+              <Text style={styles.previewSub}>
+                {isActivePass
+                  ? `Active until ${lockExp.toLocaleDateString()} (${Math.max(1, Math.ceil((lockExp.getTime() - Date.now()) / 86400000))}d left)`
+                  : 'Lock your Voice Room with a 4-digit PIN (7, 15, or 30 Days)'}
+              </Text>
+              <Text style={styles.previewBenefit}>✓ 7 Days: 10,000 Coins  •  15 Days: 20,000  •  30 Days: 40,000</Text>
+            </View>
+          </View>
+        </LinearGradient>
+      );
     }
 
     // 1. UNIQUE ID PREVIEW
@@ -695,14 +754,20 @@ export default function StoreScreen() {
                 )}
 
                 <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
-                <Text style={styles.itemValidity}>3 / 7 / 15 / 30 Days</Text>
+                <Text style={styles.itemValidity}>
+                  {activeCategory === 'Room Lock' ? '7 / 15 / 30 Days' : '3 / 7 / 15 / 30 Days'}
+                </Text>
 
                 <TouchableOpacity
                   style={styles.buyBtn}
                   onPress={() => {
                     setSelectedItem(item);
                     const options = getPriceOptions(item);
-                    setSelectedDurationDays(options.find(option => option.days === 30)?.days || options[0]?.days || 30);
+                    setSelectedDurationDays(
+                      activeCategory === 'Room Lock'
+                        ? (options.find(option => option.days === 7)?.days || options[0]?.days || 7)
+                        : (options.find(option => option.days === 30)?.days || options[0]?.days || 30)
+                    );
                     if (activeCategory === 'VIP' || activeCategory === 'King of Kings') {
                       setDetailModalVisible(true);
                     } else {

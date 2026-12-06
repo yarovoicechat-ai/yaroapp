@@ -32,20 +32,46 @@ export default function YouTubeRoomPlayer({
   roomId,
   isHost = false,
   currentUser = null,
+  initialSession = null,
   onOpenSearch,
   onClosePlayer,
 }) {
   const webViewRef = useRef(null);
-  const [session, setSession] = useState(null);
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [session, setSession] = useState(initialSession?.videoId ? initialSession : null);
+  const [isPlaying, setIsPlaying] = useState(initialSession?.status ? initialSession.status === 'playing' : true);
+  const [currentTime, setCurrentTime] = useState(Number(initialSession?.expectedCurrentTime || initialSession?.currentTime || 0));
+  const [duration, setDuration] = useState(Number(initialSession?.durationSeconds || 0));
   const [playerReady, setPlayerReady] = useState(false);
   const [showControls, setShowControls] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [embedError, setEmbedError] = useState(false);
+  const [useDirectMobileWeb, setUseDirectMobileWeb] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (initialSession?.videoId) {
+      setSession((prev) => {
+        const sameVideo = prev?.videoId === initialSession.videoId;
+        if (!sameVideo) {
+          setEmbedError(false);
+          setUseDirectMobileWeb(false);
+          setPlayerReady(false);
+          setLoading(true);
+        }
+        return initialSession;
+      });
+      setIsPlaying(initialSession.status !== 'paused');
+      if (typeof initialSession.expectedCurrentTime === 'number') {
+        setCurrentTime(initialSession.expectedCurrentTime);
+      } else if (typeof initialSession.currentTime === 'number') {
+        setCurrentTime(initialSession.currentTime);
+      }
+      if (initialSession.durationSeconds) {
+        setDuration(Number(initialSession.durationSeconds));
+      }
+    }
+  }, [initialSession]);
 
   const controlsTimeoutRef = useRef(null);
   const lastSyncTimeRef = useRef(0);
@@ -70,6 +96,16 @@ export default function YouTubeRoomPlayer({
     });
     return () => backHandler.remove();
   }, [isFullscreen]);
+
+  // Auto-fallback to mobile YouTube web player if iframe embed hangs >10s without onReady
+  useEffect(() => {
+    if (!session?.videoId || playerReady || useDirectMobileWeb || embedError) return undefined;
+    const t = setTimeout(() => {
+      setUseDirectMobileWeb(true);
+      setLoading(false);
+    }, 10000);
+    return () => clearTimeout(t);
+  }, [session?.videoId, playerReady, useDirectMobileWeb, embedError]);
 
   // Fetch initial session state
   const syncWithServer = useCallback(async () => {
@@ -104,6 +140,8 @@ export default function YouTubeRoomPlayer({
       if (!alive || !data?.videoId) return;
       setSession(data);
       setEmbedError(false);
+      setUseDirectMobileWeb(false);
+      setPlayerReady(false);
       setIsPlaying(true);
       setCurrentTime(0);
       setLoading(true);
@@ -366,18 +404,22 @@ export default function YouTubeRoomPlayer({
         let errorMsg = 'Playback error occurred';
         let isRestricted = false;
 
+        if (code === 101 || code === 150 || code === 153) {
+          // Uploader blocked iframe embedding or Error 153 -> automatically play in-room via m.youtube.com
+          setUseDirectMobileWeb(true);
+          setEmbedError(false);
+          setLoading(false);
+          return;
+        }
         if (code === 2) {
           errorMsg = 'Invalid video ID or parameter.';
         } else if (code === 5) {
-          errorMsg = 'HTML5 player playback error. Please try again.';
+          setUseDirectMobileWeb(true);
+          setEmbedError(false);
+          setLoading(false);
+          return;
         } else if (code === 100) {
           errorMsg = 'This video is unavailable, removed or private.';
-          isRestricted = true;
-        } else if (code === 101 || code === 150) {
-          errorMsg = 'This video cannot be played inside YARO. Open it on YouTube.';
-          isRestricted = true;
-        } else if (code === 153) {
-          errorMsg = 'Client identity / referrer check required (Error 153). Open it on YouTube.';
           isRestricted = true;
         } else {
           errorMsg = `Playback error code: ${code}`;
@@ -411,105 +453,9 @@ export default function YouTubeRoomPlayer({
     );
   }
 
-  // HTML content for YouTube IFrame Player
-  const htmlContent = `
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-        <style>
-          * { margin: 0; padding: 0; box-sizing: border-box; background-color: #000; }
-          html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
-          #player { width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
-        </style>
-      </head>
-      <body>
-        <div id="player"></div>
-        <script>
-          var tag = document.createElement('script');
-          tag.src = "https://www.youtube.com/iframe_api";
-          var firstScriptTag = document.getElementsByTagName('script')[0];
-          firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
-
-          var player;
-          function onYouTubeIframeAPIReady() {
-            try {
-              player = new YT.Player('player', {
-                width: '100%',
-                height: '100%',
-                videoId: '${session.videoId}',
-                playerVars: {
-                  autoplay: 1,
-                  controls: 1,
-                  fs: 1,
-                  rel: 0,
-                  playsinline: 1,
-                  enablejsapi: 1,
-                  modestbranding: 1,
-                  iv_load_policy: 3
-                },
-                events: {
-                  'onReady': onPlayerReady,
-                  'onStateChange': onPlayerStateChange,
-                  'onError': onPlayerError
-                }
-              });
-            } catch (err) {
-              window.ReactNativeWebView.postMessage(JSON.stringify({
-                event: 'onError',
-                code: 5
-              }));
-            }
-          }
-
-          function onPlayerReady(event) {
-            window.ReactNativeWebView.postMessage(JSON.stringify({
-              event: 'onReady',
-              duration: player.getDuration()
-            }));
-            try {
-              player.playVideo();
-            } catch (e) {}
-          }
-
-          function onPlayerStateChange(event) {
-            var currentVid = '';
-            try {
-              if (player && player.getVideoUrl) {
-                var url = player.getVideoUrl();
-                var m = url && url.match(/v=([\w-]{11})/);
-                if (m && m[1]) currentVid = m[1];
-              }
-            } catch(e) {}
-
-            window.ReactNativeWebView.postMessage(JSON.stringify({
-              event: 'onStateChange',
-              data: event.data,
-              currentTime: player && player.getCurrentTime ? player.getCurrentTime() : 0,
-              videoId: currentVid
-            }));
-          }
-
-          function onPlayerError(event) {
-            window.ReactNativeWebView.postMessage(JSON.stringify({
-              event: 'onError',
-              code: event.data
-            }));
-          }
-
-          setInterval(function() {
-            if (player && player.getCurrentTime) {
-              window.ReactNativeWebView.postMessage(JSON.stringify({
-                event: 'onCurrentTime',
-                currentTime: player.getCurrentTime(),
-                duration: player.getDuration()
-              }));
-            }
-          }, 1000);
-        </script>
-      </body>
-    </html>
-  `;
+  const embedHostBase = String(apiUtil?.defaults?.baseURL || 'https://api.yaroapp.in/api').replace(/\/api\/?$/, '');
+  const embedPlayerUrl = `${embedHostBase}/api/youtube/embed-player?videoId=${encodeURIComponent(session.videoId)}&start=${Math.max(0, Math.floor(session?.expectedCurrentTime || 0))}&autoplay=${isPlaying ? 1 : 0}`;
+  const mobileWatchUrl = `https://m.youtube.com/watch?v=${encodeURIComponent(session.videoId)}`;
 
   const totalDur = duration || session?.durationSeconds || 0;
   const progressPercent = totalDur > 0 ? Math.min(100, Math.max(0, (currentTime / totalDur) * 100)) : 0;
@@ -518,36 +464,41 @@ export default function YouTubeRoomPlayer({
     <View style={isFullscreen ? styles.fullscreenContainer : styles.playerContainer}>
       {isFullscreen && <StatusBar hidden={true} />}
 
-      {/* Native YouTube WebView */}
+      {/* Native YouTube WebView (HTTPS wrapper with automatic mobile-web fallback) */}
       {!embedError ? (
         <View style={styles.webContainer}>
           <WebView
+            key={`${session.videoId}-${useDirectMobileWeb ? 'mweb' : 'embed'}`}
             ref={webViewRef}
-            source={{
-              html: htmlContent,
-              baseUrl: 'https://www.youtube.com',
-            }}
+            source={{ uri: useDirectMobileWeb ? mobileWatchUrl : embedPlayerUrl }}
             originWhitelist={['*']}
             style={styles.webView}
             allowsInlineMediaPlayback={true}
             mediaPlaybackRequiresUserAction={false}
             javaScriptEnabled={true}
             domStorageEnabled={true}
+            thirdPartyCookiesEnabled={true}
+            sharedCookiesEnabled={true}
             mixedContentMode="always"
             androidLayerType="hardware"
             allowsFullscreenVideo={true}
-            userAgent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/77.0.3865.90 Safari/537.36"
+            onLoadEnd={() => {
+              if (useDirectMobileWeb) {
+                setLoading(false);
+              }
+            }}
             onMessage={handleMessage}
-            scrollEnabled={false}
+            scrollEnabled={useDirectMobileWeb}
             bounces={false}
             setSupportMultipleWindows={false}
             onShouldStartLoadWithRequest={(request) => {
               const { url } = request;
               if (!url) return true;
 
-              // 1. Core origins and blank pages
+              // 1. Core origins and hosted player wrapper
               if (
                 url === 'about:blank' ||
+                url.startsWith('https://api.yaroapp.in') ||
                 url.startsWith('https://www.youtube.com') ||
                 url.startsWith('https://m.youtube.com') ||
                 url.startsWith('https://youtube.com') ||
@@ -555,6 +506,14 @@ export default function YouTubeRoomPlayer({
                 url.startsWith('data:') ||
                 url.startsWith('blob:')
               ) {
+                // If playing in embedded mode and user taps a DIFFERENT suggested video link, sync it
+                if (!useDirectMobileWeb) {
+                  const ytWatchMatch = url.match(/(?:watch\?.*v=|youtu\.be\/)([\w-]{11})/);
+                  if (ytWatchMatch && ytWatchMatch[1] && ytWatchMatch[1] !== session?.videoId) {
+                    handleSuggestedVideoSelected(ytWatchMatch[1]);
+                    return false;
+                  }
+                }
                 return true;
               }
 
@@ -566,6 +525,8 @@ export default function YouTubeRoomPlayer({
                 url.includes('googlevideo.com') ||
                 url.includes('ytimg.com') ||
                 url.includes('ggpht.com') ||
+                url.includes('googleapis.com') ||
+                url.includes('gstatic.com') ||
                 url.includes('youtube-nocookie.com') ||
                 url.includes('doubleclick.net') ||
                 url.includes('google.com/generate_204') ||
@@ -574,14 +535,14 @@ export default function YouTubeRoomPlayer({
                 return true;
               }
 
-              // 3. User clicked a video link / suggested video (e.g. watch?v=... or youtu.be/...)
+              // 3. User clicked a video link / suggested video (e.g. youtu.be/...)
               const ytWatchMatch = url.match(/(?:watch\?.*v=|youtu\.be\/)([\w-]{11})/);
               if (ytWatchMatch && ytWatchMatch[1]) {
                 const newId = ytWatchMatch[1];
                 if (newId !== session?.videoId) {
                   handleSuggestedVideoSelected(newId);
                 }
-                return false; // Prevent navigating away to external YouTube website
+                return useDirectMobileWeb;
               }
 
               // 4. Block external navigation away from YARO (channels, external links, apps)

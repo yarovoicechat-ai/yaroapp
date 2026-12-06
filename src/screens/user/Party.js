@@ -8,6 +8,7 @@ import {
   Image,
   Dimensions,
   FlatList,
+  RefreshControl,
   View as ScreenBackgroundView,
   StatusBar as ScreenBackgroundStatusBar,
   StyleSheet as ScreenBackgroundStyleSheet,
@@ -143,6 +144,7 @@ export default function PartyScreen() {
   // Real rooms state - No dummy data
   const [rooms, setRooms] = useState([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [roomsError, setRoomsError] = useState(false);
   const roomFetchSeq = useRef(0);
   const visibleRooms = selectedCountry
@@ -155,12 +157,17 @@ export default function PartyScreen() {
     : rooms;
 
   // Fetch real active rooms from backend
-  const fetchRooms = useCallback(async () => {
+  const fetchRooms = useCallback(async (options = {}) => {
     const requestId = ++roomFetchSeq.current;
+    const isSilent = Boolean(options?.silent);
     try {
-      setLoadingRooms(true);
+      if (!isSilent) setLoadingRooms(true);
       setRoomsError(false);
-      const res = await apiUtil.get('/voice-room/rooms', { params: selectedCountry ? { country: selectedCountry } : {} });
+      const params = {
+        ...(selectedCountry ? { country: selectedCountry } : {}),
+        _t: Date.now(),
+      };
+      const res = await apiUtil.get('/voice-room/rooms', { params });
       if (requestId !== roomFetchSeq.current) return;
       const list = res.data?.data?.rooms || res.data?.data || [];
       if (Array.isArray(list)) {
@@ -173,9 +180,18 @@ export default function PartyScreen() {
       console.log('Error fetching active rooms:', err?.message);
       setRoomsError(true);
     } finally {
-      if (requestId === roomFetchSeq.current) setLoadingRooms(false);
+      if (requestId === roomFetchSeq.current && !isSilent) setLoadingRooms(false);
     }
   }, [selectedCountry]);
+
+  const handleRefreshRooms = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await fetchRooms({ silent: true });
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchRooms]);
 
   useFocusEffect(useCallback(() => { fetchRooms(); }, [fetchRooms]));
 
@@ -413,7 +429,10 @@ export default function PartyScreen() {
             return (
               <TouchableOpacity
                 key={tab}
-                onPress={() => setActiveTab(tab)}
+                onPress={() => {
+                  setActiveTab(tab);
+                  fetchRooms({ silent: true });
+                }}
                 activeOpacity={0.8}
                 style={styles.tabButton}
               >
@@ -584,6 +603,14 @@ export default function PartyScreen() {
       
       <ScrollView
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefreshRooms}
+            colors={['#7C3AED', '#EC4899']}
+            tintColor="#7C3AED"
+          />
+        }
         contentContainerStyle={[
           styles.listContentContainer,
           { paddingBottom: bottomTabBarPadding + 64 },

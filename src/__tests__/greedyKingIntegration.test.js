@@ -512,10 +512,79 @@ describe('Greedy King Integration Test Suite', () => {
       );
       unsubRefresh();
 
-      const { buildGameWebViewInitScript } = require('../components/game/gameWebViewScript');
+      const { buildGameWebViewInitScript, buildCocosBalanceSyncScript } = require('../components/game/gameWebViewScript');
       const script = buildGameWebViewInitScript({ isGreedyKing: true });
       expect(script).toContain("window.sendToNative('WIN_PAYOUT'");
       expect(script).toContain('this.__yaroPayoutSentRounds');
+      expect(script).toContain('lbl.overflow = 0;');
+
+      const syncSnippet = buildCocosBalanceSyncScript(54321);
+      expect(syncSnippet).toContain('if (!window.__YARO_PENDING_BETS__)');
+      expect(syncSnippet).toContain('window.syncCocosBalance(54321)');
+    });
+
+    it('serializes rapid BET_REQUEST calls FIFO and marks clientManagedWallet on launch', async () => {
+      let releaseFirst;
+      const firstPromise = new Promise(resolve => {
+        releaseFirst = resolve;
+      });
+      const postCalls = [];
+      apiUtil.post.mockImplementation((url, body) => {
+        postCalls.push({ url, body });
+        if (url === '/games/session/ticket') {
+          return Promise.resolve({
+            data: {
+              success: true,
+              data: {
+                sessionId: 'sess_fifo_1',
+                ticket: 'tk_fifo_1',
+                gameUrl: 'https://games.yaroapp.in/greedy-king/',
+                diamonds: 1000,
+              },
+            },
+          });
+        }
+        if (postCalls.filter(c => c.url.endsWith('/bet')).length === 1) {
+          return firstPromise;
+        }
+        return Promise.resolve({
+          status: 200,
+          data: { success: true, data: { balanceAfter: 800, transactionId: 'tx_fifo_2' } },
+        });
+      });
+
+      await gameSessionManager.launchGame({
+        game: {
+          id: 'greedy-king',
+          gameId: 'greedy-king',
+          title: 'Greedy King',
+          gameUrl: 'https://games.yaroapp.in/greedy-king/',
+        },
+        roomId: 'room_fifo',
+        currentUser: { id: 'u_fifo', diamonds: 1000 },
+      });
+
+      expect(postCalls[0].body).toEqual(expect.objectContaining({ clientManagedWallet: true }));
+
+      gameBridge.emit('BET_REQUEST', { spotId: 'burger', amount: 100, reqId: 'fifo_1' });
+      gameBridge.emit('BET_REQUEST', { spotId: 'lemon', amount: 100, reqId: 'fifo_2' });
+
+      // Wait a microtask tick: second bet must still wait behind first bet in FIFO queue
+      await Promise.resolve();
+      await Promise.resolve();
+      const betCallsBeforeRelease = postCalls.filter(c => c.url.endsWith('/bet'));
+      expect(betCallsBeforeRelease).toHaveLength(1);
+      expect(betCallsBeforeRelease[0].body.betTarget).toBe('burger');
+
+      releaseFirst({
+        status: 200,
+        data: { success: true, data: { balanceAfter: 900, transactionId: 'tx_fifo_1' } },
+      });
+      await new Promise(resolve => setTimeout(resolve, 20));
+
+      const betCallsAfterRelease = postCalls.filter(c => c.url.endsWith('/bet'));
+      expect(betCallsAfterRelease).toHaveLength(2);
+      expect(betCallsAfterRelease[1].body.betTarget).toBe('lemon');
     });
   });
 });

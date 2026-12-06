@@ -54,6 +54,16 @@ export class GameSessionManager {
   private latestCommittedBetSeq: number = 0;
   private launchSeq: number = 0;
   private authoritativeBalance: number | undefined = undefined;
+  private walletOpQueue: Promise<void> = Promise.resolve();
+
+  private enqueueWalletOp(sessionIdSnapshot: string, op: () => Promise<void>): Promise<void> {
+    const next = this.walletOpQueue.then(async () => {
+      if (!this.sessionId || this.sessionId !== sessionIdSnapshot) return;
+      await op();
+    });
+    this.walletOpQueue = next.catch(() => {});
+    return next;
+  }
 
   constructor() {
     this.setupAppStateListener();
@@ -115,6 +125,10 @@ export class GameSessionManager {
       this.activeGame = params.game;
       this.currentRoomId = params.roomId;
       this.authoritativeBalance = undefined;
+      this.betInFlightCount = 0;
+      this.nextBetSeq = 0;
+      this.latestCommittedBetSeq = 0;
+      this.walletOpQueue = Promise.resolve();
       this.setState('CREATING_SESSION');
 
       const gameId = params.game.gameId || params.game.id;
@@ -130,6 +144,7 @@ export class GameSessionManager {
         roomId: params.roomId,
         userId: resolvedUserId,
         userName: resolvedUserName,
+        clientManagedWallet: true,
       };
       try {
         response = await apiUtil.post('/games/session/ticket', ticketBody);
@@ -253,13 +268,13 @@ export class GameSessionManager {
       }
     });
 
-    // BET_REQUEST: Authoritative YARO Wallet Debit (pipelined directly; YaroServer serializes per-user locks safely)
+    // BET_REQUEST: Authoritative YARO Wallet Debit (strict FIFO queue prevents out-of-order UI/balance jumps)
     const unsubBet = gameBridge.on<{
       spotId: string;
       amount: number;
       playerId?: string;
       reqId?: string;
-    }>('BET_REQUEST', async payload => {
+    }>('BET_REQUEST', payload => {
       if (!payload?.amount || !this.sessionId) return;
       const sessionIdSnapshot = this.sessionId;
       const amount = Number(payload.amount);
@@ -268,63 +283,65 @@ export class GameSessionManager {
         payload.reqId ||
         `gk_bet_${sessionIdSnapshot}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}_${spotId}`;
 
-      if (!this.sessionId || this.sessionId !== sessionIdSnapshot) return;
       const mySeq = ++this.nextBetSeq;
       this.betInFlightCount += 1;
-      try {
-        const res = await apiUtil.post(`/games/session/${sessionIdSnapshot}/bet`, {
-          gameId: this.activeGame?.gameId || 'greedy-king',
-          amount,
-          betTarget: spotId,
-          idempotencyKey,
-        });
 
-        const data = res?.data?.data || res?.data;
-        if (data?.success || res?.status === 200) {
-          const balanceAfter = data?.balanceAfter;
-          if (typeof balanceAfter === 'number' && mySeq >= this.latestCommittedBetSeq) {
-            this.latestCommittedBetSeq = mySeq;
-            this.authoritativeBalance = balanceAfter;
+      void this.enqueueWalletOp(sessionIdSnapshot, async () => {
+        try {
+          const res = await apiUtil.post(`/games/session/${sessionIdSnapshot}/bet`, {
+            gameId: this.activeGame?.gameId || 'greedy-king',
+            amount,
+            betTarget: spotId,
+            idempotencyKey,
+          });
+
+          const data = res?.data?.data || res?.data;
+          if (data?.success || res?.status === 200) {
+            const balanceAfter = data?.balanceAfter;
+            if (typeof balanceAfter === 'number' && mySeq >= this.latestCommittedBetSeq) {
+              this.latestCommittedBetSeq = mySeq;
+              this.authoritativeBalance = balanceAfter;
+            }
+            const txId = data?.transactionId;
+            this.betInFlightCount = Math.max(0, this.betInFlightCount - 1);
+
+            // Notify Cocos WebView of successful authoritative debit
+            gameBridge.sendToCocos('UPDATE_SETTINGS' as any, {
+              action: 'BET_CONFIRMED',
+              spotId,
+              amount,
+              reqId: payload.reqId || idempotencyKey,
+              balanceAfter: this.authoritativeBalance ?? balanceAfter,
+              transactionId: txId,
+            });
+
+            // Sync AuthContext/VoiceRoom cleanly once the queued burst finishes
+            if (this.betInFlightCount === 0) {
+              gameBridge.emit('WALLET_REFRESH_REQUEST', {
+                balanceAfter: this.authoritativeBalance ?? balanceAfter,
+              });
+            }
+          } else {
+            this.betInFlightCount = Math.max(0, this.betInFlightCount - 1);
+            throw new Error(data?.message || 'Debit failed');
           }
-          const txId = data?.transactionId;
+        } catch (err: any) {
           this.betInFlightCount = Math.max(0, this.betInFlightCount - 1);
-
-          // Notify Cocos WebView of successful authoritative debit
+          const errMsg = err?.response?.data?.message || err?.message || 'Insufficient Coins';
+          console.warn('[GameSessionManager] Wallet debit rejected:', errMsg);
           gameBridge.sendToCocos('UPDATE_SETTINGS' as any, {
-            action: 'BET_CONFIRMED',
+            action: 'BET_REJECTED',
             spotId,
             amount,
             reqId: payload.reqId || idempotencyKey,
-            balanceAfter: this.authoritativeBalance ?? balanceAfter,
-            transactionId: txId,
+            error: errMsg,
           });
-
-          // Sync AuthContext/VoiceRoom cleanly once the burst finishes so UI never jumps backwards
-          if (this.betInFlightCount === 0) {
-            gameBridge.emit('WALLET_REFRESH_REQUEST', {
-              balanceAfter: this.authoritativeBalance ?? balanceAfter,
-            });
-          }
-        } else {
-          this.betInFlightCount = Math.max(0, this.betInFlightCount - 1);
-          throw new Error(data?.message || 'Debit failed');
         }
-      } catch (err: any) {
-        this.betInFlightCount = Math.max(0, this.betInFlightCount - 1);
-        const errMsg = err?.response?.data?.message || err?.message || 'Insufficient Coins';
-        console.warn('[GameSessionManager] Wallet debit rejected:', errMsg);
-        gameBridge.sendToCocos('UPDATE_SETTINGS' as any, {
-          action: 'BET_REJECTED',
-          spotId,
-          amount,
-          reqId: payload.reqId || idempotencyKey,
-          error: errMsg,
-        });
-      }
+      });
     });
 
-    // WIN_PAYOUT & ROUND_WIN: Authoritative Winning Coins Payout to YARO Wallet (CRITICAL FINANCIAL CREDIT)
-    const handleWinningPayout = async (payload: {
+    // WIN_PAYOUT & ROUND_WIN: Authoritative Winning Coins Payout to YARO Wallet (serialized after any in-flight bets)
+    const handleWinningPayout = (payload: {
       spotId?: string;
       multiplier?: number;
       winAmount?: number;
@@ -336,44 +353,47 @@ export class GameSessionManager {
     }) => {
       const winAmount = Number(payload?.winAmount ?? payload?.wonAmount ?? 0);
       if (!winAmount || winAmount <= 0 || !this.sessionId) return;
+      const sessionIdSnapshot = this.sessionId;
       const spotId = payload.spotId || 'winner';
       const multiplier = Math.max(1, Number(payload.multiplier) || 1);
       const roundNumber = Number(payload.roundNumber ?? payload.roundId) || 1;
-      const idempotencyKey = payload.reqId || `gk_win_${this.sessionId}_r${roundNumber}_${winAmount}`;
+      const idempotencyKey = payload.reqId || `gk_win_${sessionIdSnapshot}_r${roundNumber}_${winAmount}`;
 
-      try {
-        const res = await apiUtil.post(`/games/session/${this.sessionId}/payout`, {
-          gameId: this.activeGame?.gameId || 'greedy-king',
-          roundNumber,
-          betTarget: spotId,
-          multiplier,
-          winAmount,
-          idempotencyKey,
-        });
-
-        const data = res?.data?.data || res?.data;
-        if (data?.success || res?.status === 200) {
-          const balanceAfter = data?.balanceAfter;
-          if (typeof balanceAfter === 'number') {
-            this.authoritativeBalance = balanceAfter;
-          }
-          const txId = data?.transactionId;
-
-          // Confirm payout to Game WebView
-          gameBridge.sendToCocos('UPDATE_SETTINGS' as any, {
-            action: 'PAYOUT_CONFIRMED',
-            spotId,
+      void this.enqueueWalletOp(sessionIdSnapshot, async () => {
+        try {
+          const res = await apiUtil.post(`/games/session/${sessionIdSnapshot}/payout`, {
+            gameId: this.activeGame?.gameId || 'greedy-king',
+            roundNumber,
+            betTarget: spotId,
+            multiplier,
             winAmount,
-            balanceAfter,
-            transactionId: txId,
+            idempotencyKey,
           });
 
-          // Refresh wallet balance across VoiceRoom and user profile
-          gameBridge.emit('WALLET_REFRESH_REQUEST', { balanceAfter, winAmount });
+          const data = res?.data?.data || res?.data;
+          if (data?.success || res?.status === 200) {
+            const balanceAfter = data?.balanceAfter;
+            if (typeof balanceAfter === 'number') {
+              this.authoritativeBalance = balanceAfter;
+            }
+            const txId = data?.transactionId;
+
+            // Confirm payout to Game WebView
+            gameBridge.sendToCocos('UPDATE_SETTINGS' as any, {
+              action: 'PAYOUT_CONFIRMED',
+              spotId,
+              winAmount,
+              balanceAfter,
+              transactionId: txId,
+            });
+
+            // Refresh wallet balance across VoiceRoom and user profile
+            gameBridge.emit('WALLET_REFRESH_REQUEST', { balanceAfter, winAmount });
+          }
+        } catch (err: any) {
+          console.error('[GameSessionManager] Payout credit failed:', err?.message);
         }
-      } catch (err: any) {
-        console.error('[GameSessionManager] Payout credit failed:', err?.message);
-      }
+      });
     };
 
     const unsubWin = gameBridge.on('WIN_PAYOUT', handleWinningPayout);
@@ -479,6 +499,10 @@ export class GameSessionManager {
         this.sessionId = '';
         this.launchTicket = '';
         this.authoritativeBalance = undefined;
+        this.betInFlightCount = 0;
+        this.nextBetSeq = 0;
+        this.latestCommittedBetSeq = 0;
+        this.walletOpQueue = Promise.resolve();
         this.setState('ROOM_ACTIVE');
       }
     }

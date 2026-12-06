@@ -4,7 +4,11 @@ import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { gameBridge } from '../game/GameBridge';
 import { GameLoading } from '../game/GameLoading';
 import { GameError } from '../game/GameError';
-import { buildGameWebViewInitScript, normalizeGameUrl } from '../game/gameWebViewScript';
+import {
+  buildCocosBalanceSyncScript,
+  buildGameWebViewInitScript,
+  normalizeGameUrl,
+} from '../game/gameWebViewScript';
 
 export interface GreedyKingWebViewProps {
   url?: string;
@@ -64,14 +68,7 @@ export const GreedyKingWebView: React.FC<GreedyKingWebViewProps> = ({
       setLoading(false);
       const latestCoins = latestCoinsRef.current;
       if (typeof latestCoins === 'number' && !isNaN(latestCoins) && typeof webViewRef.current?.injectJavaScript === 'function') {
-        webViewRef.current.injectJavaScript(`
-          window.__YARO_INITIAL_COINS__ = ${latestCoins};
-          window.__YARO_AUTHORITATIVE_BALANCE__ = ${latestCoins};
-          if (typeof window.syncCocosBalance === 'function') {
-            window.syncCocosBalance(Math.max(0, ${latestCoins} - (window.__YARO_PENDING_BETS__ || 0)));
-          }
-          true;
-        `);
+        webViewRef.current.injectJavaScript(buildCocosBalanceSyncScript(latestCoins));
       }
       onGameReady?.();
     });
@@ -102,14 +99,7 @@ export const GreedyKingWebView: React.FC<GreedyKingWebViewProps> = ({
   // Sync Coins balance updates into Cocos WebView
   useEffect(() => {
     if (typeof webViewRef.current?.injectJavaScript === 'function' && typeof coinsBalance === 'number' && !isNaN(coinsBalance)) {
-      webViewRef.current.injectJavaScript(`
-        window.__YARO_INITIAL_COINS__ = ${coinsBalance};
-        window.__YARO_AUTHORITATIVE_BALANCE__ = ${coinsBalance};
-        if (typeof window.syncCocosBalance === 'function') {
-          window.syncCocosBalance(Math.max(0, ${coinsBalance} - (window.__YARO_PENDING_BETS__ || 0)));
-        }
-        true;
-      `);
+      webViewRef.current.injectJavaScript(buildCocosBalanceSyncScript(coinsBalance));
     }
   }, [coinsBalance]);
 

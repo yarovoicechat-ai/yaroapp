@@ -11,6 +11,24 @@ export function normalizeGameUrl(rawUrl: string): string {
   return rawUrl;
 }
 
+/**
+ * Generates an inline JS snippet to sync authoritative wallet coins into Cocos
+ * without clobbering optimistic in-flight bet deductions.
+ */
+export function buildCocosBalanceSyncScript(coinsBalance: number): string {
+  const safeCoins = Math.max(0, Math.floor(Number(coinsBalance) || 0));
+  return `
+    window.__YARO_INITIAL_COINS__ = ${safeCoins};
+    if (!window.__YARO_PENDING_BETS__) {
+      window.__YARO_AUTHORITATIVE_BALANCE__ = ${safeCoins};
+      if (typeof window.syncCocosBalance === 'function') {
+        window.syncCocosBalance(${safeCoins});
+      }
+    }
+    true;
+  `;
+}
+
 export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean }): string {
   const isGreedyKing = Boolean(options?.isGreedyKing);
   return `
@@ -74,27 +92,44 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
     var applyLabelClamp = function(lbl, xPos, w) {
       if (!lbl) return;
       try {
+        var txtLen = String(lbl.string || '').length;
+        var fs = txtLen >= 11 ? 13 : txtLen >= 9 ? 15 : txtLen >= 7 ? 17 : 19;
         lbl.enableWrapText = false;
-        // Cocos Label.Overflow.SHRINK === 3
-        lbl.overflow = 3;
-        lbl.fontSize = 19;
-        lbl.lineHeight = 23;
+        // Cocos Label.Overflow.NONE === 0 prevents comma wrapping onto 2 lines inside the pill
+        lbl.overflow = 0;
+        lbl.fontSize = fs;
+        lbl.lineHeight = fs + 4;
         lbl.horizontalAlign = 1;
         lbl.verticalAlign = 1;
         if (typeof xPos === 'number' && lbl.node) {
           lbl.node.setPosition(xPos, 0, 0);
         }
         var ut = lbl.node && lbl.node.getComponent && lbl.node.getComponent('cc.UITransform');
-        if (ut && ut.setContentSize) ut.setContentSize(w || 78, 34);
+        if (ut && ut.setContentSize) ut.setContentSize(w || 88, 24);
       } catch (e) {}
     };
     applyLabelClamp(ui.balanceLabel);
-    applyLabelClamp(ui._topBalanceLabel, 16, 78);
+    applyLabelClamp(ui._topBalanceLabel, 15, 88);
     if (ui.node) {
       var pill = ui.node.getChildByName('pill_coins_bg');
       var topLbl = pill && pill.getChildByName('TopBalanceLabel');
       var comp = topLbl && topLbl.getComponent && topLbl.getComponent('cc.Label');
-      if (comp) applyLabelClamp(comp, 16, 78);
+      if (comp) applyLabelClamp(comp, 15, 88);
+      var rp = ui.node.getChildByName('ResultPanel');
+      var winCard = rp && rp.getChildByName('Card_WIN');
+      var winNode = winCard && winCard.getChildByName('WinAmountLbl');
+      var winComp = winNode && winNode.getComponent && winNode.getComponent('cc.Label');
+      if (winComp) {
+        try {
+          var wLen = String(winComp.string || '').length;
+          var wFs = wLen >= 9 ? 15 : wLen >= 7 ? 18 : wLen >= 6 ? 20 : 24;
+          winComp.enableWrapText = false;
+          winComp.overflow = 0;
+          winComp.fontSize = wFs;
+          winComp.lineHeight = wFs + 4;
+          winNode.setPosition(22, 0, 0);
+        } catch (e) {}
+      }
     }
   };
 
@@ -333,6 +368,14 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       gm.ui.formatNumber = function(val) {
         return window.formatCompactBalance(val);
       };
+      if (typeof gm.ui.setWin === 'function') {
+        var origSetWin = gm.ui.setWin;
+        gm.ui.setWin = function() {
+          var out = origSetWin.apply(this, arguments);
+          window.clampTopBalanceLabel(this);
+          return out;
+        };
+      }
       window.clampTopBalanceLabel(gm.ui);
       if (typeof gm.ui.updateBalanceDisplay === 'function') {
         gm.ui.updateBalanceDisplay();

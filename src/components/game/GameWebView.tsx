@@ -4,7 +4,11 @@ import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { gameBridge } from './GameBridge';
 import { GameLoading } from './GameLoading';
 import { GameError } from './GameError';
-import { buildGameWebViewInitScript, normalizeGameUrl } from './gameWebViewScript';
+import {
+  buildCocosBalanceSyncScript,
+  buildGameWebViewInitScript,
+  normalizeGameUrl,
+} from './gameWebViewScript';
 
 interface GameWebViewProps {
   url: string;
@@ -56,14 +60,7 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
       setLoading(false);
       const latestCoins = latestCoinsRef.current;
       if (typeof latestCoins === 'number' && !isNaN(latestCoins) && webViewRef.current) {
-        webViewRef.current.injectJavaScript(`
-          window.__YARO_INITIAL_COINS__ = ${latestCoins};
-          window.__YARO_AUTHORITATIVE_BALANCE__ = ${latestCoins};
-          if (typeof window.syncCocosBalance === 'function') {
-            window.syncCocosBalance(Math.max(0, ${latestCoins} - (window.__YARO_PENDING_BETS__ || 0)));
-          }
-          true;
-        `);
+        webViewRef.current.injectJavaScript(buildCocosBalanceSyncScript(latestCoins));
       }
       onGameReady?.();
     });
@@ -94,14 +91,7 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
   // Sync Coins balance updates into Cocos WebView
   useEffect(() => {
     if (webViewRef.current && typeof coinsBalance === 'number' && !isNaN(coinsBalance)) {
-      webViewRef.current.injectJavaScript(`
-        window.__YARO_INITIAL_COINS__ = ${coinsBalance};
-        window.__YARO_AUTHORITATIVE_BALANCE__ = ${coinsBalance};
-        if (typeof window.syncCocosBalance === 'function') {
-          window.syncCocosBalance(Math.max(0, ${coinsBalance} - (window.__YARO_PENDING_BETS__ || 0)));
-        }
-        true;
-      `);
+      webViewRef.current.injectJavaScript(buildCocosBalanceSyncScript(coinsBalance));
     }
   }, [coinsBalance]);
 

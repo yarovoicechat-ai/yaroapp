@@ -6,6 +6,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  FlatList,
   Image,
   ImageBackground,
   Dimensions,
@@ -37,39 +38,20 @@ import RoomLockModal from '../../components/room/RoomLockModal';
 
 const PARTY_BG = require('../../assets/backgraund/party_bg.png');
 const PARTY_MINE_ICON = require('../../assets/icons/party_mine_room.png');
+const PARTY_CAT_WEALTH = require('../../assets/icons/party_cat_wealth.png');
+const PARTY_CAT_CHARM = require('../../assets/icons/party_cat_charm.png');
+const PARTY_CAT_ROOM = require('../../assets/icons/party_cat_room.png');
 const RECENT_ROOMS_KEY = '@yaro_recent_party_rooms';
 
 const { width } = Dimensions.get('window');
 const cardWidth = (width - 37) / 2;
-const compactCardWidth = (width - 46) / 3;
 
 const TOP_NAV_TABS = ['Follow', 'Explore', 'Nearby', 'Beauty', 'New'];
 
 const QUICK_CATEGORIES = [
-  {
-    key: 'wealth',
-    label: 'Wealth',
-    colors: ['#38BDF8', '#2563EB', '#1E3A8A'],
-    iconSet: 'mci',
-    iconName: 'crown',
-    iconColor: '#FDE047',
-  },
-  {
-    key: 'charm',
-    label: 'Charm',
-    colors: ['#F472B6', '#EC4899', '#9D174D'],
-    iconSet: 'ion',
-    iconName: 'heart',
-    iconColor: '#FCE7F3',
-  },
-  {
-    key: 'room',
-    label: 'Room',
-    colors: ['#FBBF24', '#D97706', '#92400E'],
-    iconSet: 'mci',
-    iconName: 'crown-circle',
-    iconColor: '#FEF9C3',
-  },
+  { key: 'wealth', label: 'Wealth', image: PARTY_CAT_WEALTH },
+  { key: 'charm', label: 'Charm', image: PARTY_CAT_CHARM },
+  { key: 'room', label: 'Room', image: PARTY_CAT_ROOM },
 ];
 
 const MINE_ROOM_CATEGORIES = [
@@ -149,7 +131,7 @@ export default function PartyScreen() {
   const [activeTab, setActiveTab] = useState('Explore');
   const [selectedCountry, setSelectedCountry] = useState('');
   const [subFilter, setSubFilter] = useState('all');
-  const [isCompactGrid, setIsCompactGrid] = useState(false);
+  const [isListMode, setIsListMode] = useState(false);
   const [recentRoomIds, setRecentRoomIds] = useState([]);
   const [countryPickerVisible, setCountryPickerVisible] = useState(false);
   const [countrySearch, setCountrySearch] = useState('');
@@ -683,7 +665,7 @@ export default function PartyScreen() {
 
   const handleQuickCategoryPress = (key) => {
     if (key === 'wealth') {
-      navigation.navigate('Ranking', { initialCategory: 'Honor' });
+      navigation.navigate('Ranking', { initialCategory: 'Wealth' });
       return;
     }
     if (key === 'charm') {
@@ -826,25 +808,14 @@ export default function PartyScreen() {
           activeOpacity={0.86}
           onPress={() => handleQuickCategoryPress(cat.key)}
           style={styles.quickCategoryCard}
+          accessibilityLabel={cat.label}
         >
-          <LinearGradient
-            colors={cat.colors}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0.4, y: 1 }}
-            style={StyleSheet.absoluteFillObject}
+          <Image
+            source={cat.image}
+            style={styles.quickCategoryBadgeImage}
+            resizeMode="contain"
+            fadeDuration={0}
           />
-          <View style={styles.quickCategoryIconWrap}>
-            {cat.iconSet === 'mci' ? (
-              <MaterialCommunityIcons name={cat.iconName} size={24} color={cat.iconColor} />
-            ) : (
-              <Icon name={cat.iconName} size={23} color={cat.iconColor} />
-            )}
-          </View>
-          <View style={styles.quickCategoryLabelBar}>
-            <Text style={styles.quickCategoryLabel} numberOfLines={1}>
-              {cat.label}
-            </Text>
-          </View>
         </TouchableOpacity>
       ))}
     </View>
@@ -885,26 +856,37 @@ export default function PartyScreen() {
 
       <TouchableOpacity
         activeOpacity={0.8}
-        style={[styles.gridToggleBtn, isCompactGrid && styles.gridToggleBtnActive]}
-        onPress={() => setIsCompactGrid((prev) => !prev)}
+        style={[styles.gridToggleBtn, isListMode && styles.gridToggleBtnActive]}
+        onPress={() => setIsListMode((prev) => !prev)}
       >
         <Icon
-          name={isCompactGrid ? 'apps' : 'grid-outline'}
+          name={isListMode ? 'list' : 'grid-outline'}
           size={17}
-          color={isCompactGrid ? '#FFFFFF' : '#6D28D9'}
+          color={isListMode ? '#FFFFFF' : '#6D28D9'}
         />
       </TouchableOpacity>
     </View>
   );
 
-  const renderRoomCard = ({ item, keyProp }) => (
+  const resolveRoomFlag = (item) => {
+    if (typeof item?.flag === 'string' && item.flag.trim()) return item.flag;
+    if (item?.flag && typeof item.flag === 'object') {
+      return item.flag.flag || item.flag.name || '🇮🇳';
+    }
+    if (typeof item?.country === 'object') {
+      return item.country?.flag || item.country?.name || '🇮🇳';
+    }
+    if (typeof item?.country === 'string' && item.country) {
+      const matched = countries.find((c) => c.name.toLowerCase() === item.country.trim().toLowerCase());
+      return matched?.flag || '🇮🇳';
+    }
+    return '🇮🇳';
+  };
+
+  const renderGridRoomCard = ({ item }) => (
     <TouchableOpacity
-      key={keyProp}
       activeOpacity={0.88}
-      style={[
-        styles.cardContainer,
-        isCompactGrid && styles.cardContainerCompact,
-      ]}
+      style={styles.cardContainer}
       onPress={() => handleRoomCardPress(item)}
     >
       <Image source={{ uri: item.coverImage }} style={styles.cardCoverImg} resizeMode="cover" fadeDuration={0} />
@@ -920,7 +902,7 @@ export default function PartyScreen() {
         <View style={styles.greenDotInner} />
       </View>
 
-      {/* Top Left-Next Official Badge when Official Pinned */}
+      {/* Top Right Official Badge when Official Pinned */}
       {item.isOfficialPinned ? (
         <View style={styles.officialCardBadge}>
           <Text style={styles.officialCardBadgeText}>👑 Official</Text>
@@ -935,13 +917,7 @@ export default function PartyScreen() {
 
         <View style={styles.cardFooterRow}>
           <Text style={styles.flagIconText}>
-            {typeof item.flag === 'string'
-              ? item.flag
-              : (item.flag && typeof item.flag === 'object'
-                  ? item.flag.flag || item.flag.name || '🇮🇳'
-                  : (typeof item.country === 'object'
-                      ? item.country?.flag || item.country?.name || '🇮🇳'
-                      : (typeof item.country === 'string' && item.country ? item.country : '🇮🇳')))}
+            {resolveRoomFlag(item)}
           </Text>
 
           <View style={styles.listenersGroup}>
@@ -953,6 +929,154 @@ export default function PartyScreen() {
     </TouchableOpacity>
   );
 
+  const renderListRoomCard = ({ item }) => {
+    const rawAvatars = Array.isArray(item?.participantAvatars) ? item.participantAvatars : [];
+    const mergedAvatars = [];
+    const seen = new Set();
+    [...rawAvatars, item?.hostAvatar, item?.coverImage].forEach((u) => {
+      const clean = String(u || '').trim();
+      if (clean && !seen.has(clean)) {
+        seen.add(clean);
+        mergedAvatars.push(clean);
+      }
+    });
+    const onlineNum = Number(item?.onlineCount || 0);
+    const maxVisibleAvatars = onlineNum > 5 ? 5 : 6;
+    const displayAvatars = mergedAvatars.slice(0, maxVisibleAvatars);
+    const showOverflowCountPill = onlineNum > 5;
+
+    return (
+      <TouchableOpacity
+        activeOpacity={0.88}
+        style={styles.listCardContainer}
+        onPress={() => handleRoomCardPress(item)}
+      >
+        <Image
+          source={{ uri: item.coverImage || item.hostAvatar }}
+          style={styles.listCardCover}
+          resizeMode="cover"
+          fadeDuration={0}
+        />
+
+        <View style={styles.listCardMiddle}>
+          <View style={styles.listCardTopBlock}>
+            <View style={styles.listCardTitleRow}>
+              <Text style={styles.listCardFlag}>{resolveRoomFlag(item)}</Text>
+              <Text style={styles.listCardTitle} numberOfLines={1}>
+                {item.title}
+              </Text>
+            </View>
+
+            {item.isOfficialPinned ? (
+              <View style={styles.listOfficialTagPill}>
+                <Text style={styles.listOfficialTagText}>👑 Official</Text>
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.listCardAvatarsRow}>
+            {displayAvatars.map((avatarUrl, idx) => (
+              <Image
+                key={`${getRoomCanonicalKey(item)}-av-${idx}`}
+                source={{ uri: avatarUrl }}
+                style={styles.listParticipantAvatar}
+                resizeMode="cover"
+                fadeDuration={0}
+              />
+            ))}
+            {showOverflowCountPill ? (
+              <View style={styles.listAvatarOverflowCircle}>
+                <Text style={styles.listAvatarOverflowText}>{onlineNum}</Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+
+        <View style={styles.listCardRightCol}>
+          {item.isOfficialPinned ? (
+            <View style={styles.listRightCrownBadge}>
+              <MaterialCommunityIcons name="crown" size={15} color="#F59E0B" />
+            </View>
+          ) : item.isLocked ? (
+            <View style={styles.listRightLockBadge}>
+              <Icon name="lock-closed" size={13} color="#7C3AED" />
+            </View>
+          ) : (
+            <View />
+          )}
+
+          <View style={styles.listEqualizerGroup}>
+            <View style={styles.equalizerBars}>
+              <View style={[styles.equalizerBar, { height: 7 }]} />
+              <View style={[styles.equalizerBar, { height: 12 }]} />
+              <View style={[styles.equalizerBar, { height: 9 }]} />
+            </View>
+            <Text style={styles.listOnlineCountText}>{item.onlineCount || '0'}</Text>
+          </View>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  const renderEmptyRoomsState = () => (
+    <View style={styles.emptyStateCard}>
+      <Text style={{ fontSize: 42, marginBottom: 8 }}>
+        {subFilter === 'official'
+          ? '👑'
+          : selectedCountry
+            ? (countries.find((c) => c.name.toLowerCase() === selectedCountry.toLowerCase())?.flag || '🌍')
+            : '🎙️'}
+      </Text>
+      <Text style={styles.emptyStateTitle}>
+        {roomsError
+          ? 'Could Not Load Rooms'
+          : subFilter === 'official'
+            ? 'No Official Pinned Rooms'
+            : subFilter === 'protected'
+              ? 'No Protected Rooms Live'
+              : selectedCountry
+                ? `No Active Rooms in ${selectedCountry}`
+                : 'No Active Voice Rooms'}
+      </Text>
+      <Text style={styles.emptyStateSub}>
+        {roomsError
+          ? 'Check your internet connection and try again.'
+          : subFilter === 'official'
+            ? 'Only rooms pinned as Official from the Admin Panel appear here.'
+            : selectedCountry
+              ? `Be the first host to start a party in ${selectedCountry}! Invite friends and talk.`
+              : 'Start your own voice room now and meet amazing people!'}
+      </Text>
+
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+        {subFilter !== 'official' ? (
+          <TouchableOpacity
+            onPress={handleOpenMineIcon}
+            style={styles.emptyPrimaryBtn}
+            activeOpacity={0.85}
+          >
+            <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>
+              Open My Room 🚀
+            </Text>
+          </TouchableOpacity>
+        ) : null}
+
+        {(selectedCountry || subFilter !== 'all') ? (
+          <TouchableOpacity
+            onPress={() => {
+              setSelectedCountry('');
+              setSubFilter('all');
+            }}
+            style={styles.emptySecondaryBtn}
+            activeOpacity={0.8}
+          >
+            <Text style={{ color: '#6D28D9', fontWeight: '800', fontSize: 13 }}>Show All</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+    </View>
+  );
+
   return (
     <ScreenBackgroundView style={styles.screenRoot}>
       {isFocused ? (
@@ -960,102 +1084,44 @@ export default function PartyScreen() {
       ) : null}
       <ImageBackground source={PARTY_BG} style={StyleSheet.absoluteFillObject} resizeMode="cover" fadeDuration={0} />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefreshRooms}
-            progressViewOffset={topSafeInset + 12}
-            colors={['#7C3AED', '#EC4899']}
-            tintColor="#FFFFFF"
-          />
-        }
-        contentContainerStyle={[
-          styles.listContentContainer,
-          { paddingBottom: bottomTabBarPadding + 20 },
-        ]}
-      >
-        {/* 1. Top Nav Tabs & Country Filter Chips */}
+      {/* Fixed Top Section: Top Nav, Country Chips, Banner, Categories & Sub-Filters */}
+      <View style={styles.fixedHeaderSection}>
         {renderTopNavAndFilters()}
-
-        {/* 2. Hero Panel-Managed Banner (slides right-to-left, no bottom dots) */}
         <AdminBannerCarousel placement="party" refreshTrigger={bannerRefreshTrigger} compactHero showDots={false} />
-
-        {/* 3. Colorful Quick Category Tiles (Wealth, Charm, Room) */}
         {renderQuickCategoryRow()}
-
-        {/* 4. Sub-Filter Chips Row (includes Official) + Grid Toggle */}
         {renderSubFilterRow()}
+      </View>
 
-        {/* 5. Continuous Rooms Grid */}
+      {/* Scrollable Rooms Section below Categories & Sub-Filters */}
+      <View style={styles.roomsScrollContainer}>
         {loadingRooms && rooms.length === 0 ? (
           <ActivityIndicator size="large" color="#7C3AED" style={{ marginVertical: 55 }} />
-        ) : visibleRooms.length > 0 ? (
-          <View style={styles.roomsGridContainer}>
-            {visibleRooms.map((item, idx) =>
-              renderRoomCard({ item, keyProp: getRoomCanonicalKey(item) || String(item?._id || item?.id || idx) })
-            )}
-          </View>
         ) : (
-          <View style={styles.emptyStateCard}>
-            <Text style={{ fontSize: 42, marginBottom: 8 }}>
-              {subFilter === 'official'
-                ? '👑'
-                : selectedCountry
-                  ? (countries.find(c => c.name.toLowerCase() === selectedCountry.toLowerCase())?.flag || '🌍')
-                  : '🎙️'}
-            </Text>
-            <Text style={styles.emptyStateTitle}>
-              {roomsError
-                ? 'Could Not Load Rooms'
-                : subFilter === 'official'
-                  ? 'No Official Pinned Rooms'
-                  : subFilter === 'protected'
-                    ? 'No Protected Rooms Live'
-                    : selectedCountry
-                      ? `No Active Rooms in ${selectedCountry}`
-                      : 'No Active Voice Rooms'}
-            </Text>
-            <Text style={styles.emptyStateSub}>
-              {roomsError
-                ? 'Check your internet connection and try again.'
-                : subFilter === 'official'
-                  ? 'Only rooms pinned as Official from the Admin Panel appear here.'
-                  : selectedCountry
-                    ? `Be the first host to start a party in ${selectedCountry}! Invite friends and talk.`
-                    : 'Start your own voice room now and meet amazing people!'}
-            </Text>
-
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
-              {subFilter !== 'official' ? (
-                <TouchableOpacity
-                  onPress={handleOpenMineIcon}
-                  style={styles.emptyPrimaryBtn}
-                  activeOpacity={0.85}
-                >
-                  <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>
-                    Open My Room 🚀
-                  </Text>
-                </TouchableOpacity>
-              ) : null}
-
-              {(selectedCountry || subFilter !== 'all') ? (
-                <TouchableOpacity
-                  onPress={() => {
-                    setSelectedCountry('');
-                    setSubFilter('all');
-                  }}
-                  style={styles.emptySecondaryBtn}
-                  activeOpacity={0.8}
-                >
-                  <Text style={{ color: '#6D28D9', fontWeight: '800', fontSize: 13 }}>Show All</Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          </View>
+          <FlatList
+            key={isListMode ? 'party-rooms-flatlist' : 'party-rooms-grid'}
+            data={visibleRooms}
+            keyExtractor={(item, idx) => getRoomCanonicalKey(item) || String(item?._id || item?.id || idx)}
+            numColumns={isListMode ? 1 : 2}
+            columnWrapperStyle={isListMode ? undefined : styles.gridColumnWrapper}
+            renderItem={({ item }) => (isListMode ? renderListRoomCard({ item }) : renderGridRoomCard({ item }))}
+            showsVerticalScrollIndicator={false}
+            overScrollMode="always"
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={handleRefreshRooms}
+                colors={['#7C3AED', '#EC4899']}
+                tintColor="#FFFFFF"
+              />
+            }
+            contentContainerStyle={[
+              styles.listContentContainer,
+              { paddingBottom: bottomTabBarPadding + 24 },
+            ]}
+            ListEmptyComponent={renderEmptyRoomsState}
+          />
         )}
-      </ScrollView>
+      </View>
 
       {/* Mine / Home Icon -> Choose Room Category Modal */}
       <Modal
@@ -1367,49 +1433,23 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 
-  // 3. 5 Quick Category Tiles
+  // 3. Custom Quick Category Badges (Wealth, Charm, Room)
   quickCategoryRow: {
     flexDirection: 'row',
     paddingHorizontal: 14,
-    gap: 7,
-    marginBottom: 8,
+    gap: 8,
+    marginBottom: 6,
+    alignItems: 'center',
   },
   quickCategoryCard: {
     flex: 1,
-    height: 62,
-    borderRadius: 12,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.36)',
-    elevation: 3,
-    shadowColor: '#4C1D95',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.18,
-    shadowRadius: 6,
-  },
-  quickCategoryCardActive: {
-    borderWidth: 2,
-    borderColor: '#FDE047',
-  },
-  quickCategoryIconWrap: {
-    flex: 1,
+    height: 82,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 4,
   },
-  quickCategoryLabelBar: {
+  quickCategoryBadgeImage: {
     width: '100%',
-    paddingVertical: 3,
-    alignItems: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.22)',
-  },
-  quickCategoryLabel: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.1,
+    height: '100%',
   },
 
   // 4. Sub-Filter Pills Row + Grid Toggle
@@ -1469,7 +1509,17 @@ const styles = StyleSheet.create({
     borderColor: '#FFFFFF',
   },
 
-  // 5. Party Rooms Grid
+  // 5. Party Rooms Grid & FlatList Views
+  fixedHeaderSection: {
+    zIndex: 2,
+  },
+  roomsScrollContainer: {
+    flex: 1,
+  },
+  gridColumnWrapper: {
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+  },
   listContentContainer: {
     paddingHorizontal: 0,
     paddingTop: 2,
@@ -1488,10 +1538,134 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.16,
     shadowRadius: 8,
   },
-  cardContainerCompact: {
-    width: compactCardWidth,
-    height: compactCardWidth + 14,
+  listCardContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderRadius: 14,
+    marginHorizontal: 14,
+    marginBottom: 9,
+    padding: 9,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.98)',
+    elevation: 3,
+    shadowColor: '#4C1D95',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+  },
+  listCardCover: {
+    width: 78,
+    height: 78,
     borderRadius: 12,
+    backgroundColor: '#E2E8F0',
+  },
+  listCardMiddle: {
+    flex: 1,
+    marginLeft: 12,
+    minHeight: 74,
+    justifyContent: 'space-between',
+    paddingVertical: 1,
+  },
+  listCardTopBlock: {
+    gap: 5,
+  },
+  listCardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  listCardFlag: {
+    fontSize: 15,
+    marginRight: 5,
+  },
+  listCardTitle: {
+    flex: 1,
+    color: '#1E293B',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  listOfficialTagPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#0F766E',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  listOfficialTagText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  listCardAvatarsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    marginTop: 6,
+  },
+  listParticipantAvatar: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#E2E8F0',
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
+  },
+  listAvatarOverflowCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(51, 65, 85, 0.85)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  listAvatarOverflowText: {
+    color: '#FFFFFF',
+    fontSize: 9.5,
+    fontWeight: '800',
+  },
+  listCardRightCol: {
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    minHeight: 74,
+    marginLeft: 8,
+    paddingVertical: 2,
+  },
+  listRightCrownBadge: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#FEF3C7',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  listRightLockBadge: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#EDE9FE',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  listEqualizerGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  equalizerBars: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 2,
+    height: 13,
+  },
+  equalizerBar: {
+    width: 2.6,
+    borderRadius: 1.5,
+    backgroundColor: '#F59E0B',
+  },
+  listOnlineCountText: {
+    color: '#64748B',
+    fontSize: 13,
+    fontWeight: '700',
   },
   cardCoverImg: {
     ...StyleSheet.absoluteFillObject,

@@ -20,13 +20,15 @@ const beansCardBg = require('../../assets/card/beans_back_card.png');
 const diamondIcon = require('../../assets/icons/coin.png');
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/MaterialIcons';
-import { useNavigation } from '@react-navigation/native';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 import { AuthContext } from '../../context/AuthProvider';
 import { apiUtil, exchangeCoins } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
 import { formatCompactBalance } from '../../utils/numberUtil';
+import { getUserAvatar } from '../../utils/avatarUtil';
 import BillingService, { parseBillingError, GoogleBillingResponseCode } from '../../services/BillingService';
 import { GOOGLE_PLAY_PRODUCTS } from '../../constants/googlePlayProducts';
 import DeviceInfo from 'react-native-device-info';
@@ -56,11 +58,60 @@ const Wallet = ({ route } = {}) => {
   const bottomPadding = getStackScreenBottomPadding(insets.bottom, 42);
   const { user, fetchUserProfile } = useContext(AuthContext);
 
-  const [activeTab, setActiveTab] = useState('Coins'); // 'Diamonds' or 'Beans'
+  const requestedInitialTab = route?.params?.initialTab;
+  const [activeTab, setActiveTab] = useState(
+    ['Coins', 'Beans', 'OfflineCoin'].includes(requestedInitialTab) ? requestedInitialTab : 'Coins'
+  ); // 'Coins' | 'Beans' | 'OfflineCoin'
   const [loading, setLoading] = useState(false);
   const [purchasingPackId, setPurchasingPackId] = useState(null);
   const [productsCatalog, setProductsCatalog] = useState(GOOGLE_PLAY_PRODUCTS);
   const [calcBeans, setCalcBeans] = useState('20000');
+  const [isOfflineCoinEnabled, setIsOfflineCoinEnabled] = useState(true);
+  const [offlineSellers, setOfflineSellers] = useState([]);
+  const [loadingSellers, setLoadingSellers] = useState(false);
+
+  useEffect(() => {
+    if (requestedInitialTab && ['Coins', 'Beans', 'OfflineCoin'].includes(requestedInitialTab)) {
+      setActiveTab(requestedInitialTab);
+    }
+  }, [requestedInitialTab]);
+
+  const fetchOfflineSellersData = useCallback(async () => {
+    try {
+      setLoadingSellers(true);
+      const cfgRes = await apiUtil.get('/system-config/public', { suppressGlobalError: true });
+      const enabled = cfgRes?.data?.data?.isOfflineCoinEnabled !== undefined
+        ? Boolean(cfgRes.data.data.isOfflineCoinEnabled)
+        : true;
+      setIsOfflineCoinEnabled(enabled);
+
+      if (!enabled) {
+        setOfflineSellers([]);
+        setActiveTab((curr) => (curr === 'OfflineCoin' ? 'Coins' : curr));
+        return;
+      }
+
+      const sellersRes = await apiUtil.get('/coin-seller/public-sellers', { suppressGlobalError: true });
+      const payload = sellersRes?.data?.data;
+      if (payload?.enabled === false) {
+        setIsOfflineCoinEnabled(false);
+        setOfflineSellers([]);
+        setActiveTab((curr) => (curr === 'OfflineCoin' ? 'Coins' : curr));
+        return;
+      }
+      setOfflineSellers(Array.isArray(payload?.sellers) ? payload.sellers : []);
+    } catch (_) {
+      setOfflineSellers([]);
+    } finally {
+      setLoadingSellers(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchOfflineSellersData();
+    }, [fetchOfflineSellersData])
+  );
 
   /**
    * Verify purchase token with backend and consume Google Play purchase
@@ -427,23 +478,23 @@ const Wallet = ({ route } = {}) => {
             end={{ x: 1, y: 1 }}
             style={styles.tabButtonGradient}
           >
-            <View style={styles.tabContentRow}>
+            <View style={[styles.tabContentRow, { paddingHorizontal: 4, gap: 4 }]}>
               {(tabKey === 'Coins' || tabKey === 'Diamonds') ? (
-                <Image source={diamondIcon} style={{ width: 16, height: 16, marginRight: 4 }} resizeMode="contain" />
+                <Image source={diamondIcon} style={{ width: 15, height: 15 }} resizeMode="contain" />
               ) : (
-                <Icon name={icon} size={16} color={activeColor} style={{ marginRight: 4 }} />
+                <Icon name={icon} size={15} color={activeColor} />
               )}
-              <Text style={styles.tabTextActive}>{label}</Text>
+              <Text style={[styles.tabTextActive, { fontSize: 11.5 }]} numberOfLines={1}>{label}</Text>
             </View>
           </LinearGradient>
         ) : (
-          <View style={styles.tabContentRow}>
-            {tabKey === 'Diamonds' ? (
-              <Image source={diamondIcon} style={{ width: 16, height: 16, opacity: 0.6, marginRight: 4 }} resizeMode="contain" />
+          <View style={[styles.tabContentRow, { paddingHorizontal: 4, gap: 4 }]}>
+            {(tabKey === 'Coins' || tabKey === 'Diamonds') ? (
+              <Image source={diamondIcon} style={{ width: 15, height: 15, opacity: 0.7 }} resizeMode="contain" />
             ) : (
-              <Icon name={icon} size={16} color="#64748B" style={{ marginRight: 4 }} />
+              <Icon name={icon} size={15} color="#64748B" />
             )}
-            <Text style={styles.tabText}>{label}</Text>
+            <Text style={[styles.tabText, { fontSize: 11.5 }]} numberOfLines={1}>{label}</Text>
           </View>
         )}
       </TouchableOpacity>
@@ -486,6 +537,7 @@ const Wallet = ({ route } = {}) => {
       <View style={styles.tabBar}>
         {renderTabButton('Coins', 'Coins', 'monetization-on', '#F59E0B')}
         {renderTabButton('Beans', 'Beans', 'grain', '#10B981')}
+        {isOfflineCoinEnabled ? renderTabButton('OfflineCoin', 'Offline Coin', 'storefront', '#8B5CF6') : null}
       </View>
 
       {loading && !purchasingPackId && (
@@ -543,6 +595,34 @@ const Wallet = ({ route } = {}) => {
             </View>
 
             {/* Choose diamond pack section */}
+            {isOfflineCoinEnabled ? (
+              <TouchableOpacity
+                activeOpacity={0.88}
+                onPress={() => setActiveTab('OfflineCoin')}
+                style={styles.offlineBannerShortcut}
+              >
+                <LinearGradient
+                  colors={['#6D28D9', '#7C3AED']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.offlineBannerShortcutGrad}
+                >
+                  <View style={styles.offlineBannerShortcutLeft}>
+                    <View style={styles.offlineBannerIconCircle}>
+                      <Ionicons name="storefront" size={18} color="#FDE047" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.offlineBannerTitle}>Offline Coin Sellers</Text>
+                      <Text style={styles.offlineBannerSub} numberOfLines={1}>
+                        Chat with verified sellers for fast coin top-up
+                      </Text>
+                    </View>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color="#FFFFFF" />
+                </LinearGradient>
+              </TouchableOpacity>
+            ) : null}
+
             <View style={styles.gridTitleContainer}>
               <Image source={diamondIcon} style={{ width: 18, height: 18, marginRight: 6 }} resizeMode="contain" />
               <Text style={styles.gridTitle}>Choose a Coin Pack</Text>
@@ -862,6 +942,102 @@ const Wallet = ({ route } = {}) => {
               <Icon name="lock" size={12} color="rgba(255,255,255,0.4)" style={styles.iconMarginRight} />
               <Text style={styles.bottomLockText}>Your transactions are safe and secure with us.</Text>
             </View>
+          </View>
+        )}
+
+        {activeTab === 'OfflineCoin' && isOfflineCoinEnabled && (
+          <View style={styles.tabBody}>
+            <View style={styles.offlineHeaderCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.offlineSectionTitle}>Verified Offline Coin Sellers</Text>
+                <Text style={styles.offlineSectionSub}>
+                  Select a trusted seller below and tap the chatbox icon to order coins directly.
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={fetchOfflineSellersData}
+                style={styles.offlineRefreshBtn}
+                activeOpacity={0.8}
+                disabled={loadingSellers}
+              >
+                {loadingSellers ? (
+                  <ActivityIndicator size="small" color="#7C3AED" />
+                ) : (
+                  <Ionicons name="refresh" size={18} color="#7C3AED" />
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {loadingSellers && offlineSellers.length === 0 ? (
+              <ActivityIndicator size="large" color="#7C3AED" style={{ marginVertical: 40 }} />
+            ) : offlineSellers.length === 0 ? (
+              <View style={styles.offlineEmptyCard}>
+                <Ionicons name="storefront-outline" size={42} color="#94A3B8" />
+                <Text style={styles.offlineEmptyTitle}>No Offline Coin Sellers Available</Text>
+                <Text style={styles.offlineEmptySub}>
+                  Verified offline coin sellers will appear here once active.
+                </Text>
+              </View>
+            ) : (
+              offlineSellers.map((seller) => (
+                <View key={String(seller._id || seller.userId)} style={styles.offlineSellerCard}>
+                  <Image
+                    source={getUserAvatar(seller)}
+                    style={styles.offlineSellerAvatar}
+                    resizeMode="cover"
+                  />
+
+                  <View style={styles.offlineSellerMiddle}>
+                    <View style={styles.offlineSellerNameRow}>
+                      <Text style={styles.offlineSellerName} numberOfLines={1}>
+                        {seller.name || 'Coin Seller'}
+                      </Text>
+                      <Icon name="verified" size={15} color="#2563EB" style={{ marginLeft: 4 }} />
+                    </View>
+
+                    <View style={styles.offlineSellerStatsRow}>
+                      <View style={styles.offlineCoinsBadge}>
+                        <Image source={diamondIcon} style={{ width: 13, height: 13, marginRight: 4 }} resizeMode="contain" />
+                        <Text style={styles.offlineCoinsBadgeText} numberOfLines={1}>
+                          {Number(seller.availableCoins || 0).toLocaleString()} Available
+                        </Text>
+                      </View>
+
+                      <View style={styles.offlineOrdersBadge}>
+                        <Ionicons name="bag-check-outline" size={12} color="#4F46E5" style={{ marginRight: 3 }} />
+                        <Text style={styles.offlineOrdersBadgeText} numberOfLines={1}>
+                          {Number(seller.totalOrders || 0).toLocaleString()} Orders
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    style={styles.offlineChatBtn}
+                    onPress={() =>
+                      navigation.navigate('Chat', {
+                        otherUser: {
+                          _id: seller._id,
+                          userId: seller.userId,
+                          name: seller.name,
+                          image: seller.image || seller.avatar,
+                          role: seller.role || 'coinSeller',
+                        },
+                        prefillText: 'Hi, I want to buy offline coins.',
+                      })
+                    }
+                  >
+                    <LinearGradient
+                      colors={['#8B5CF6', '#6D28D9']}
+                      style={styles.offlineChatBtnGradient}
+                    >
+                      <Ionicons name="chatbox-ellipses" size={18} color="#FFFFFF" />
+                    </LinearGradient>
+                  </TouchableOpacity>
+                </View>
+              ))
+            )}
           </View>
         )}
       </ScrollView>
@@ -1461,5 +1637,189 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontSize: RF(9),
     fontWeight: '500',
+  },
+  offlineBannerShortcut: {
+    marginBottom: 14,
+    borderRadius: 16,
+    overflow: 'hidden',
+    elevation: 3,
+    shadowColor: '#6D28D9',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+  },
+  offlineBannerShortcutGrad: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  offlineBannerShortcutLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: 10,
+    marginRight: 8,
+  },
+  offlineBannerIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  offlineBannerTitle: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  offlineBannerSub: {
+    color: '#E9D5FF',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  offlineHeaderCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    elevation: 2,
+    gap: 10,
+  },
+  offlineSectionTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  offlineSectionSub: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  offlineRefreshBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: '#F5F3FF',
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  offlineEmptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    paddingVertical: 38,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  offlineEmptyTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#1E293B',
+    marginTop: 10,
+  },
+  offlineEmptySub: {
+    fontSize: 12,
+    color: '#64748B',
+    textAlign: 'center',
+    marginTop: 4,
+  },
+  offlineSellerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    elevation: 2,
+    shadowColor: '#4C1D95',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.07,
+    shadowRadius: 5,
+  },
+  offlineSellerAvatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1.5,
+    borderColor: '#DDD6FE',
+  },
+  offlineSellerMiddle: {
+    flex: 1,
+    marginLeft: 12,
+    marginRight: 8,
+  },
+  offlineSellerNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  offlineSellerName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+    maxWidth: '85%',
+  },
+  offlineSellerStatsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    alignItems: 'center',
+  },
+  offlineCoinsBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEF3C7',
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  offlineCoinsBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#92400E',
+  },
+  offlineOrdersBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EEF2FF',
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+  },
+  offlineOrdersBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#4338CA',
+  },
+  offlineChatBtn: {
+    borderRadius: 14,
+    overflow: 'hidden',
+    elevation: 2,
+  },
+  offlineChatBtnGradient: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

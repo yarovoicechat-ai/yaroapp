@@ -29,8 +29,8 @@ const { width } = Dimensions.get('window');
 
 // Category Themes
 const THEMES = {
-  Honor: {
-    name: 'Honor',
+  Wealth: {
+    name: 'Wealth',
     gradient: ['#047857', '#059669', '#10B981'],
     accent: '#34D399',
     unitIcon: '🪙',
@@ -224,15 +224,17 @@ export default function Ranking() {
   const route = useRoute();
   const { user } = useContext(AuthContext);
 
-  const initialCat = ['Honor', 'Charm', 'Room'].includes(route?.params?.initialCategory)
-    ? route.params.initialCategory
-    : 'Honor';
-  const [activeCategory, setActiveCategory] = useState(initialCat); // 'Honor' | 'Charm' | 'Room'
+  const normalizeCat = (cat) => {
+    if (cat === 'Honor' || cat === 'Wealth') return 'Wealth';
+    if (cat === 'Charm' || cat === 'Room') return cat;
+    return 'Wealth';
+  };
+  const [activeCategory, setActiveCategory] = useState(normalizeCat(route?.params?.initialCategory)); // 'Wealth' | 'Charm' | 'Room'
 
   useEffect(() => {
     const requested = route?.params?.initialCategory;
-    if (['Honor', 'Charm', 'Room'].includes(requested)) {
-      setActiveCategory(requested);
+    if (requested) {
+      setActiveCategory(normalizeCat(requested));
     }
   }, [route?.params?.initialCategory]);
   const [activePeriod, setActivePeriod] = useState('Daily'); // 'Daily' | 'Weekly' | 'Monthly'
@@ -240,13 +242,13 @@ export default function Ranking() {
   const [loading, setLoading] = useState(false);
   const [infoModalVisible, setInfoModalVisible] = useState(false);
 
-  const currentTheme = THEMES[activeCategory] || THEMES.Honor;
+  const currentTheme = THEMES[activeCategory] || THEMES.Wealth;
 
   // Fetch ranking from the backend; show an empty state when no rows are available.
   const fetchRanking = useCallback(async () => {
     try {
       setLoading(true);
-      const metric = activeCategory === 'Honor' ? 'coins' : activeCategory === 'Charm' ? 'beans' : 'rooms';
+      const metric = activeCategory === 'Wealth' ? 'coins' : activeCategory === 'Charm' ? 'beans' : 'rooms';
       const range = activePeriod.toLowerCase();
       const res = await apiUtil.get('/live/ranking', { params: { type: metric, range } });
 
@@ -358,9 +360,9 @@ export default function Ranking() {
           <Icon name="chevron-back" size={24} color="#FFF" />
         </TouchableOpacity>
 
-        {/* 1. Category Switcher (Honor | Charm | Room) */}
+        {/* 1. Category Switcher (Wealth | Charm | Room) */}
         <View style={styles.categoryPillContainer}>
-          {['Honor', 'Charm', 'Room'].map((cat) => {
+          {['Wealth', 'Charm', 'Room'].map((cat) => {
             const isActive = activeCategory === cat;
             return (
               <TouchableOpacity

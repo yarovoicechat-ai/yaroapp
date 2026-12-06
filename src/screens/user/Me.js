@@ -177,7 +177,12 @@ export default function MeScreen() {
     user?.appFeatures?.coinSeller
   );
 
-  const [appConfig, setAppConfig] = useState({ isFamilyEnabled: true, isCpEnabled: true, isInviteEarnEnabled: false });
+  const [appConfig, setAppConfig] = useState({
+    isFamilyEnabled: true,
+    isCpEnabled: true,
+    isInviteEarnEnabled: false,
+    isOfflineCoinEnabled: true,
+  });
 
   useFocusEffect(
     useCallback(() => {
@@ -189,6 +194,7 @@ export default function MeScreen() {
               isFamilyEnabled: Boolean(res.data.data.isFamilyEnabled),
               isCpEnabled: Boolean(res.data.data.isCpEnabled),
               isInviteEarnEnabled: Boolean(res.data.data.isInviteEarnEnabled),
+              isOfflineCoinEnabled: res.data.data.isOfflineCoinEnabled !== undefined ? Boolean(res.data.data.isOfflineCoinEnabled) : true,
             });
           }
         })
@@ -267,6 +273,16 @@ export default function MeScreen() {
         </View>
       ),
       onPress: () => navigation.navigate('InviteEarn'),
+    }] : []),
+    ...(appConfig.isOfflineCoinEnabled ? [{
+      id: 'offlineCoin',
+      label: 'Offline Coin',
+      icon: (
+        <View style={[styles.serviceIconCircle, { backgroundColor: '#FEF3C7' }]}>
+          <Ionicons name="storefront-outline" size={25} color="#B45309" />
+        </View>
+      ),
+      onPress: () => navigation.navigate('Wallet', { initialTab: 'OfflineCoin' }),
     }] : []),
     {
       id: 'joinAgency',

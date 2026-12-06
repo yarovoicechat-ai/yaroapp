@@ -36,6 +36,7 @@ import DailyCheckinModal from '../../components/party/DailyCheckinModal';
 import RoomLockModal from '../../components/room/RoomLockModal';
 
 const PARTY_BG = require('../../assets/backgraund/party_bg.png');
+const PARTY_MINE_ICON = require('../../assets/icons/party_mine_room.png');
 const RECENT_ROOMS_KEY = '@yaro_recent_party_rooms';
 
 const { width } = Dimensions.get('window');
@@ -737,11 +738,11 @@ export default function PartyScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
-            activeOpacity={0.8}
-            style={styles.iconCircleBtn}
+            activeOpacity={0.85}
+            style={styles.mineRoomIconBtn}
             onPress={handleOpenMineIcon}
           >
-            <Icon name="home" size={18} color="#FFFFFF" />
+            <Image source={PARTY_MINE_ICON} style={styles.mineRoomIconImg} resizeMode="contain" fadeDuration={0} />
           </TouchableOpacity>
         </View>
       </View>
@@ -1304,6 +1305,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
+  },
+  mineRoomIconBtn: {
+    width: 36,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  mineRoomIconImg: {
+    width: 33,
+    height: 33,
   },
   bellUnreadDot: {
     position: 'absolute',

@@ -7,7 +7,7 @@ jest.mock('../sockets', () => ({
   getSocket: jest.fn(() => null),
 }));
 
-import { getResponsivePartyMetrics } from '../screens/user/Party';
+import { getResponsivePartyMetrics, getListRoomDisplayAvatars } from '../screens/user/Party';
 
 describe('Party screen responsive layout metrics', () => {
   it('uses 2 columns and compact spacing on narrow phones (320x640)', () => {
@@ -41,5 +41,31 @@ describe('Party screen responsive layout metrics', () => {
     const wide = getResponsivePartyMetrics(1024, 1366);
     expect(wide.gridColumns).toBe(4);
     expect(wide.cardWidth * 4 + wide.horizontalPad * 2 + wide.gridGap * 3).toBeLessThanOrEqual(1024);
+  });
+});
+
+describe('Party list room card participant avatars', () => {
+  it('returns zero avatars when onlineCount is 0 even if hostAvatar and coverImage exist', () => {
+    const res = getListRoomDisplayAvatars({
+      onlineCount: '0',
+      participantAvatars: ['https://example.com/stale.jpg'],
+      hostAvatar: 'https://example.com/host.jpg',
+      coverImage: 'https://example.com/cover.jpg',
+    });
+    expect(res.onlineNum).toBe(0);
+    expect(res.displayAvatars).toEqual([]);
+    expect(res.showOverflowCountPill).toBe(false);
+  });
+
+  it('caps avatars to actual onlineCount and never appends coverImage as a fake user', () => {
+    const res = getListRoomDisplayAvatars({
+      onlineCount: '1',
+      participantAvatars: [],
+      hostAvatar: 'https://example.com/host.jpg',
+      coverImage: 'https://example.com/cover.jpg',
+    });
+    expect(res.onlineNum).toBe(1);
+    expect(res.displayAvatars).toEqual(['https://example.com/host.jpg']);
+    expect(res.showOverflowCountPill).toBe(false);
   });
 });

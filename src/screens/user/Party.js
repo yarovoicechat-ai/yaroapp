@@ -46,6 +46,31 @@ const RECENT_ROOMS_KEY = '@yaro_recent_party_rooms';
 
 const clampVal = (value, min, max) => Math.min(Math.max(value, min), max);
 
+export const getListRoomDisplayAvatars = (item) => {
+  const onlineNum = Number(item?.onlineCount || 0);
+  if (!Number.isFinite(onlineNum) || onlineNum <= 0) {
+    return { onlineNum: 0, displayAvatars: [], showOverflowCountPill: false };
+  }
+  const rawAvatars = Array.isArray(item?.participantAvatars) ? item.participantAvatars : [];
+  const mergedAvatars = [];
+  const seen = new Set();
+  const candidates = rawAvatars.length > 0 ? rawAvatars : [item?.hostAvatar];
+  candidates.forEach((u) => {
+    const clean = String(u || '').trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      mergedAvatars.push(clean);
+    }
+  });
+  const maxVisibleAvatars = onlineNum > 5 ? 5 : Math.min(onlineNum, 6);
+  const displayAvatars = mergedAvatars.slice(0, maxVisibleAvatars);
+  return {
+    onlineNum,
+    displayAvatars,
+    showOverflowCountPill: onlineNum > 5,
+  };
+};
+
 export const getResponsivePartyMetrics = (rawWidth, rawHeight) => {
   const width = Math.max(300, Number(rawWidth) || 360);
   const height = Math.max(520, Number(rawHeight) || 740);
@@ -1011,20 +1036,7 @@ export default function PartyScreen() {
   );
 
   const renderListRoomCard = ({ item }) => {
-    const rawAvatars = Array.isArray(item?.participantAvatars) ? item.participantAvatars : [];
-    const mergedAvatars = [];
-    const seen = new Set();
-    [...rawAvatars, item?.hostAvatar, item?.coverImage].forEach((u) => {
-      const clean = String(u || '').trim();
-      if (clean && !seen.has(clean)) {
-        seen.add(clean);
-        mergedAvatars.push(clean);
-      }
-    });
-    const onlineNum = Number(item?.onlineCount || 0);
-    const maxVisibleAvatars = onlineNum > 5 ? 5 : 6;
-    const displayAvatars = mergedAvatars.slice(0, maxVisibleAvatars);
-    const showOverflowCountPill = onlineNum > 5;
+    const { onlineNum, displayAvatars, showOverflowCountPill } = getListRoomDisplayAvatars(item);
 
     return (
       <TouchableOpacity
@@ -1062,20 +1074,26 @@ export default function PartyScreen() {
           </View>
 
           <View style={styles.listCardAvatarsRow}>
-            {displayAvatars.map((avatarUrl, idx) => (
-              <Image
-                key={`${getRoomCanonicalKey(item)}-av-${idx}`}
-                source={{ uri: avatarUrl }}
-                style={styles.listParticipantAvatar}
-                resizeMode="cover"
-                fadeDuration={0}
-              />
-            ))}
-            {showOverflowCountPill ? (
-              <View style={styles.listAvatarOverflowCircle}>
-                <Text style={styles.listAvatarOverflowText}>{onlineNum}</Text>
-              </View>
-            ) : null}
+            {displayAvatars.length > 0 ? (
+              <>
+                {displayAvatars.map((avatarUrl, idx) => (
+                  <Image
+                    key={`${getRoomCanonicalKey(item)}-av-${idx}`}
+                    source={{ uri: avatarUrl }}
+                    style={styles.listParticipantAvatar}
+                    resizeMode="cover"
+                    fadeDuration={0}
+                  />
+                ))}
+                {showOverflowCountPill ? (
+                  <View style={styles.listAvatarOverflowCircle}>
+                    <Text style={styles.listAvatarOverflowText}>{onlineNum}</Text>
+                  </View>
+                ) : null}
+              </>
+            ) : (
+              <Text style={styles.listEmptyRoomHint}>No active users</Text>
+            )}
           </View>
         </View>
 
@@ -1094,11 +1112,11 @@ export default function PartyScreen() {
 
           <View style={styles.listEqualizerGroup}>
             <View style={styles.equalizerBars}>
-              <View style={[styles.equalizerBar, { height: 7 }]} />
-              <View style={[styles.equalizerBar, { height: 12 }]} />
-              <View style={[styles.equalizerBar, { height: 9 }]} />
+              <View style={[styles.equalizerBar, onlineNum <= 0 && styles.equalizerBarMuted, { height: 7 }]} />
+              <View style={[styles.equalizerBar, onlineNum <= 0 && styles.equalizerBarMuted, { height: 12 }]} />
+              <View style={[styles.equalizerBar, onlineNum <= 0 && styles.equalizerBarMuted, { height: 9 }]} />
             </View>
-            <Text style={styles.listOnlineCountText}>{item.onlineCount || '0'}</Text>
+            <Text style={styles.listOnlineCountText}>{onlineNum}</Text>
           </View>
         </View>
       </TouchableOpacity>
@@ -1749,6 +1767,11 @@ const styles = StyleSheet.create({
     fontSize: 9.5,
     fontWeight: '800',
   },
+  listEmptyRoomHint: {
+    color: '#94A3B8',
+    fontSize: 11,
+    fontWeight: '600',
+  },
   listCardRightCol: {
     alignItems: 'flex-end',
     justifyContent: 'space-between',
@@ -1787,6 +1810,9 @@ const styles = StyleSheet.create({
     width: 2.6,
     borderRadius: 1.5,
     backgroundColor: '#F59E0B',
+  },
+  equalizerBarMuted: {
+    backgroundColor: '#CBD5E1',
   },
   listOnlineCountText: {
     color: '#64748B',

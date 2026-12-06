@@ -1429,8 +1429,7 @@ export default function VoiceRoomScreen() {
     const unsubWallet = gameBridge.on('WALLET_REFRESH_REQUEST', (payload) => {
       if (typeof payload?.balanceAfter === 'number') {
         updateDiamonds?.(payload.balanceAfter);
-      }
-      if ((typeof payload?.balanceAfter !== 'number' || Number(payload?.winAmount) > 0) && typeof fetchUserProfile === 'function') {
+      } else if (typeof fetchUserProfile === 'function') {
         fetchUserProfile();
       }
     });

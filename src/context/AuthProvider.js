@@ -14,6 +14,7 @@ import { setDynamicDefaultAssets } from '../utils/cosmeticResolver';
 import { syncFCMToken, requestUserPermission } from '../utils/NotificationManager';
 import { AUTH_SESSION_EXPIRED_EVENT, clearAuthSession } from '../utils/authSession';
 import { mergeCanonicalUser } from '../utils/cosmeticResolver';
+import { gameSessionManager } from '../components/game/GameSessionManager';
 
 export const AuthContext = createContext();
 
@@ -54,6 +55,7 @@ export const AuthProvider = ({ children }) => {
   }, [user]);
 
   const warmedImagesRef = useRef(new Set());
+  const lastBalanceEventAtRef = useRef(0);
   const syncEquippedState = useCallback((profile) => {
     // Warm only the equipped previews; never download the entire store at login.
     const assets = [profile?.equippedFrameAsset, profile?.equippedChatBubbleAsset,
@@ -158,11 +160,23 @@ export const AuthProvider = ({ children }) => {
     });
     const balanceSub = DeviceEventEmitter.addListener('user:balance_updated', (data) => {
       if (!data || typeof data !== 'object') return;
+      const eventTs =
+        typeof data.updatedAt === 'number' && !isNaN(data.updatedAt) ? data.updatedAt : 0;
+      if (eventTs > 0 && eventTs < lastBalanceEventAtRef.current) {
+        return;
+      }
+      if (eventTs > 0) {
+        lastBalanceEventAtRef.current = eventTs;
+      }
       const patch = {};
       if (typeof data.diamonds === 'number' && !isNaN(data.diamonds)) {
-        patch.diamonds = data.diamonds;
+        if (gameSessionManager.shouldApplyExternalBalanceUpdate(data.diamonds, eventTs)) {
+          patch.diamonds = data.diamonds;
+        }
       } else if (typeof data.coins === 'number' && !isNaN(data.coins)) {
-        patch.diamonds = data.coins;
+        if (gameSessionManager.shouldApplyExternalBalanceUpdate(data.coins, eventTs)) {
+          patch.diamonds = data.coins;
+        }
       }
       if (typeof data.beans === 'number' && !isNaN(data.beans)) {
         patch.beans = data.beans;
@@ -197,9 +211,18 @@ export const AuthProvider = ({ children }) => {
 
   const fetchUserProfile = useCallback(async () => {
     try {
-      const response = await apiUtil.get('/user/profile');
+      const response = await apiUtil.get('/user/profile', { params: { _t: Date.now() } });
       if (!response?.data?.success) return null;
       const profile = response.data.data?.user || response.data.data;
+      if (
+        profile &&
+        typeof profile.diamonds === 'number' &&
+        userRef.current &&
+        typeof userRef.current.diamonds === 'number' &&
+        !gameSessionManager.shouldApplyExternalBalanceUpdate(profile.diamonds)
+      ) {
+        profile.diamonds = userRef.current.diamonds;
+      }
       return await commitCanonicalUser(profile);
     } catch (error) {
       console.warn('[AUTH] Profile refresh failed:', error?.message);
@@ -268,8 +291,11 @@ export const AuthProvider = ({ children }) => {
 
     const subscription = AppState.addEventListener('change', (nextState) => {
       const socket = getSocket();
-      if (!socket) return;
       if (nextState === 'active') {
+        if (userRef.current) {
+          fetchUserProfile();
+        }
+        if (!socket) return;
         syncFCMToken();
         if (!socket.connected) initSocket();
       }

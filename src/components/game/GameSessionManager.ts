@@ -50,11 +50,58 @@ export class GameSessionManager {
   private appStateSubscription: any = null;
   private bridgeUnsubscribers: (() => void)[] = [];
   private betInFlightCount: number = 0;
+  private payoutInFlightCount: number = 0;
   private nextBetSeq: number = 0;
   private latestCommittedBetSeq: number = 0;
   private launchSeq: number = 0;
   private authoritativeBalance: number | undefined = undefined;
+  private lastWalletCommitAt: number = 0;
+  private lastWalletEventAt: number = 0;
+  private recentWalletTrail: Array<{ balance: number; ts: number }> = [];
   private walletOpQueue: Promise<void> = Promise.resolve();
+
+  private recordCommittedBalance(balance: number, updatedAt?: number): void {
+    const now = Date.now();
+    this.authoritativeBalance = balance;
+    this.lastWalletCommitAt = now;
+    if (typeof updatedAt === 'number' && updatedAt > this.lastWalletEventAt) {
+      this.lastWalletEventAt = updatedAt;
+    }
+    this.recentWalletTrail = this.recentWalletTrail
+      .filter((entry) => now - entry.ts < 20000)
+      .slice(-39);
+    this.recentWalletTrail.push({ balance, ts: now });
+  }
+
+  /**
+   * Guards Cocos WebView & AuthContext against delayed out-of-order Socket.IO
+   * balanceUpdated events or stale /user/profile responses replaying older
+   * balances from recent bets/payouts while still allowing genuine external
+   * balance changes (e.g. admin top-ups or recharge).
+   */
+  public shouldApplyExternalBalanceUpdate(coins: number, updatedAt?: number): boolean {
+    if (typeof coins !== 'number' || isNaN(coins)) return false;
+    if (this.betInFlightCount > 0 || this.payoutInFlightCount > 0) return false;
+    if (
+      typeof updatedAt === 'number' &&
+      updatedAt > 0 &&
+      this.lastWalletEventAt > 0 &&
+      updatedAt < this.lastWalletEventAt
+    ) {
+      return false;
+    }
+    const now = Date.now();
+    if (this.sessionId || now - this.lastWalletCommitAt < 15000) {
+      this.recentWalletTrail = this.recentWalletTrail.filter((entry) => now - entry.ts < 20000);
+      if (typeof this.authoritativeBalance === 'number') {
+        if (coins === this.authoritativeBalance) return true;
+        if (now - this.lastWalletCommitAt < 15000 && this.recentWalletTrail.some((e) => e.balance === coins)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
 
   private enqueueWalletOp(sessionIdSnapshot: string, op: () => Promise<void>): Promise<void> {
     const next = this.walletOpQueue.then(async () => {
@@ -126,8 +173,12 @@ export class GameSessionManager {
       this.currentRoomId = params.roomId;
       this.authoritativeBalance = undefined;
       this.betInFlightCount = 0;
+      this.payoutInFlightCount = 0;
       this.nextBetSeq = 0;
       this.latestCommittedBetSeq = 0;
+      this.lastWalletCommitAt = 0;
+      this.lastWalletEventAt = 0;
+      this.recentWalletTrail = [];
       this.walletOpQueue = Promise.resolve();
       this.setState('CREATING_SESSION');
 
@@ -300,7 +351,7 @@ export class GameSessionManager {
             const balanceAfter = data?.balanceAfter;
             if (typeof balanceAfter === 'number' && mySeq >= this.latestCommittedBetSeq) {
               this.latestCommittedBetSeq = mySeq;
-              this.authoritativeBalance = balanceAfter;
+              this.recordCommittedBalance(balanceAfter, Number(data?.updatedAt) || Date.now());
             }
             const txId = data?.transactionId;
             this.betInFlightCount = Math.max(0, this.betInFlightCount - 1);
@@ -316,9 +367,10 @@ export class GameSessionManager {
             });
 
             // Sync AuthContext/VoiceRoom cleanly once the queued burst finishes
-            if (this.betInFlightCount === 0) {
+            if (this.betInFlightCount === 0 && this.payoutInFlightCount === 0) {
               gameBridge.emit('WALLET_REFRESH_REQUEST', {
                 balanceAfter: this.authoritativeBalance ?? balanceAfter,
+                updatedAt: this.lastWalletCommitAt,
               });
             }
           } else {
@@ -358,6 +410,7 @@ export class GameSessionManager {
       const multiplier = Math.max(1, Number(payload.multiplier) || 1);
       const roundNumber = Number(payload.roundNumber ?? payload.roundId) || 1;
       const idempotencyKey = payload.reqId || `gk_win_${sessionIdSnapshot}_r${roundNumber}_${winAmount}`;
+      this.payoutInFlightCount += 1;
 
       void this.enqueueWalletOp(sessionIdSnapshot, async () => {
         try {
@@ -374,7 +427,7 @@ export class GameSessionManager {
           if (data?.success || res?.status === 200) {
             const balanceAfter = data?.balanceAfter;
             if (typeof balanceAfter === 'number') {
-              this.authoritativeBalance = balanceAfter;
+              this.recordCommittedBalance(balanceAfter, Number(data?.updatedAt) || Date.now());
             }
             const txId = data?.transactionId;
 
@@ -388,10 +441,16 @@ export class GameSessionManager {
             });
 
             // Refresh wallet balance across VoiceRoom and user profile
-            gameBridge.emit('WALLET_REFRESH_REQUEST', { balanceAfter, winAmount });
+            gameBridge.emit('WALLET_REFRESH_REQUEST', {
+              balanceAfter,
+              winAmount,
+              updatedAt: this.lastWalletCommitAt,
+            });
           }
         } catch (err: any) {
           console.error('[GameSessionManager] Payout credit failed:', err?.message);
+        } finally {
+          this.payoutInFlightCount = Math.max(0, this.payoutInFlightCount - 1);
         }
       });
     };
@@ -435,7 +494,7 @@ export class GameSessionManager {
    * Fetch latest live wallet balance from YaroServer and sync both Cocos WebView & AuthContext
    */
   public async syncWalletBalance(): Promise<number | undefined> {
-    if (this.betInFlightCount > 0) return this.authoritativeBalance;
+    if (this.betInFlightCount > 0 || this.payoutInFlightCount > 0) return this.authoritativeBalance;
     try {
       const walletRes = await apiUtil.get?.('/games/wallet');
       const walletData = walletRes?.data?.data || walletRes?.data;
@@ -446,13 +505,16 @@ export class GameSessionManager {
             ? walletData.coins
             : undefined;
       if (typeof liveBalance === 'number' && !isNaN(liveBalance)) {
-        this.authoritativeBalance = liveBalance;
+        this.recordCommittedBalance(liveBalance, Date.now());
         gameBridge.sendToCocos('UPDATE_SETTINGS' as any, {
           action: 'SYNC_BALANCE',
           balance: liveBalance,
           balanceAfter: liveBalance,
         });
-        gameBridge.emit('WALLET_REFRESH_REQUEST', { balanceAfter: liveBalance });
+        gameBridge.emit('WALLET_REFRESH_REQUEST', {
+          balanceAfter: liveBalance,
+          updatedAt: this.lastWalletCommitAt,
+        });
         return liveBalance;
       }
     } catch {}
@@ -500,8 +562,12 @@ export class GameSessionManager {
         this.launchTicket = '';
         this.authoritativeBalance = undefined;
         this.betInFlightCount = 0;
+        this.payoutInFlightCount = 0;
         this.nextBetSeq = 0;
         this.latestCommittedBetSeq = 0;
+        this.lastWalletCommitAt = 0;
+        this.lastWalletEventAt = 0;
+        this.recentWalletTrail = [];
         this.walletOpQueue = Promise.resolve();
         this.setState('ROOM_ACTIVE');
       }

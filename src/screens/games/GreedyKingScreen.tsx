@@ -77,15 +77,17 @@ export const GreedyKingScreen: React.FC<GreedyKingScreenProps> = ({
     const unsubWin = gameBridge.on('ROUND_WIN', (payload: any) => {
       if (typeof payload?.balance === 'number') {
         syncLocalBalance(payload.balance);
+      } else {
+        fetchUserProfile?.();
       }
-      fetchUserProfile?.();
     });
 
     const unsubRefresh = gameBridge.on('WALLET_REFRESH_REQUEST', (payload: any) => {
       if (typeof payload?.balanceAfter === 'number') {
         syncLocalBalance(payload.balanceAfter);
+      } else {
+        fetchUserProfile?.();
       }
-      fetchUserProfile?.();
     });
 
     const unsubRecharge = gameBridge.on('OPEN_RECHARGE', () => {

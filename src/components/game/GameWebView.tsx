@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { gameBridge } from './GameBridge';
+import { gameSessionManager } from './GameSessionManager';
 import { GameLoading } from './GameLoading';
 import { GameError } from './GameError';
 import {
@@ -90,7 +91,12 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
 
   // Sync Coins balance updates into Cocos WebView
   useEffect(() => {
-    if (webViewRef.current && typeof coinsBalance === 'number' && !isNaN(coinsBalance)) {
+    if (
+      webViewRef.current &&
+      typeof coinsBalance === 'number' &&
+      !isNaN(coinsBalance) &&
+      gameSessionManager.shouldApplyExternalBalanceUpdate(coinsBalance)
+    ) {
       webViewRef.current.injectJavaScript(buildCocosBalanceSyncScript(coinsBalance));
     }
   }, [coinsBalance]);

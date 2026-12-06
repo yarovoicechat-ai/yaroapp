@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { gameBridge } from '../game/GameBridge';
+import { gameSessionManager } from '../game/GameSessionManager';
 import { GameLoading } from '../game/GameLoading';
 import { GameError } from '../game/GameError';
 import {
@@ -98,7 +99,12 @@ export const GreedyKingWebView: React.FC<GreedyKingWebViewProps> = ({
 
   // Sync Coins balance updates into Cocos WebView
   useEffect(() => {
-    if (typeof webViewRef.current?.injectJavaScript === 'function' && typeof coinsBalance === 'number' && !isNaN(coinsBalance)) {
+    if (
+      typeof webViewRef.current?.injectJavaScript === 'function' &&
+      typeof coinsBalance === 'number' &&
+      !isNaN(coinsBalance) &&
+      gameSessionManager.shouldApplyExternalBalanceUpdate(coinsBalance)
+    ) {
       webViewRef.current.injectJavaScript(buildCocosBalanceSyncScript(coinsBalance));
     }
   }, [coinsBalance]);

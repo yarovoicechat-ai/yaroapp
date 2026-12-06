@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useContext, useCallback, useRef } from 'react';
 import {
+  AppState,
   View,
   Text,
   StyleSheet,
@@ -25,6 +26,7 @@ import { AuthContext } from '../../context/AuthProvider';
 import { useVoiceRoom, isSameRoom } from '../../context/VoiceRoomContext';
 import { AlertService } from '../../utils/AlertService';
 import { apiUtil } from '../../utils/apiUtil';
+import { getSocket } from '../../sockets';
 import { getUserAvatar } from '../../utils/avatarUtil';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { countries } from '../../constants/countries';
@@ -145,9 +147,11 @@ export default function PartyScreen() {
   const [rooms, setRooms] = useState([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [bannerRefreshTrigger, setBannerRefreshTrigger] = useState(0);
   const [roomsError, setRoomsError] = useState(false);
   const roomFetchSeq = useRef(0);
-  const visibleRooms = selectedCountry
+  const hasLoadedRoomsRef = useRef(false);
+  const countryFilteredRooms = selectedCountry
     ? rooms.filter((room) => {
         const c = String(room?.country || '').trim().toLowerCase();
         const sc = selectedCountry.trim().toLowerCase();
@@ -156,21 +160,55 @@ export default function PartyScreen() {
       })
     : rooms;
 
+  const myCountryName = String(user?.country?.name || user?.country || '').trim().toLowerCase();
+  const followingIds = new Set(
+    Array.isArray(user?.following)
+      ? user.following.map((id) => String(id?._id || id || '').trim()).filter(Boolean)
+      : []
+  );
+
+  const visibleRooms = [...countryFilteredRooms].sort((a, b) => {
+    if (activeTab === 'New') {
+      const ta = new Date(a?.createdAt || a?.updatedAt || 0).getTime() || 0;
+      const tb = new Date(b?.createdAt || b?.updatedAt || 0).getTime() || 0;
+      return tb - ta;
+    }
+    if (activeTab === 'Nearby' && myCountryName) {
+      const aMatch = String(a?.country || '').trim().toLowerCase() === myCountryName ? 1 : 0;
+      const bMatch = String(b?.country || '').trim().toLowerCase() === myCountryName ? 1 : 0;
+      if (aMatch !== bMatch) return bMatch - aMatch;
+    }
+    if (activeTab === 'Follow' && followingIds.size > 0) {
+      const aFollow = followingIds.has(getRoomOwnerKey(a)) ? 1 : 0;
+      const bFollow = followingIds.has(getRoomOwnerKey(b)) ? 1 : 0;
+      if (aFollow !== bFollow) return bFollow - aFollow;
+    }
+    if (activeTab === 'Beauty') {
+      const aBeauty = /beauty|music|chat/i.test(String(a?.category || '')) ? 1 : 0;
+      const bBeauty = /beauty|music|chat/i.test(String(b?.category || '')) ? 1 : 0;
+      if (aBeauty !== bBeauty) return bBeauty - aBeauty;
+    }
+    return 0;
+  });
+
   // Fetch real active rooms from backend
   const fetchRooms = useCallback(async (options = {}) => {
     const requestId = ++roomFetchSeq.current;
     const isSilent = Boolean(options?.silent);
+    const tabParam = options?.tab || activeTab;
     try {
       if (!isSilent) setLoadingRooms(true);
       setRoomsError(false);
       const params = {
         ...(selectedCountry ? { country: selectedCountry } : {}),
+        ...(tabParam ? { tab: tabParam } : {}),
         _t: Date.now(),
       };
       const res = await apiUtil.get('/voice-room/rooms', { params });
       if (requestId !== roomFetchSeq.current) return;
       const list = res.data?.data?.rooms || res.data?.data || [];
       if (Array.isArray(list)) {
+        hasLoadedRoomsRef.current = true;
         setRooms(dedupeRooms([...list]));
       } else {
         setRooms([]);
@@ -180,20 +218,61 @@ export default function PartyScreen() {
       console.log('Error fetching active rooms:', err?.message);
       setRoomsError(true);
     } finally {
-      if (requestId === roomFetchSeq.current && !isSilent) setLoadingRooms(false);
+      if (requestId === roomFetchSeq.current) {
+        if (!isSilent) setLoadingRooms(false);
+      }
     }
-  }, [selectedCountry]);
+  }, [selectedCountry, activeTab]);
 
-  const handleRefreshRooms = useCallback(async () => {
+  const handleRefreshRooms = useCallback(async (options = {}) => {
+    const tabOverride = options?.tab;
     setRefreshing(true);
+    setBannerRefreshTrigger((n) => n + 1);
     try {
-      await fetchRooms({ silent: true });
+      await fetchRooms({ silent: true, tab: tabOverride });
     } finally {
       setRefreshing(false);
     }
   }, [fetchRooms]);
 
-  useFocusEffect(useCallback(() => { fetchRooms(); }, [fetchRooms]));
+  useFocusEffect(useCallback(() => {
+    fetchRooms({ silent: hasLoadedRoomsRef.current });
+    const interval = setInterval(() => {
+      fetchRooms({ silent: true });
+    }, 20000);
+    return () => clearInterval(interval);
+  }, [fetchRooms]));
+
+  useEffect(() => {
+    const unsubTabPress = navigation.addListener('tabPress', () => {
+      if (navigation.isFocused?.()) {
+        handleRefreshRooms();
+      }
+    });
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && navigation.isFocused?.()) {
+        handleRefreshRooms();
+      }
+    });
+    const sock = getSocket?.();
+    const onRoomListChanged = () => {
+      if (navigation.isFocused?.()) {
+        fetchRooms({ silent: true });
+      }
+    };
+    sock?.on?.('room:created', onRoomListChanged);
+    sock?.on?.('room:updated', onRoomListChanged);
+    sock?.on?.('room:closed', onRoomListChanged);
+    sock?.on?.('voiceRoomUpdated', onRoomListChanged);
+    return () => {
+      unsubTabPress?.();
+      appSub?.remove?.();
+      sock?.off?.('room:created', onRoomListChanged);
+      sock?.off?.('room:updated', onRoomListChanged);
+      sock?.off?.('room:closed', onRoomListChanged);
+      sock?.off?.('voiceRoomUpdated', onRoomListChanged);
+    };
+  }, [navigation, handleRefreshRooms, fetchRooms]);
 
   const [lockedRoomTarget, setLockedRoomTarget] = useState(null);
 
@@ -431,7 +510,7 @@ export default function PartyScreen() {
                 key={tab}
                 onPress={() => {
                   setActiveTab(tab);
-                  fetchRooms({ silent: true });
+                  fetchRooms({ silent: true, tab });
                 }}
                 activeOpacity={0.8}
                 style={styles.tabButton}
@@ -549,8 +628,9 @@ export default function PartyScreen() {
     </View>
   );
 
-  const renderRoomCard = ({ item }) => (
+  const renderRoomCard = ({ item, keyProp }) => (
     <TouchableOpacity
+      key={keyProp}
       activeOpacity={0.88}
       style={styles.cardContainer}
       onPress={() => handleRoomCardPress(item)}
@@ -607,6 +687,7 @@ export default function PartyScreen() {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={handleRefreshRooms}
+            progressViewOffset={topSafeInset + 12}
             colors={['#7C3AED', '#EC4899']}
             tintColor="#7C3AED"
           />
@@ -624,7 +705,9 @@ export default function PartyScreen() {
           <ActivityIndicator size="large" color="#7C3AED" style={{ marginVertical: 55 }} />
         ) : visibleRooms.length > 0 ? (
           <View style={styles.roomsGridContainer}>
-            {visibleRooms.slice(0, 4).map((item) => renderRoomCard({ item }))}
+            {visibleRooms.slice(0, 4).map((item, idx) =>
+              renderRoomCard({ item, keyProp: getRoomCanonicalKey(item) || String(item?._id || item?.id || idx) })
+            )}
           </View>
         ) : (
           <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 40, paddingHorizontal: 24, backgroundColor: '#FFFFFF', marginHorizontal: 16, borderRadius: 24, borderWidth: 1, borderColor: '#F1F5F9', elevation: 1 }}>
@@ -682,12 +765,14 @@ export default function PartyScreen() {
         )}
 
         {/* 3. Panel-managed banner after the first four rooms */}
-        <AdminBannerCarousel placement="party" />
+        <AdminBannerCarousel placement="party" refreshTrigger={bannerRefreshTrigger} />
 
         {/* 4. Remaining Rooms Grid (after banner) */}
         {visibleRooms.length > 4 && (
           <View style={styles.roomsGridContainer}>
-            {visibleRooms.slice(4).map((item) => renderRoomCard({ item }))}
+            {visibleRooms.slice(4).map((item, idx) =>
+              renderRoomCard({ item, keyProp: getRoomCanonicalKey(item) || String(item?._id || item?.id || (idx + 4)) })
+            )}
           </View>
         )}
       </ScrollView>

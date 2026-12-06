@@ -31,7 +31,7 @@ const normalizeBanner = (item, index) => {
   return { ...item, id: String(item?._id || item?.id || `banner-${index}`), image };
 };
 
-export default function AdminBannerCarousel({ placement }) {
+export default function AdminBannerCarousel({ placement, refreshTrigger = 0 }) {
   const navigation = useNavigation();
   const { user } = useContext(AuthContext) || {};
   const { enterRoom } = useVoiceRoom ? useVoiceRoom() : { enterRoom: () => {} };
@@ -50,13 +50,15 @@ export default function AdminBannerCarousel({ placement }) {
     const requestId = ++fetchId.current;
     try {
       const endpoints = __DEV__
-        ? [`${LIVE_BANNERS_URL}?placement=${placement}`, `/public/banners?placement=${placement}`]
-        : [`/public/banners?placement=${placement}`];
+        ? [LIVE_BANNERS_URL, '/public/banners']
+        : ['/public/banners'];
       let response = null;
       let lastError = null;
       for (const endpoint of endpoints) {
         try {
-          response = await apiPublic.get(endpoint);
+          response = await apiPublic.get(endpoint, {
+            params: { placement, _t: Date.now() },
+          });
           break;
         } catch (error) {
           lastError = error;
@@ -105,6 +107,12 @@ export default function AdminBannerCarousel({ placement }) {
       clearInterval(slideInterval);
     };
   }, [fetchBanners]));
+
+  useEffect(() => {
+    if (refreshTrigger > 0) {
+      fetchBanners();
+    }
+  }, [refreshTrigger, fetchBanners]);
 
   const openBanner = async (banner) => {
     // Check if banner is for Customer Support / Help & Support / Official Room 1000000086

@@ -585,6 +585,69 @@ describe('Greedy King Integration Test Suite', () => {
       const betCallsAfterRelease = postCalls.filter(c => c.url.endsWith('/bet'));
       expect(betCallsAfterRelease).toHaveLength(2);
       expect(betCallsAfterRelease[1].body.betTarget).toBe('lemon');
+
+      await gameSessionManager.exitGame();
+    });
+
+    it('blocks delayed stale balance echoes after payout while allowing genuine external top-ups', async () => {
+      const eventNow = Date.now() + 5000;
+      apiUtil.post.mockImplementation((url) => {
+        if (url === '/games/session/ticket') {
+          return Promise.resolve({
+            data: {
+              success: true,
+              data: {
+                sessionId: 'sess_stale_1',
+                ticket: 'tk_stale_1',
+                gameUrl: 'https://games.yaroapp.in/greedy-king/',
+                diamonds: 1000,
+              },
+            },
+          });
+        }
+        if (url.endsWith('/bet')) {
+          return Promise.resolve({
+            status: 200,
+            data: { success: true, data: { balanceAfter: 900, transactionId: 'tx_b1', updatedAt: eventNow - 200 } },
+          });
+        }
+        if (url.endsWith('/payout')) {
+          return Promise.resolve({
+            status: 200,
+            data: { success: true, data: { balanceAfter: 1900, transactionId: 'tx_p1', updatedAt: eventNow } },
+          });
+        }
+        return Promise.resolve({ status: 200, data: { success: true } });
+      });
+
+      await gameSessionManager.launchGame({
+        game: {
+          id: 'greedy-king',
+          gameId: 'greedy-king',
+          title: 'Greedy King',
+          gameUrl: 'https://games.yaroapp.in/greedy-king/',
+        },
+        roomId: 'room_stale',
+        currentUser: { id: 'u_stale', diamonds: 1000 },
+      });
+
+      gameBridge.emit('BET_REQUEST', { spotId: 'burger', amount: 100, reqId: 'st_1' });
+      gameBridge.emit('WIN_PAYOUT', { spotId: 'burger', multiplier: 10, winAmount: 1000, roundNumber: 42 });
+      await new Promise(resolve => setTimeout(resolve, 30));
+
+      // Stale bet balance arriving after PAYOUT_CONFIRMED (1900) must be rejected
+      expect(gameSessionManager.shouldApplyExternalBalanceUpdate(900)).toBe(false);
+      expect(gameSessionManager.shouldApplyExternalBalanceUpdate(1900)).toBe(true);
+      // Stale socket timestamp must be rejected even for another balance
+      expect(gameSessionManager.shouldApplyExternalBalanceUpdate(5000, eventNow - 50)).toBe(false);
+      // Genuine admin top-up with newer timestamp passes through immediately
+      expect(gameSessionManager.shouldApplyExternalBalanceUpdate(51900, eventNow + 100)).toBe(true);
+
+      const { buildGameWebViewInitScript } = require('../components/game/gameWebViewScript');
+      const script = buildGameWebViewInitScript({ isGreedyKing: true });
+      expect(script).toContain('window.__YARO_PENDING_WIN__');
+
+      await gameSessionManager.exitGame();
     });
   });
 });

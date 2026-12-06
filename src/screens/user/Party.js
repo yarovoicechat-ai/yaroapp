@@ -896,6 +896,62 @@ export default function PartyScreen() {
     </View>
   );
 
+  const renderRoomCard = ({ item, keyProp }) => (
+    <TouchableOpacity
+      key={keyProp}
+      activeOpacity={0.88}
+      style={[
+        styles.cardContainer,
+        isCompactGrid && styles.cardContainerCompact,
+      ]}
+      onPress={() => handleRoomCardPress(item)}
+    >
+      <Image source={{ uri: item.coverImage }} style={styles.cardCoverImg} resizeMode="cover" fadeDuration={0} />
+
+      {/* Bottom Gradient overlay */}
+      <LinearGradient
+        colors={['transparent', 'rgba(0, 0, 0, 0.35)', 'rgba(0, 0, 0, 0.86)']}
+        style={StyleSheet.absoluteFillObject}
+      />
+
+      {/* Top Left: Online Status Dot */}
+      <View style={styles.onlineDotOverlay}>
+        <View style={styles.greenDotInner} />
+      </View>
+
+      {/* Top Left-Next Official Badge when Official Pinned */}
+      {item.isOfficialPinned ? (
+        <View style={styles.officialCardBadge}>
+          <Text style={styles.officialCardBadgeText}>👑 Official</Text>
+        </View>
+      ) : null}
+
+      {/* Bottom Information Overlay */}
+      <View style={styles.cardBottomOverlay}>
+        <Text style={styles.roomStatusTitle} numberOfLines={1}>
+          {item.title}
+        </Text>
+
+        <View style={styles.cardFooterRow}>
+          <Text style={styles.flagIconText}>
+            {typeof item.flag === 'string'
+              ? item.flag
+              : (item.flag && typeof item.flag === 'object'
+                  ? item.flag.flag || item.flag.name || '🇮🇳'
+                  : (typeof item.country === 'object'
+                      ? item.country?.flag || item.country?.name || '🇮🇳'
+                      : (typeof item.country === 'string' && item.country ? item.country : '🇮🇳')))}
+          </Text>
+
+          <View style={styles.listenersGroup}>
+            <Text style={{ fontSize: 11, marginRight: 2 }}>🔥</Text>
+            <Text style={styles.listenerValText}>{item.onlineCount}</Text>
+          </View>
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+
   return (
     <ScreenBackgroundView style={styles.screenRoot}>
       {isFocused ? (
@@ -1441,6 +1497,22 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.92)',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  officialCardBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: 'rgba(109, 40, 217, 0.88)',
+    borderRadius: 10,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(253, 224, 71, 0.65)',
+  },
+  officialCardBadgeText: {
+    color: '#FEF08A',
+    fontSize: 9.5,
+    fontWeight: '800',
   },
   greenDotInner: {
     width: 10,

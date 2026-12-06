@@ -537,7 +537,7 @@ const Wallet = ({ route } = {}) => {
       <View style={styles.tabBar}>
         {renderTabButton('Coins', 'Coins', 'monetization-on', '#F59E0B')}
         {renderTabButton('Beans', 'Beans', 'grain', '#10B981')}
-        {isOfflineCoinEnabled ? renderTabButton('OfflineCoin', 'Offline Coin', 'storefront', '#8B5CF6') : null}
+        {isOfflineCoinEnabled ? renderTabButton('OfflineCoin', 'Offline Coin', 'storefront', '#FDE047') : null}
       </View>
 
       {loading && !purchasingPackId && (
@@ -700,7 +700,7 @@ const Wallet = ({ route } = {}) => {
               </Text>
             </View>
           </View>
-        ) : (
+        ) : activeTab === 'Beans' ? (
           <View style={styles.tabBody}>
             <EconomyEarnings />
             {/* Beans Balance Card */}
@@ -943,7 +943,7 @@ const Wallet = ({ route } = {}) => {
               <Text style={styles.bottomLockText}>Your transactions are safe and secure with us.</Text>
             </View>
           </View>
-        )}
+        ) : null}
 
         {activeTab === 'OfflineCoin' && isOfflineCoinEnabled && (
           <View style={styles.tabBody}>

@@ -25,6 +25,8 @@ class MainActivity : ReactActivity() {
     // authentication surfaces. Screen-level safe-area padding keeps controls
     // clear of system icons without Android reserving a second header strip.
     WindowCompat.setDecorFitsSystemWindows(window, false)
+    window.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS)
+    window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
     window.statusBarColor = Color.TRANSPARENT
     window.navigationBarColor = Color.TRANSPARENT
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

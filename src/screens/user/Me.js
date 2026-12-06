@@ -20,7 +20,7 @@ import {
 
 const meDiamondCardBg = require('../../assets/card/me_diamond_card_bg.png');
 const meBeansCardBg = require('../../assets/card/me_beans_card_bg.png');
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useNavigation, useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAppTopSafeInset, getTabScreenBottomPadding } from '../../utils/safeAreaUtils';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -45,6 +45,7 @@ export default function MeScreen() {
   const topSafeInset = getAppTopSafeInset(insets.top);
   const bottomTabBarPadding = getTabScreenBottomPadding(insets.bottom);
   const navigation = useNavigation();
+  const isFocused = useIsFocused();
   const { t } = useTranslation();
   const { user, fetchUserProfile, logout, loading, equippedFrame } = useContext(AuthContext);
   const [logoutLoading, setLogoutLoading] = useState(false);
@@ -122,7 +123,7 @@ export default function MeScreen() {
   if (loading) {
     return (
       <View style={[styles.screenContainer, { justifyContent: 'center', alignItems: 'center' }]}>
-        <StatusBar translucent backgroundColor="transparent" barStyle="dark-content" animated />
+        {isFocused ? <StatusBar translucent backgroundColor="transparent" barStyle="dark-content" animated /> : null}
         <ActivityIndicator size="large" color="#7C3AED" />
         <Text style={styles.loaderText}>Loading profile...</Text>
       </View>
@@ -482,7 +483,7 @@ export default function MeScreen() {
 
   return (
     <View style={styles.screenContainer}>
-      <StatusBar translucent backgroundColor="transparent" barStyle="dark-content" animated />
+      {isFocused ? <StatusBar translucent backgroundColor="transparent" barStyle="dark-content" animated /> : null}
 
       <ScrollView
         contentContainerStyle={[

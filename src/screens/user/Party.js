@@ -9,6 +9,7 @@ import {
   Image,
   ImageBackground,
   Dimensions,
+  Modal,
   RefreshControl,
   View as ScreenBackgroundView,
   StatusBar as ScreenBackgroundStatusBar,
@@ -19,7 +20,7 @@ import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAppTopSafeInset, getTabScreenBottomPadding } from '../../utils/safeAreaUtils';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { useNavigation, useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { AuthContext } from '../../context/AuthProvider';
 import { useVoiceRoom, isSameRoom } from '../../context/VoiceRoomContext';
 import { AlertService } from '../../utils/AlertService';
@@ -68,26 +69,19 @@ const QUICK_CATEGORIES = [
     iconName: 'crown-circle',
     iconColor: '#FEF9C3',
   },
-  {
-    key: 'games',
-    label: 'Games',
-    colors: ['#818CF8', '#6366F1', '#4338CA'],
-    iconSet: 'ion',
-    iconName: 'game-controller',
-    iconColor: '#EDE9FE',
-  },
-  {
-    key: 'music',
-    label: 'Music',
-    colors: ['#C084FC', '#9333EA', '#581C87'],
-    iconSet: 'ion',
-    iconName: 'musical-notes',
-    iconColor: '#F5F3FF',
-  },
+];
+
+const MINE_ROOM_CATEGORIES = [
+  { tag: 'Chat 💬', title: 'Chat', subtitle: 'Hangout & voice chat', icon: 'chatbubbles', colors: ['#8B5CF6', '#6D28D9'] },
+  { tag: 'Music 🎵', title: 'Music', subtitle: 'Singing, DJ & songs', icon: 'musical-notes', colors: ['#EC4899', '#BE185D'] },
+  { tag: 'Dating 💖', title: 'Dating', subtitle: 'Meet friends & match', icon: 'heart', colors: ['#F43F5E', '#E11D48'] },
+  { tag: 'Gaming 🎮', title: 'Gaming', subtitle: 'Games & room fun', icon: 'game-controller', colors: ['#6366F1', '#4338CA'] },
+  { tag: 'Chill ☕', title: 'Chill', subtitle: 'Late night vibe & relax', icon: 'cafe', colors: ['#0EA5E9', '#0369A1'] },
 ];
 
 const SUB_FILTER_CHIPS = [
   { id: 'all', label: 'All', emoji: '' },
+  { id: 'official', label: 'Official', emoji: '👑' },
   { id: 'hot', label: 'Hot', emoji: '🔥' },
   { id: 'recent', label: 'Recent', emoji: '🕒' },
   { id: 'favourites', label: 'Favourites', emoji: '🩷' },
@@ -144,6 +138,7 @@ const POPULAR_COUNTRY_CHIPS = [
 
 export default function PartyScreen() {
   const navigation = useNavigation();
+  const isFocused = useIsFocused();
   const insets = useSafeAreaInsets();
   const topSafeInset = getAppTopSafeInset(insets.top);
   const bottomTabBarPadding = getTabScreenBottomPadding(insets.bottom);
@@ -153,11 +148,12 @@ export default function PartyScreen() {
   const [activeTab, setActiveTab] = useState('Explore');
   const [selectedCountry, setSelectedCountry] = useState('');
   const [subFilter, setSubFilter] = useState('all');
-  const [musicOnly, setMusicOnly] = useState(false);
   const [isCompactGrid, setIsCompactGrid] = useState(false);
   const [recentRoomIds, setRecentRoomIds] = useState([]);
   const [countryPickerVisible, setCountryPickerVisible] = useState(false);
   const [countrySearch, setCountrySearch] = useState('');
+  const [mineCategoryModalVisible, setMineCategoryModalVisible] = useState(false);
+  const [openingMineCategory, setOpeningMineCategory] = useState(null);
 
   useEffect(() => {
     AsyncStorage.getItem(RECENT_ROOMS_KEY)
@@ -245,11 +241,9 @@ export default function PartyScreen() {
         })
       : [...rooms];
 
-    if (musicOnly) {
-      list = list.filter((r) => /music|song|sing|dj|audio/i.test(`${r?.category || ''} ${r?.title || ''}`));
-    }
-
-    if (subFilter === 'protected') {
+    if (subFilter === 'official') {
+      list = list.filter((r) => Boolean(r?.isOfficialPinned));
+    } else if (subFilter === 'protected') {
       list = list.filter((r) => Boolean(r?.isLocked || r?.hasPin || /private\s*\(pin\)/i.test(r?.mode || '')));
     } else if (subFilter === 'favourites' && followingIds.size > 0) {
       const favs = list.filter((r) => followingIds.has(getRoomOwnerKey(r)));
@@ -266,6 +260,11 @@ export default function PartyScreen() {
     }
 
     return [...list].sort((a, b) => {
+      if (subFilter === 'official') {
+        const ta = new Date(a?.officialPinnedAt || a?.pinnedAt || 0).getTime() || 0;
+        const tb = new Date(b?.officialPinnedAt || b?.pinnedAt || 0).getTime() || 0;
+        if (ta !== tb) return tb - ta;
+      }
       if (subFilter === 'hot') {
         const oa = Number(a?.onlineCount || 0);
         const ob = Number(b?.onlineCount || 0);
@@ -293,7 +292,7 @@ export default function PartyScreen() {
       }
       return 0;
     });
-  }, [rooms, selectedCountry, musicOnly, subFilter, followingIds, recentRoomIds, activeTab, myCountryName]);
+  }, [rooms, selectedCountry, subFilter, followingIds, recentRoomIds, activeTab, myCountryName]);
 
   // Fetch real active rooms from backend
   const fetchRooms = useCallback(async (options = {}) => {
@@ -340,6 +339,10 @@ export default function PartyScreen() {
   }, [fetchRooms]);
 
   useFocusEffect(useCallback(() => {
+    ScreenBackgroundStatusBar.setTranslucent?.(true);
+    ScreenBackgroundStatusBar.setBackgroundColor?.('transparent', false);
+    ScreenBackgroundStatusBar.setBarStyle?.('light-content', true);
+
     const now = Date.now();
     if (!hasLoadedRoomsRef.current || now - lastFocusFetchRef.current > 8000) {
       lastFocusFetchRef.current = now;
@@ -606,6 +609,77 @@ export default function PartyScreen() {
     await launchRoomWithConfig(config);
   };
 
+  const handleOpenMineIcon = () => {
+    if (user?.role === 'host') {
+      const canRoom = user?.canRoomHost !== false && (!Array.isArray(user?.hostTypes) || user.hostTypes.length === 0 || user.hostTypes.includes('room'));
+      if (!canRoom) {
+        AlertService.show(
+          'Room Hosting Not Enabled',
+          'Your host account is configured for 1-on-1 calls only. Please contact admin to enable Room Hosting permissions.',
+          'info'
+        );
+        return;
+      }
+    }
+    setMineCategoryModalVisible(true);
+  };
+
+  const handleSelectMineCategory = async (categoryTag) => {
+    const myUserId = String(user?.userId || user?.meethiId || user?._id || user?.id || '');
+    if (!myUserId) {
+      AlertService.show('Room unavailable', 'Could not identify your account.', 'error');
+      return;
+    }
+    setOpeningMineCategory(categoryTag);
+    try {
+      let baseConfig = {
+        title: user?.name ? `${user.name}'s Party Club 🎶` : 'My Voice Party 🎵',
+        about: 'Welcome everyone! Jump on a seat, chat, send gifts & enjoy!',
+        coverImage: user?.avatar || user?.image || 'https://api.yaroapp.in/uploads/avatars/female_default.webp',
+        mode: 'Public',
+        seatCount: 8,
+        category: categoryTag,
+      };
+
+      try {
+        const res = await apiUtil.get('/voice-room/my-room');
+        if (res.data?.success && res.data?.data?.exists && res.data?.data?.room) {
+          baseConfig = { ...baseConfig, ...res.data.data.room, category: categoryTag };
+        }
+      } catch (_) {}
+
+      const syncRes = await apiUtil.post('/voice-room/my-room', {
+        title: baseConfig.title,
+        about: baseConfig.about || '',
+        coverImage: baseConfig.coverImage,
+        category: categoryTag,
+        mode: baseConfig.mode || 'Public',
+        seatCount: baseConfig.seatCount || 8,
+        isLocked: Boolean(baseConfig.isLocked || /private\s*\(pin\)/i.test(baseConfig.mode || '')),
+        hasPin: Boolean(baseConfig.hasPin),
+      });
+
+      const finalRoom = syncRes.data?.success && syncRes.data?.data
+        ? (syncRes.data.data.room || syncRes.data.data)
+        : baseConfig;
+
+      setMineCategoryModalVisible(false);
+      await launchRoomWithConfig({ ...finalRoom, category: categoryTag });
+    } catch (e) {
+      setMineCategoryModalVisible(false);
+      await launchRoomWithConfig({
+        title: user?.name ? `${user.name}'s Party Club 🎶` : 'My Voice Party 🎵',
+        about: 'Welcome everyone! Jump on a seat, chat, send gifts & enjoy!',
+        coverImage: user?.avatar || user?.image || 'https://api.yaroapp.in/uploads/avatars/female_default.webp',
+        category: categoryTag,
+        mode: 'Public',
+        seatCount: 8,
+      });
+    } finally {
+      setOpeningMineCategory(null);
+    }
+  };
+
   const handleQuickCategoryPress = (key) => {
     if (key === 'wealth') {
       navigation.navigate('Ranking', { initialCategory: 'Honor' });
@@ -617,14 +691,6 @@ export default function PartyScreen() {
     }
     if (key === 'room') {
       navigation.navigate('Ranking', { initialCategory: 'Room' });
-      return;
-    }
-    if (key === 'games') {
-      navigation.navigate('GreedyKing');
-      return;
-    }
-    if (key === 'music') {
-      setMusicOnly((prev) => !prev);
     }
   };
 
@@ -660,7 +726,7 @@ export default function PartyScreen() {
           })}
         </View>
 
-        {/* Right Action Icons: Search & Notifications Bell */}
+        {/* Right Action Icons: Search & Mine / Home Room */}
         <View style={styles.rightIconsGroup}>
           <TouchableOpacity
             activeOpacity={0.8}
@@ -673,10 +739,9 @@ export default function PartyScreen() {
           <TouchableOpacity
             activeOpacity={0.8}
             style={styles.iconCircleBtn}
-            onPress={() => navigation.navigate('Notifications')}
+            onPress={handleOpenMineIcon}
           >
-            <Icon name="notifications-outline" size={19} color="#FFFFFF" />
-            <View style={styles.bellUnreadDot} />
+            <Icon name="home" size={18} color="#FFFFFF" />
           </TouchableOpacity>
         </View>
       </View>
@@ -731,35 +796,19 @@ export default function PartyScreen() {
         })}
       </ScrollView>
 
-      {/* Selected Country / Music Active Filter Badge */}
-      {(selectedCountry || musicOnly) ? (
+      {/* Selected Country Active Filter Badge */}
+      {selectedCountry ? (
         <View style={{ marginHorizontal: 14, marginBottom: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            {selectedCountry ? (
-              <TouchableOpacity
-                onPress={() => setSelectedCountry('')}
-                style={styles.activeFilterTag}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.activeFilterTagText}>
-                  Filtering: {selectedCountry}
-                </Text>
-                <Icon name="close-circle" size={14} color="#6D28D9" style={{ marginLeft: 5 }} />
-              </TouchableOpacity>
-            ) : null}
-            {musicOnly ? (
-              <TouchableOpacity
-                onPress={() => setMusicOnly(false)}
-                style={styles.activeFilterTag}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.activeFilterTagText}>
-                  🎵 Music Rooms
-                </Text>
-                <Icon name="close-circle" size={14} color="#6D28D9" style={{ marginLeft: 5 }} />
-              </TouchableOpacity>
-            ) : null}
-          </View>
+          <TouchableOpacity
+            onPress={() => setSelectedCountry('')}
+            style={styles.activeFilterTag}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.activeFilterTagText}>
+              Filtering: {selectedCountry}
+            </Text>
+            <Icon name="close-circle" size={14} color="#6D28D9" style={{ marginLeft: 5 }} />
+          </TouchableOpacity>
           <Text style={{ color: '#475569', fontSize: 11, fontWeight: '700' }}>
             {visibleRooms.length} room{visibleRooms.length === 1 ? '' : 's'} live
           </Text>
@@ -770,39 +819,33 @@ export default function PartyScreen() {
 
   const renderQuickCategoryRow = () => (
     <View style={styles.quickCategoryRow}>
-      {QUICK_CATEGORIES.map((cat) => {
-        const isMusicActive = cat.key === 'music' && musicOnly;
-        return (
-          <TouchableOpacity
-            key={cat.key}
-            activeOpacity={0.86}
-            onPress={() => handleQuickCategoryPress(cat.key)}
-            style={[
-              styles.quickCategoryCard,
-              isMusicActive && styles.quickCategoryCardActive,
-            ]}
-          >
-            <LinearGradient
-              colors={cat.colors}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 0.4, y: 1 }}
-              style={StyleSheet.absoluteFillObject}
-            />
-            <View style={styles.quickCategoryIconWrap}>
-              {cat.iconSet === 'mci' ? (
-                <MaterialCommunityIcons name={cat.iconName} size={23} color={cat.iconColor} />
-              ) : (
-                <Icon name={cat.iconName} size={22} color={cat.iconColor} />
-              )}
-            </View>
-            <View style={styles.quickCategoryLabelBar}>
-              <Text style={styles.quickCategoryLabel} numberOfLines={1}>
-                {cat.label}
-              </Text>
-            </View>
-          </TouchableOpacity>
-        );
-      })}
+      {QUICK_CATEGORIES.map((cat) => (
+        <TouchableOpacity
+          key={cat.key}
+          activeOpacity={0.86}
+          onPress={() => handleQuickCategoryPress(cat.key)}
+          style={styles.quickCategoryCard}
+        >
+          <LinearGradient
+            colors={cat.colors}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0.4, y: 1 }}
+            style={StyleSheet.absoluteFillObject}
+          />
+          <View style={styles.quickCategoryIconWrap}>
+            {cat.iconSet === 'mci' ? (
+              <MaterialCommunityIcons name={cat.iconName} size={24} color={cat.iconColor} />
+            ) : (
+              <Icon name={cat.iconName} size={23} color={cat.iconColor} />
+            )}
+          </View>
+          <View style={styles.quickCategoryLabelBar}>
+            <Text style={styles.quickCategoryLabel} numberOfLines={1}>
+              {cat.label}
+            </Text>
+          </View>
+        </TouchableOpacity>
+      ))}
     </View>
   );
 
@@ -853,103 +896,11 @@ export default function PartyScreen() {
     </View>
   );
 
-  const renderBottomGamePromoBanner = () => (
-    <View style={styles.bottomPromoContainer}>
-      <TouchableOpacity
-        activeOpacity={0.9}
-        onPress={() => navigation.navigate('GreedyKing')}
-        style={styles.bottomPromoCard}
-      >
-        <LinearGradient
-          colors={['#2E1065', '#6D28D9', '#A21CAF']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0.7 }}
-          style={StyleSheet.absoluteFillObject}
-        />
-        <View style={styles.bottomPromoLeft}>
-          <View style={styles.bottomPromoTag}>
-            <MaterialCommunityIcons name="crown" size={13} color="#FDE047" />
-            <Text style={styles.bottomPromoTagText}>YARO GAMES</Text>
-          </View>
-          <Text style={styles.bottomPromoTitle} numberOfLines={1}>
-            Greedy King Arena
-          </Text>
-          <Text style={styles.bottomPromoSub} numberOfLines={1}>
-            Spin & Win up to 45x Rewards
-          </Text>
-        </View>
-        <LinearGradient
-          colors={['#FDE047', '#F59E0B']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.bottomPromoCta}
-        >
-          <Icon name="game-controller" size={16} color="#451A03" />
-          <Text style={styles.bottomPromoCtaText}>Play</Text>
-        </LinearGradient>
-      </TouchableOpacity>
-      <View style={styles.bottomPromoDotsRow}>
-        <View style={[styles.bottomPromoDot, styles.bottomPromoDotActive]} />
-        <View style={styles.bottomPromoDot} />
-        <View style={styles.bottomPromoDot} />
-      </View>
-    </View>
-  );
-
-  const renderRoomCard = ({ item, keyProp }) => (
-    <TouchableOpacity
-      key={keyProp}
-      activeOpacity={0.88}
-      style={[
-        styles.cardContainer,
-        isCompactGrid && styles.cardContainerCompact,
-      ]}
-      onPress={() => handleRoomCardPress(item)}
-    >
-      <Image source={{ uri: item.coverImage }} style={styles.cardCoverImg} resizeMode="cover" fadeDuration={0} />
-      
-      {/* Bottom Gradient overlay */}
-      <LinearGradient
-        colors={['transparent', 'rgba(0, 0, 0, 0.35)', 'rgba(0, 0, 0, 0.86)']}
-        style={StyleSheet.absoluteFillObject}
-      />
-
-      {/* Top Left: Online Status Dot */}
-      <View style={styles.onlineDotOverlay}>
-        <View style={styles.greenDotInner} />
-      </View>
-
-      {/* Bottom Information Overlay */}
-      <View style={styles.cardBottomOverlay}>
-        {/* Title / Status */}
-        <Text style={styles.roomStatusTitle} numberOfLines={1}>
-          {item.title}
-        </Text>
-
-        {/* Bottom Row: Flag on Left, Listener Count on Right */}
-        <View style={styles.cardFooterRow}>
-          <Text style={styles.flagIconText}>
-            {typeof item.flag === 'string'
-              ? item.flag
-              : (item.flag && typeof item.flag === 'object'
-                  ? item.flag.flag || item.flag.name || '🇮🇳'
-                  : (typeof item.country === 'object'
-                      ? item.country?.flag || item.country?.name || '🇮🇳'
-                      : (typeof item.country === 'string' && item.country ? item.country : '🇮🇳')))}
-          </Text>
-
-          <View style={styles.listenersGroup}>
-            <Text style={{ fontSize: 11, marginRight: 2 }}>🔥</Text>
-            <Text style={styles.listenerValText}>{item.onlineCount}</Text>
-          </View>
-        </View>
-      </View>
-    </TouchableOpacity>
-  );
-
   return (
     <ScreenBackgroundView style={styles.screenRoot}>
-      <ScreenBackgroundStatusBar translucent backgroundColor="transparent" barStyle="light-content" animated />
+      {isFocused ? (
+        <ScreenBackgroundStatusBar translucent backgroundColor="transparent" barStyle="light-content" animated />
+      ) : null}
       <ImageBackground source={PARTY_BG} style={StyleSheet.absoluteFillObject} resizeMode="cover" fadeDuration={0} />
 
       <ScrollView
@@ -965,42 +916,46 @@ export default function PartyScreen() {
         }
         contentContainerStyle={[
           styles.listContentContainer,
-          { paddingBottom: bottomTabBarPadding + 68 },
+          { paddingBottom: bottomTabBarPadding + 20 },
         ]}
       >
         {/* 1. Top Nav Tabs & Country Filter Chips */}
         {renderTopNavAndFilters()}
 
-        {/* 2. Hero Panel-Managed Banner */}
-        <AdminBannerCarousel placement="party" refreshTrigger={bannerRefreshTrigger} compactHero />
+        {/* 2. Hero Panel-Managed Banner (slides right-to-left, no bottom dots) */}
+        <AdminBannerCarousel placement="party" refreshTrigger={bannerRefreshTrigger} compactHero showDots={false} />
 
-        {/* 3. Colorful Quick Category Tiles (Wealth, Charm, Room, Games, Music) */}
+        {/* 3. Colorful Quick Category Tiles (Wealth, Charm, Room) */}
         {renderQuickCategoryRow()}
 
-        {/* 4. Sub-Filter Chips Row + Grid Toggle */}
+        {/* 4. Sub-Filter Chips Row (includes Official) + Grid Toggle */}
         {renderSubFilterRow()}
 
-        {/* 5. First 4 Rooms Grid */}
+        {/* 5. Continuous Rooms Grid */}
         {loadingRooms && rooms.length === 0 ? (
           <ActivityIndicator size="large" color="#7C3AED" style={{ marginVertical: 55 }} />
         ) : visibleRooms.length > 0 ? (
           <View style={styles.roomsGridContainer}>
-            {visibleRooms.slice(0, 4).map((item, idx) =>
+            {visibleRooms.map((item, idx) =>
               renderRoomCard({ item, keyProp: getRoomCanonicalKey(item) || String(item?._id || item?.id || idx) })
             )}
           </View>
         ) : (
           <View style={styles.emptyStateCard}>
             <Text style={{ fontSize: 42, marginBottom: 8 }}>
-              {selectedCountry ? (countries.find(c => c.name.toLowerCase() === selectedCountry.toLowerCase())?.flag || '🌍') : '🎙️'}
+              {subFilter === 'official'
+                ? '👑'
+                : selectedCountry
+                  ? (countries.find(c => c.name.toLowerCase() === selectedCountry.toLowerCase())?.flag || '🌍')
+                  : '🎙️'}
             </Text>
             <Text style={styles.emptyStateTitle}>
               {roomsError
                 ? 'Could Not Load Rooms'
-                : subFilter === 'protected'
-                  ? 'No Protected Rooms Live'
-                  : musicOnly
-                    ? 'No Music Rooms Live Right Now'
+                : subFilter === 'official'
+                  ? 'No Official Pinned Rooms'
+                  : subFilter === 'protected'
+                    ? 'No Protected Rooms Live'
                     : selectedCountry
                       ? `No Active Rooms in ${selectedCountry}`
                       : 'No Active Voice Rooms'}
@@ -1008,27 +963,30 @@ export default function PartyScreen() {
             <Text style={styles.emptyStateSub}>
               {roomsError
                 ? 'Check your internet connection and try again.'
-                : selectedCountry
-                  ? `Be the first host to start a party in ${selectedCountry}! Invite friends and talk.`
-                  : 'Start your own voice room now and meet amazing people!'}
+                : subFilter === 'official'
+                  ? 'Only rooms pinned as Official from the Admin Panel appear here.'
+                  : selectedCountry
+                    ? `Be the first host to start a party in ${selectedCountry}! Invite friends and talk.`
+                    : 'Start your own voice room now and meet amazing people!'}
             </Text>
 
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
-              <TouchableOpacity
-                onPress={handleOpenGoLive}
-                style={styles.emptyPrimaryBtn}
-                activeOpacity={0.85}
-              >
-                <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>
-                  Start {selectedCountry ? `${selectedCountry} ` : ''}Party 🚀
-                </Text>
-              </TouchableOpacity>
+              {subFilter !== 'official' ? (
+                <TouchableOpacity
+                  onPress={handleOpenMineIcon}
+                  style={styles.emptyPrimaryBtn}
+                  activeOpacity={0.85}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>
+                    Open My Room 🚀
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
 
-              {(selectedCountry || musicOnly || subFilter !== 'all') ? (
+              {(selectedCountry || subFilter !== 'all') ? (
                 <TouchableOpacity
                   onPress={() => {
                     setSelectedCountry('');
-                    setMusicOnly(false);
                     setSubFilter('all');
                   }}
                   style={styles.emptySecondaryBtn}
@@ -1040,19 +998,82 @@ export default function PartyScreen() {
             </View>
           </View>
         )}
-
-        {/* 6. Bottom Promo Banner (Greedy King) */}
-        {renderBottomGamePromoBanner()}
-
-        {/* 7. Remaining Rooms Grid */}
-        {visibleRooms.length > 4 && (
-          <View style={styles.roomsGridContainer}>
-            {visibleRooms.slice(4).map((item, idx) =>
-              renderRoomCard({ item, keyProp: getRoomCanonicalKey(item) || String(item?._id || item?.id || (idx + 4)) })
-            )}
-          </View>
-        )}
       </ScrollView>
+
+      {/* Mine / Home Icon -> Choose Room Category Modal */}
+      <Modal
+        visible={mineCategoryModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => !openingMineCategory && setMineCategoryModalVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalSheet, { paddingBottom: bottomTabBarPadding + 20 }]}>
+            <View style={styles.modalHeaderRow}>
+              <View style={styles.modalTitleBadge}>
+                <Icon name="home" size={20} color="#7C3AED" />
+                <Text style={styles.modalSheetTitle}>Open My Room</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => !openingMineCategory && setMineCategoryModalVisible(false)}
+                style={styles.closeModalBtn}
+              >
+                <Icon name="close" size={22} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.mineCategorySubtitle}>
+              Select which category you want to open your voice room in:
+            </Text>
+
+            <View style={styles.mineCategoriesGrid}>
+              {MINE_ROOM_CATEGORIES.map((cat) => {
+                const isBusy = openingMineCategory === cat.tag;
+                return (
+                  <TouchableOpacity
+                    key={cat.tag}
+                    activeOpacity={0.85}
+                    disabled={Boolean(openingMineCategory)}
+                    onPress={() => handleSelectMineCategory(cat.tag)}
+                    style={styles.mineCategoryItem}
+                  >
+                    <LinearGradient
+                      colors={cat.colors}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={styles.mineCategoryIconBox}
+                    >
+                      {isBusy ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <Icon name={cat.icon} size={22} color="#FFFFFF" />
+                      )}
+                    </LinearGradient>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.mineCategoryName}>{cat.tag}</Text>
+                      <Text style={styles.mineCategoryDesc} numberOfLines={1}>{cat.subtitle}</Text>
+                    </View>
+                    <Icon name="chevron-forward" size={18} color="#94A3B8" />
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.8}
+              disabled={Boolean(openingMineCategory)}
+              onPress={() => {
+                setMineCategoryModalVisible(false);
+                handleOpenGoLive();
+              }}
+              style={styles.mineCustomizeBtn}
+            >
+              <Icon name="options-outline" size={16} color="#6D28D9" style={{ marginRight: 6 }} />
+              <Text style={styles.mineCustomizeText}>Customize Room Title, Cover & Seats</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       <CountryPickerModal
         visible={countryPickerVisible}
@@ -1072,13 +1093,12 @@ export default function PartyScreen() {
           setCountryPickerVisible(false);
         }}
       />
-      {/* FLOATING "DAILY TASK" & "GO LIVE" BUTTONS (JUST ABOVE BOTTOM TAB BAR) */}
-      <View
-        pointerEvents="box-none"
-        style={[styles.floatingGoLiveWrapper, { bottom: bottomTabBarPadding + 14 }]}
-      >
-        {/* Daily Task Button (Placed Right Above Go Live) */}
-        {isDailyTaskEnabled && (
+      {/* Daily Task Pill Only (Go Live FAB removed as requested) */}
+      {isDailyTaskEnabled && (
+        <View
+          pointerEvents="box-none"
+          style={[styles.floatingGoLiveWrapper, { bottom: bottomTabBarPadding + 14 }]}
+        >
           <TouchableOpacity
             activeOpacity={0.88}
             style={styles.floatingDailyTaskBtn}
@@ -1095,28 +1115,8 @@ export default function PartyScreen() {
               <View style={styles.dailyTaskDot} />
             </LinearGradient>
           </TouchableOpacity>
-        )}
-
-        {/* Go Live Button */}
-        <TouchableOpacity
-          activeOpacity={0.88}
-          style={styles.floatingGoLiveBtn}
-          onPress={handleOpenGoLive}
-        >
-          <LinearGradient
-            colors={['#EC4899', '#8B5CF6', '#6366F1']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.floatingGoLiveGradient}
-          >
-            <View style={styles.floatingLivePulseDot}>
-              <MaterialCommunityIcons name="broadcast" size={20} color="#FFF" />
-            </View>
-            <Text style={styles.floatingGoLiveText}>Go Live</Text>
-            <Icon name="chevron-forward" size={16} color="rgba(255,255,255,0.85)" style={{ marginLeft: 3 }} />
-          </LinearGradient>
-        </TouchableOpacity>
-      </View>
+        </View>
+      )}
 
       {/* Daily Sign-In & Task Check-In Reward Modal */}
       <DailyCheckinModal
@@ -1607,6 +1607,56 @@ const styles = StyleSheet.create({
   bottomPromoDotActive: {
     width: 16,
     backgroundColor: '#7C3AED',
+  },
+  mineCategorySubtitle: {
+    fontSize: 13,
+    color: '#64748B',
+    fontWeight: '600',
+    marginBottom: 12,
+  },
+  mineCategoriesGrid: {
+    gap: 10,
+  },
+  mineCategoryItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 12,
+  },
+  mineCategoryIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mineCategoryName: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  mineCategoryDesc: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  mineCustomizeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+    paddingVertical: 11,
+    borderRadius: 14,
+    backgroundColor: '#EDE9FE',
+  },
+  mineCustomizeText: {
+    color: '#6D28D9',
+    fontSize: 13,
+    fontWeight: '800',
   },
   // Go Live Header & Modal Styles
   goLiveHeaderBtn: {

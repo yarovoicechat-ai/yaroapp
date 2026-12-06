@@ -608,7 +608,7 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
 
   return (
     <View style={[styles.container, { paddingTop: topSafeInset }]}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F4F1FA" />
+      {isFocused ? <StatusBar translucent barStyle="dark-content" backgroundColor="transparent" /> : null}
 
       {/* Top Tabs & Search Pill Header */}
       <View style={styles.topHeader}>

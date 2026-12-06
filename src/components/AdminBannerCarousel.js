@@ -19,6 +19,7 @@ import { useVoiceRoom } from '../context/VoiceRoomContext';
 
 const LIVE_BANNERS_URL = 'https://api.yaroapp.in/api/public/banners';
 const CARD_WIDTH = Dimensions.get('window').width - 32;
+const COMPACT_CARD_WIDTH = Dimensions.get('window').width - 28;
 
 const normalizeBanner = (item, index) => {
   const rawImage = item?.imageUrl || item?.image || item?.url;
@@ -31,7 +32,12 @@ const normalizeBanner = (item, index) => {
   return { ...item, id: String(item?._id || item?.id || `banner-${index}`), image };
 };
 
-export default function AdminBannerCarousel({ placement, refreshTrigger = 0, compactHero = false }) {
+export default function AdminBannerCarousel({
+  placement,
+  refreshTrigger = 0,
+  compactHero = false,
+  showDots = true,
+}) {
   const navigation = useNavigation();
   const { user } = useContext(AuthContext) || {};
   const { enterRoom } = useVoiceRoom ? useVoiceRoom() : { enterRoom: () => {} };
@@ -40,11 +46,21 @@ export default function AdminBannerCarousel({ placement, refreshTrigger = 0, com
   const [activeIndex, setActiveIndex] = useState(0);
   const fetchId = useRef(0);
   const bannersRef = useRef([]);
-  const activeIndexRef = useRef(0);
+  const rawIndexRef = useRef(0);
+  const resetTimerRef = useRef(null);
   const cacheKey = `adminBannersCache:${placement}`;
+  const slideWidth = compactHero ? COMPACT_CARD_WIDTH : CARD_WIDTH;
+
+  const carouselData = React.useMemo(() => {
+    if (banners.length <= 1) return banners;
+    return [...banners, { ...banners[0], id: `${banners[0].id}__loop_clone`, __isLoopClone: true }];
+  }, [banners]);
 
   useEffect(() => { bannersRef.current = banners; }, [banners]);
-  useEffect(() => { activeIndexRef.current = activeIndex; }, [activeIndex]);
+
+  useEffect(() => () => {
+    if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+  }, []);
 
   const fetchBanners = useCallback(async () => {
     const requestId = ++fetchId.current;
@@ -75,7 +91,7 @@ export default function AdminBannerCarousel({ placement, refreshTrigger = 0, com
         .filter(Boolean);
       setBanners(selected);
       setActiveIndex(0);
-      activeIndexRef.current = 0;
+      rawIndexRef.current = 0;
       if (selected.length) {
         const cacheable = selected.filter(item => !item.image.startsWith('data:'));
         await AsyncStorage.setItem(cacheKey, JSON.stringify(cacheable));
@@ -97,14 +113,26 @@ export default function AdminBannerCarousel({ placement, refreshTrigger = 0, com
     const slideInterval = setInterval(() => {
       const currentBanners = bannersRef.current;
       if (currentBanners.length <= 1) return;
-      const nextIndex = (activeIndexRef.current + 1) % currentBanners.length;
-      activeIndexRef.current = nextIndex;
-      setActiveIndex(nextIndex);
-      try { listRef.current?.scrollToIndex({ index: nextIndex, animated: true }); } catch (_) {}
-    }, 5_000);
+      const nextRaw = rawIndexRef.current + 1;
+      rawIndexRef.current = nextRaw;
+      setActiveIndex(nextRaw >= currentBanners.length ? 0 : nextRaw);
+      try {
+        listRef.current?.scrollToIndex({ index: nextRaw, animated: true });
+      } catch (_) {}
+      if (nextRaw >= currentBanners.length) {
+        if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+        resetTimerRef.current = setTimeout(() => {
+          rawIndexRef.current = 0;
+          try {
+            listRef.current?.scrollToOffset({ offset: 0, animated: false });
+          } catch (_) {}
+        }, 420);
+      }
+    }, 4_500);
     return () => {
       clearInterval(refreshInterval);
       clearInterval(slideInterval);
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
     };
   }, [fetchBanners]));
 
@@ -177,18 +205,24 @@ export default function AdminBannerCarousel({ placement, refreshTrigger = 0, com
     <View style={[styles.container, compactHero && styles.compactHeroContainer]}>
       <FlatList
         ref={listRef}
-        data={banners}
+        data={carouselData}
         horizontal
         showsHorizontalScrollIndicator={false}
-        snapToInterval={CARD_WIDTH}
+        snapToInterval={slideWidth}
         decelerationRate="fast"
         disableIntervalMomentum
         keyExtractor={item => item.id}
-        getItemLayout={(_, index) => ({ length: CARD_WIDTH, offset: CARD_WIDTH * index, index })}
+        getItemLayout={(_, index) => ({ length: slideWidth, offset: slideWidth * index, index })}
         onMomentumScrollEnd={(event) => {
-          const nextIndex = Math.round(event.nativeEvent.contentOffset.x / CARD_WIDTH);
-          const boundedIndex = Math.max(0, Math.min(nextIndex, banners.length - 1));
-          activeIndexRef.current = boundedIndex;
+          const nextRaw = Math.round(event.nativeEvent.contentOffset.x / slideWidth);
+          if (banners.length > 1 && nextRaw >= banners.length) {
+            rawIndexRef.current = 0;
+            setActiveIndex(0);
+            try { listRef.current?.scrollToOffset({ offset: 0, animated: false }); } catch (_) {}
+            return;
+          }
+          const boundedIndex = Math.max(0, Math.min(nextRaw, banners.length - 1));
+          rawIndexRef.current = boundedIndex;
           setActiveIndex(boundedIndex);
         }}
         renderItem={({ item }) => (
@@ -211,13 +245,13 @@ export default function AdminBannerCarousel({ placement, refreshTrigger = 0, com
           </TouchableOpacity>
         )}
       />
-      {banners.length > 1 ? (
+      {showDots && banners.length > 1 ? (
         <View style={styles.dots}>
           {banners.map((item, index) => (
             <TouchableOpacity
               key={item.id}
               onPress={() => {
-                activeIndexRef.current = index;
+                rawIndexRef.current = index;
                 listRef.current?.scrollToIndex({ index, animated: true });
                 setActiveIndex(index);
               }}

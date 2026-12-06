@@ -1158,7 +1158,18 @@ export default function VoiceRoomScreen() {
   const [crossRoomPkModalVisible, setCrossRoomPkModalVisible] = useState(false);
   const [watchTogetherActive, setWatchTogetherActive] = useState(false);
   const [activeWatchSession, setActiveWatchSession] = useState(null);
+  const [isYoutubeFullscreen, setIsYoutubeFullscreen] = useState(false);
   const [ytSearchModalVisible, setYtSearchModalVisible] = useState(false);
+
+  const handleOpenWatchSearch = useCallback(() => {
+    setYtSearchModalVisible(true);
+  }, []);
+
+  const handleCloseWatchPlayer = useCallback(() => {
+    setIsYoutubeFullscreen(false);
+    setWatchTogetherActive(false);
+    setActiveWatchSession(null);
+  }, []);
   const [calculatorModalVisible, setCalculatorModalVisible] = useState(false);
   const [calculatorSession, setCalculatorSession] = useState(null);
 
@@ -1378,7 +1389,31 @@ export default function VoiceRoomScreen() {
         setWatchTogetherActive(true);
       }
     }).catch(() => {});
-    return () => { alive = false; };
+
+    const sock = getSocket();
+    const handleRoomWatchStarted = (data) => {
+      if (!alive || !data?.videoId) return;
+      setActiveWatchSession(data);
+      setWatchTogetherActive(true);
+    };
+    const handleRoomWatchClosed = () => {
+      if (!alive) return;
+      setIsYoutubeFullscreen(false);
+      setWatchTogetherActive(false);
+      setActiveWatchSession(null);
+    };
+    if (sock) {
+      sock.on('roomWatch:videoSelected', handleRoomWatchStarted);
+      sock.on('roomWatch:sessionClosed', handleRoomWatchClosed);
+    }
+
+    return () => {
+      alive = false;
+      if (sock) {
+        sock.off('roomWatch:videoSelected', handleRoomWatchStarted);
+        sock.off('roomWatch:sessionClosed', handleRoomWatchClosed);
+      }
+    };
   }, [currentRoomId, room?.id, room?.roomId]);
   const [gamesModalVisible, setGamesModalVisible] = useState(false);
   const [activeGame, setActiveGame] = useState(null);
@@ -2458,11 +2493,9 @@ export default function VoiceRoomScreen() {
           isHost={Boolean(hasVideoAccess)}
           currentUser={user}
           initialSession={activeWatchSession}
-          onOpenSearch={() => setYtSearchModalVisible(true)}
-          onClosePlayer={() => {
-            setWatchTogetherActive(false);
-            setActiveWatchSession(null);
-          }}
+          onOpenSearch={handleOpenWatchSearch}
+          onClosePlayer={handleCloseWatchPlayer}
+          onFullscreenChange={setIsYoutubeFullscreen}
         />
       )}
 
@@ -2470,7 +2503,7 @@ export default function VoiceRoomScreen() {
       <VoiceRoomSeatGrid
         topTwoSeats={topTwoSeats}
         bottomSeatRows={bottomSeatRows}
-        isCompactLayout={isCompactLayout}
+        isCompactLayout={isCompactLayout || watchTogetherActive}
         isSixPerRow={isSixPerRow}
         activeSeatSkin={activeSeatSkin}
         user={user}

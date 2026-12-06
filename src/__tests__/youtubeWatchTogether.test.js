@@ -227,6 +227,84 @@ describe('YouTube Watch Together Full-Stack Component Tests', () => {
         root.unmount();
       });
     });
+
+    it('keeps WebView URI stable across parent re-renders and toggles controls after auto-hide', async () => {
+      const initialSession = {
+        status: 'playing',
+        videoId: 'qyyIqaSaQS0',
+        videoTitle: 'Haqdar Hoon Song',
+        channelTitle: 'Sagar Bairagi',
+        duration: '04:48',
+        durationSeconds: 288,
+        currentTime: 10,
+        expectedCurrentTime: 10,
+        lastUpdatedAt: new Date().toISOString(),
+      };
+
+      apiUtil.get.mockResolvedValue({
+        data: { success: true, data: { ...initialSession, expectedCurrentTime: 25 } },
+      });
+      apiUtil.post.mockResolvedValue({ data: { success: true } });
+
+      let root;
+      await act(async () => {
+        root = renderer.create(
+          <YouTubeRoomPlayer
+            roomId="test-room-123"
+            isHost={true}
+            initialSession={initialSession}
+            onOpenSearch={jest.fn()}
+            onClosePlayer={jest.fn()}
+          />
+        );
+      });
+
+      const webviewBefore = root.root.findByProps({ testID: 'mock-webview' });
+      const initialUri = webviewBefore.props.source.uri;
+      expect(apiUtil.get).toHaveBeenCalledTimes(1);
+
+      // Simulate parent VoiceRoom re-render passing a new inline onClosePlayer reference & updated expectedCurrentTime
+      await act(async () => {
+        root.update(
+          <YouTubeRoomPlayer
+            roomId="test-room-123"
+            isHost={true}
+            initialSession={{ ...initialSession, expectedCurrentTime: 25 }}
+            onOpenSearch={jest.fn()}
+            onClosePlayer={jest.fn()}
+          />
+        );
+      });
+
+      expect(apiUtil.get).toHaveBeenCalledTimes(1);
+      expect(root.root.findByProps({ testID: 'mock-webview' }).props.source.uri).toBe(initialUri);
+
+      // Pause should NOT reload the WebView URI
+      const pauseBtn = root.root.findByProps({ testID: 'yt-play-pause-btn' });
+      expect(pauseBtn).toBeDefined();
+      await act(async () => {
+        pauseBtn.props.onPress();
+      });
+      expect(root.root.findByProps({ testID: 'mock-webview' }).props.source.uri).toBe(initialUri);
+
+      // Auto-hide after 4.5s, then tap TouchableWithoutFeedback to bring controls back
+      act(() => {
+        jest.advanceTimersByTime(4600);
+      });
+      let textNodes = root.root.findAllByType('Text').map((t) => t.props.children);
+      expect(textNodes).not.toContain('Watching Together');
+
+      const tapCatcher = root.root.findByProps({ testID: 'yt-touch-capture' });
+      act(() => {
+        tapCatcher.props.onPress();
+      });
+      textNodes = root.root.findAllByType('Text').map((t) => t.props.children);
+      expect(textNodes).toContain('Watching Together');
+
+      act(() => {
+        root.unmount();
+      });
+    });
   });
 
   describe('3. RoomToolsModal Video Option Visibility', () => {

@@ -35,6 +35,7 @@ export default function YouTubeRoomPlayer({
   initialSession = null,
   onOpenSearch,
   onClosePlayer,
+  onFullscreenChange,
 }) {
   const webViewRef = useRef(null);
   const [session, setSession] = useState(initialSession?.videoId ? initialSession : null);
@@ -48,6 +49,29 @@ export default function YouTubeRoomPlayer({
   const [useDirectMobileWeb, setUseDirectMobileWeb] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [loading, setLoading] = useState(true);
+  const [progressBarWidth, setProgressBarWidth] = useState(SCREEN_WIDTH - 32);
+
+  const onClosePlayerRef = useRef(onClosePlayer);
+  onClosePlayerRef.current = onClosePlayer;
+  const onFullscreenChangeRef = useRef(onFullscreenChange);
+  onFullscreenChangeRef.current = onFullscreenChange;
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const durationRef = useRef(duration);
+  durationRef.current = duration;
+  const initialWebUriParamsRef = useRef({ key: '', start: 0, autoplay: 1 });
+  const pendingSeekRef = useRef(null);
+  const lastControlActionAtRef = useRef(0);
+
+  useEffect(() => {
+    onFullscreenChangeRef.current?.(isFullscreen);
+  }, [isFullscreen]);
+
+  useEffect(() => {
+    return () => {
+      onFullscreenChangeRef.current?.(false);
+    };
+  }, []);
 
   useEffect(() => {
     if (initialSession?.videoId) {
@@ -58,6 +82,7 @@ export default function YouTubeRoomPlayer({
           setUseDirectMobileWeb(false);
           setPlayerReady(false);
           setLoading(true);
+          pendingSeekRef.current = null;
         }
         return initialSession;
       });
@@ -86,6 +111,27 @@ export default function YouTubeRoomPlayer({
       setShowControls(false);
     }, 4500);
   }, []);
+
+  const toggleControls = useCallback(() => {
+    setShowControls((prev) => {
+      if (prev) {
+        if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+        return false;
+      }
+      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+      controlsTimeoutRef.current = setTimeout(() => {
+        setShowControls(false);
+      }, 4500);
+      return true;
+    });
+  }, []);
+
+  useEffect(() => {
+    pokeControls();
+    return () => {
+      if (controlsTimeoutRef.current) clearTimeout(controlsTimeoutRef.current);
+    };
+  }, [session?.videoId, pokeControls]);
 
   // Hardware back button handler: when in fullscreen, exit fullscreen instead of leaving room
   useEffect(() => {
@@ -145,7 +191,7 @@ export default function YouTubeRoomPlayer({
       setIsPlaying(true);
       setCurrentTime(0);
       setLoading(true);
-      if (webViewRef.current) {
+      if (webViewRef.current?.injectJavaScript) {
         webViewRef.current.injectJavaScript(`
           if (window.player && window.player.loadVideoById) {
             window.player.loadVideoById('${data.videoId}', 0);
@@ -160,7 +206,7 @@ export default function YouTubeRoomPlayer({
       if (!alive || !data) return;
       if (data.action === 'play') {
         setIsPlaying(true);
-        if (webViewRef.current) {
+        if (webViewRef.current?.injectJavaScript) {
           webViewRef.current.injectJavaScript(`
             if (window.player && window.player.playVideo) window.player.playVideo();
             true;
@@ -168,7 +214,7 @@ export default function YouTubeRoomPlayer({
         }
       } else if (data.action === 'pause') {
         setIsPlaying(false);
-        if (webViewRef.current) {
+        if (webViewRef.current?.injectJavaScript) {
           webViewRef.current.injectJavaScript(`
             if (window.player && window.player.pauseVideo) window.player.pauseVideo();
             true;
@@ -176,7 +222,7 @@ export default function YouTubeRoomPlayer({
         }
       } else if (data.action === 'seek') {
         setCurrentTime(data.currentTime || 0);
-        if (webViewRef.current) {
+        if (webViewRef.current?.injectJavaScript) {
           webViewRef.current.injectJavaScript(`
             if (window.player && window.player.seekTo) window.player.seekTo(${data.currentTime || 0}, true);
             true;
@@ -187,15 +233,40 @@ export default function YouTubeRoomPlayer({
 
     const handleSessionClosed = () => {
       if (!alive) return;
+      setIsFullscreen(false);
       setSession(null);
-      onClosePlayer && onClosePlayer();
+      onClosePlayerRef.current && onClosePlayerRef.current();
     };
 
     const handleSyncState = (data) => {
       if (!alive || !data) return;
+      const prevVid = sessionRef.current?.videoId;
       setSession(data);
-      if (data.status === 'playing') setIsPlaying(true);
-      else if (data.status === 'paused') setIsPlaying(false);
+      const shouldPlay = data.status !== 'paused';
+      if (data.status === 'playing' || data.status === 'paused') {
+        setIsPlaying(shouldPlay);
+      }
+      if (prevVid && data.videoId && prevVid === data.videoId && webViewRef.current?.injectJavaScript) {
+        const targetTime = Number(data.expectedCurrentTime ?? data.currentTime ?? 0);
+        webViewRef.current.injectJavaScript(`
+          (function() {
+            if (window.player) {
+              try {
+                var cur = window.player.getCurrentTime ? window.player.getCurrentTime() : 0;
+                if (${targetTime} > 0 && Math.abs(cur - ${targetTime}) > 4 && window.player.seekTo) {
+                  window.player.seekTo(${targetTime}, true);
+                }
+                if (${shouldPlay ? 'true' : 'false'}) {
+                  if (window.player.playVideo) window.player.playVideo();
+                } else {
+                  if (window.player.pauseVideo) window.player.pauseVideo();
+                }
+              } catch (e) {}
+            }
+          })();
+          true;
+        `);
+      }
     };
 
     socket.on('roomWatch:videoSelected', handleVideoSelected);
@@ -213,18 +284,33 @@ export default function YouTubeRoomPlayer({
       socket.off('roomWatch:sessionClosed', handleSessionClosed);
       socket.off('roomWatch:syncState', handleSyncState);
     };
-  }, [roomId, syncWithServer, onClosePlayer]);
+  }, [roomId, syncWithServer]);
 
-  // Play / Pause toggle
+  // Play / Pause toggle (with clean replay from start when video reached the end)
   const handleTogglePlayPause = async () => {
     pokeControls();
-    const nextAction = isPlaying ? 'pause' : 'play';
-    setIsPlaying(!isPlaying);
+    lastControlActionAtRef.current = Date.now();
+    const totalDur = duration || session?.durationSeconds || 0;
+    const isAtEnd = totalDur > 0 && currentTime >= totalDur - 1;
+    const nextAction = isAtEnd ? 'play' : (isPlaying ? 'pause' : 'play');
+    const nextTime = isAtEnd ? 0 : currentTime;
+    if (isAtEnd) {
+      setCurrentTime(0);
+    }
+    setIsPlaying(nextAction === 'play');
 
-    // Direct local player command
-    if (webViewRef.current) {
+    // Direct local player command (never reloads WebView)
+    if (webViewRef.current?.injectJavaScript) {
       if (nextAction === 'play') {
-        webViewRef.current.injectJavaScript('if (window.player && window.player.playVideo) window.player.playVideo(); true;');
+        webViewRef.current.injectJavaScript(`
+          (function() {
+            if (window.player) {
+              ${isAtEnd ? 'if (window.player.seekTo) window.player.seekTo(0, true);' : ''}
+              if (window.player.playVideo) window.player.playVideo();
+            }
+          })();
+          true;
+        `);
       } else {
         webViewRef.current.injectJavaScript('if (window.player && window.player.pauseVideo) window.player.pauseVideo(); true;');
       }
@@ -234,11 +320,12 @@ export default function YouTubeRoomPlayer({
     try {
       const socket = getSocket();
       if (socket) {
-        socket.emit(`roomWatch:${nextAction}`, { roomId, currentTime });
+        if (isAtEnd) socket.emit('roomWatch:seek', { roomId, currentTime: 0 });
+        socket.emit(`roomWatch:${nextAction}`, { roomId, currentTime: nextTime });
       }
       await apiUtil.post(`/voice-club/rooms/${roomId}/watch/playback`, {
         action: nextAction,
-        currentTime,
+        currentTime: nextTime,
       });
     } catch {
       // Ignore
@@ -252,7 +339,7 @@ export default function YouTubeRoomPlayer({
     const target = Math.max(0, Math.min(currentTime + seconds, maxDur));
     setCurrentTime(target);
 
-    if (webViewRef.current) {
+    if (webViewRef.current?.injectJavaScript) {
       webViewRef.current.injectJavaScript(`if (window.player && window.player.seekTo) window.player.seekTo(${target}, true); true;`);
     }
 
@@ -277,7 +364,7 @@ export default function YouTubeRoomPlayer({
     const target = Math.max(0, Math.min(targetSeconds, maxDur));
     setCurrentTime(target);
 
-    if (webViewRef.current) {
+    if (webViewRef.current?.injectJavaScript) {
       webViewRef.current.injectJavaScript(`if (window.player && window.player.seekTo) window.player.seekTo(${target}, true); true;`);
     }
 
@@ -312,7 +399,7 @@ export default function YouTubeRoomPlayer({
     } finally {
       setIsFullscreen(false);
       setSession(null);
-      onClosePlayer && onClosePlayer();
+      onClosePlayerRef.current && onClosePlayerRef.current();
     }
   };
 
@@ -363,25 +450,29 @@ export default function YouTubeRoomPlayer({
         setPlayerReady(true);
         setLoading(false);
         if (msg.duration) setDuration(msg.duration);
-        if (session?.expectedCurrentTime && session.expectedCurrentTime > 0) {
+        const latestSession = sessionRef.current;
+        const targetStart = pendingSeekRef.current ?? latestSession?.expectedCurrentTime;
+        pendingSeekRef.current = null;
+        if (targetStart && targetStart > 2) {
           webViewRef.current?.injectJavaScript(`
-            if (window.player && window.player.seekTo) window.player.seekTo(${session.expectedCurrentTime}, true);
+            if (window.player && window.player.seekTo) window.player.seekTo(${targetStart}, true);
             true;
           `);
         }
       } else if (msg.event === 'onCurrentTime') {
         setCurrentTime(msg.currentTime || 0);
-        if (msg.duration && !duration) setDuration(msg.duration);
+        if (msg.duration && !durationRef.current) setDuration(msg.duration);
 
         // Drift check for normal members (non-host)
-        if (!isHost && session?.status === 'playing') {
+        const latestSession = sessionRef.current;
+        if (!isHost && latestSession?.status === 'playing') {
           const now = Date.now();
           if (now - lastSyncTimeRef.current > 6000) {
             lastSyncTimeRef.current = now;
-            const elapsed = (now - new Date(session.lastUpdatedAt).getTime()) / 1000;
-            const expected = (session.currentTime || 0) + elapsed;
+            const elapsed = (now - new Date(latestSession.lastUpdatedAt).getTime()) / 1000;
+            const expected = (latestSession.currentTime || 0) + elapsed;
             const drift = Math.abs((msg.currentTime || 0) - expected);
-            if (drift > 3 && expected < (duration || 9999)) {
+            if (drift > 3 && expected < (durationRef.current || 9999)) {
               webViewRef.current?.injectJavaScript(`
                 if (window.player && window.player.seekTo) window.player.seekTo(${expected}, true);
                 true;
@@ -391,13 +482,16 @@ export default function YouTubeRoomPlayer({
         }
       } else if (msg.event === 'onStateChange') {
         // 1 = PLAYING, 2 = PAUSED, 0 = ENDED
-        if (msg.videoId && msg.videoId !== session?.videoId) {
+        if (msg.videoId && msg.videoId !== sessionRef.current?.videoId) {
           handleSuggestedVideoSelected(msg.videoId);
         }
-        if (msg.data === 1) setIsPlaying(true);
-        else if (msg.data === 2) setIsPlaying(false);
-        else if (msg.data === 0) {
-          setIsPlaying(false);
+        const recentlyToggledLocally = Date.now() - lastControlActionAtRef.current < 900;
+        if (!recentlyToggledLocally) {
+          if (msg.data === 1) setIsPlaying(true);
+          else if (msg.data === 2) setIsPlaying(false);
+          else if (msg.data === 0) {
+            setIsPlaying(false);
+          }
         }
       } else if (msg.event === 'onError') {
         const code = Number(msg.code);
@@ -454,8 +548,70 @@ export default function YouTubeRoomPlayer({
   }
 
   const embedHostBase = String(apiUtil?.defaults?.baseURL || 'https://api.yaroapp.in/api').replace(/\/api\/?$/, '');
-  const embedPlayerUrl = `${embedHostBase}/api/youtube/embed-player?videoId=${encodeURIComponent(session.videoId)}&start=${Math.max(0, Math.floor(session?.expectedCurrentTime || 0))}&autoplay=${isPlaying ? 1 : 0}`;
+  const webUriKey = `${session.videoId}-${useDirectMobileWeb ? 'mweb' : 'embed'}`;
+  if (initialWebUriParamsRef.current.key !== webUriKey) {
+    initialWebUriParamsRef.current = {
+      key: webUriKey,
+      start: Math.max(0, Math.floor(session?.expectedCurrentTime || currentTime || 0)),
+      autoplay: isPlaying ? 1 : 0,
+    };
+  }
+  const embedPlayerUrl = `${embedHostBase}/api/youtube/embed-player?videoId=${encodeURIComponent(session.videoId)}&start=${initialWebUriParamsRef.current.start}&autoplay=${initialWebUriParamsRef.current.autoplay}`;
   const mobileWatchUrl = `https://m.youtube.com/watch?v=${encodeURIComponent(session.videoId)}`;
+  const mobileWebBridgeScript = useDirectMobileWeb
+    ? `
+      (function() {
+        try {
+          if (!document.getElementById('yaro-mweb-style')) {
+            var st = document.createElement('style');
+            st.id = 'yaro-mweb-style';
+            st.innerHTML = 'html,body{background:#000!important;margin:0!important;padding:0!important;overflow:hidden!important;} ytm-mobile-topbar-renderer,.mobile-topbar-header,ytm-slim-video-information-renderer,ytm-item-section-renderer,ytm-comments-entry-point-header-renderer,.ytp-open-app-button,[data-open-app]{display:none!important;} #player-container-id,#player,.player-container,video{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-height:100vh!important;background:#000!important;object-fit:contain!important;}';
+            document.head.appendChild(st);
+          }
+          function attachVideoBridge() {
+            var v = document.querySelector('video');
+            if (!v) return false;
+            try {
+              var unmuteBtn = document.querySelector('.ytp-unmute, button[aria-label*="Unmute"], button[aria-label*="unmute"]');
+              if (unmuteBtn) unmuteBtn.click();
+              v.muted = false;
+              v.volume = 1;
+            } catch (e) {}
+            if (!window.__yaroMwebBound) {
+              window.__yaroMwebBound = true;
+              window.player = {
+                playVideo: function() { try { var el = document.querySelector('video'); if (el) { el.muted = false; el.play(); } } catch (e) {} },
+                pauseVideo: function() { try { var el = document.querySelector('video'); if (el) el.pause(); } catch (e) {} },
+                seekTo: function(s) { try { var el = document.querySelector('video'); if (el && !isNaN(s)) el.currentTime = Number(s); } catch (e) {} },
+                getCurrentTime: function() { var el = document.querySelector('video'); return el ? (el.currentTime || 0) : 0; },
+                getDuration: function() { var el = document.querySelector('video'); return el && isFinite(el.duration) ? el.duration : 0; },
+              };
+              var send = function(obj) {
+                try { window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify(obj)); } catch (e) {}
+              };
+              send({ event: 'onReady', duration: isFinite(v.duration) ? v.duration : 0 });
+              v.addEventListener('play', function() { send({ event: 'onStateChange', data: 1, currentTime: v.currentTime || 0 }); });
+              v.addEventListener('pause', function() { send({ event: 'onStateChange', data: 2, currentTime: v.currentTime || 0 }); });
+              v.addEventListener('ended', function() { send({ event: 'onStateChange', data: 0, currentTime: v.currentTime || 0 }); });
+              setInterval(function() {
+                var el = document.querySelector('video');
+                if (el) send({ event: 'onCurrentTime', currentTime: el.currentTime || 0, duration: isFinite(el.duration) ? el.duration : 0 });
+              }, 1000);
+            }
+            return true;
+          }
+          if (!attachVideoBridge()) {
+            var retries = 0;
+            var t = setInterval(function() {
+              retries += 1;
+              if (attachVideoBridge() || retries > 20) clearInterval(t);
+            }, 400);
+          }
+        } catch (e) {}
+      })();
+      true;
+    `
+    : undefined;
 
   const totalDur = duration || session?.durationSeconds || 0;
   const progressPercent = totalDur > 0 ? Math.min(100, Math.max(0, (currentTime / totalDur) * 100)) : 0;
@@ -468,7 +624,7 @@ export default function YouTubeRoomPlayer({
       {!embedError ? (
         <View style={styles.webContainer}>
           <WebView
-            key={`${session.videoId}-${useDirectMobileWeb ? 'mweb' : 'embed'}`}
+            key={webUriKey}
             ref={webViewRef}
             source={{ uri: useDirectMobileWeb ? mobileWatchUrl : embedPlayerUrl }}
             originWhitelist={['*']}
@@ -482,9 +638,13 @@ export default function YouTubeRoomPlayer({
             mixedContentMode="always"
             androidLayerType="hardware"
             allowsFullscreenVideo={true}
+            injectedJavaScript={mobileWebBridgeScript}
             onLoadEnd={() => {
               if (useDirectMobileWeb) {
                 setLoading(false);
+                if (mobileWebBridgeScript) {
+                  webViewRef.current?.injectJavaScript(mobileWebBridgeScript);
+                }
               }
             }}
             onMessage={handleMessage}
@@ -583,6 +743,13 @@ export default function YouTubeRoomPlayer({
         </View>
       )}
 
+      {/* Tap catcher so users can always toggle controls back on after auto-hide */}
+      {!embedError && (
+        <TouchableWithoutFeedback testID="yt-touch-capture" onPress={toggleControls}>
+          <View style={styles.touchCaptureLayer} />
+        </TouchableWithoutFeedback>
+      )}
+
       {/* Loading overlay */}
       {loading && (
         <View style={styles.playerLoadingOverlay} pointerEvents="none">
@@ -665,6 +832,7 @@ export default function YouTubeRoomPlayer({
               </TouchableOpacity>
 
               <TouchableOpacity
+                testID="yt-play-pause-btn"
                 style={styles.centerPlayPauseBtn}
                 onPress={handleTogglePlayPause}
                 activeOpacity={0.85}
@@ -688,10 +856,14 @@ export default function YouTubeRoomPlayer({
             <TouchableOpacity
               style={styles.progressBarTouchArea}
               activeOpacity={isHost ? 1 : 0.9}
+              onLayout={(e) => {
+                const w = e?.nativeEvent?.layout?.width;
+                if (w > 0) setProgressBarWidth(w);
+              }}
               onPress={(e) => {
                 if (!isHost) return;
                 const clickX = e.nativeEvent.locationX;
-                const barWidth = isFullscreen ? SCREEN_WIDTH - 32 : SCREEN_WIDTH - 32;
+                const barWidth = progressBarWidth > 0 ? progressBarWidth : SCREEN_WIDTH - 32;
                 if (barWidth > 0 && totalDur > 0) {
                   const ratio = Math.max(0, Math.min(1, clickX / barWidth));
                   handleSeekTo(ratio * totalDur);
@@ -747,6 +919,7 @@ const styles = StyleSheet.create({
     height: '100%',
     backgroundColor: '#000000',
     zIndex: 99999,
+    elevation: 999,
   },
   webContainer: {
     flex: 1,

@@ -19,10 +19,11 @@ export function buildCocosBalanceSyncScript(coinsBalance: number): string {
   const safeCoins = Math.max(0, Math.floor(Number(coinsBalance) || 0));
   return `
     window.__YARO_INITIAL_COINS__ = ${safeCoins};
-    if (!window.__YARO_PENDING_BETS__) {
+    if (!window.__YARO_PENDING_BETS__ && !window.__YARO_PENDING_WIN__) {
+      window.__YARO_SERVER_BALANCE__ = ${safeCoins};
       window.__YARO_AUTHORITATIVE_BALANCE__ = ${safeCoins};
       if (typeof window.syncCocosBalance === 'function') {
-        window.syncCocosBalance(${safeCoins});
+        window.syncCocosBalance(${safeCoins}, true);
       }
     }
     true;
@@ -35,10 +36,22 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
 (function() {
   window.__IS_YARO_NATIVE__ = true;
   ${isGreedyKing ? 'window.__IS_GREEDY_KING__ = true;' : ''}
-  window.__YARO_AUTHORITATIVE_BALANCE__ =
+  window.__YARO_SERVER_BALANCE__ =
     typeof window.__YARO_INITIAL_COINS__ === 'number' && !isNaN(window.__YARO_INITIAL_COINS__)
       ? window.__YARO_INITIAL_COINS__
       : null;
+  window.__YARO_AUTHORITATIVE_BALANCE__ = window.__YARO_SERVER_BALANCE__;
+  window.__YARO_PENDING_BETS__ = window.__YARO_PENDING_BETS__ || 0;
+  window.__YARO_PENDING_WIN__ = window.__YARO_PENDING_WIN__ || 0;
+  window.__YARO_COMPUTE_DISPLAY_BALANCE__ = function() {
+    var srv =
+      typeof window.__YARO_SERVER_BALANCE__ === 'number' && !isNaN(window.__YARO_SERVER_BALANCE__)
+        ? window.__YARO_SERVER_BALANCE__
+        : (typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number' && !isNaN(window.__YARO_AUTHORITATIVE_BALANCE__)
+            ? window.__YARO_AUTHORITATIVE_BALANCE__
+            : 0);
+    return Math.max(0, srv - (window.__YARO_PENDING_BETS__ || 0) + (window.__YARO_PENDING_WIN__ || 0));
+  };
 
   // Prevent white/black canvas flash during WebView bootstrap
   (function applyCarnivalBackdrop() {
@@ -58,7 +71,21 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
   })();
 
   // 1. Native Message Bridge
+  window.__YARO_SENT_PAYOUT_ROUNDS__ = window.__YARO_SENT_PAYOUT_ROUNDS__ || {};
+  window.__YARO_LAST_PAYOUT_SENT_AT__ = window.__YARO_LAST_PAYOUT_SENT_AT__ || 0;
   window.sendToNative = function(type, payload, requestId) {
+    if (type === 'WIN_PAYOUT' || type === 'ROUND_WIN') {
+      var gmRef = window.gameManager;
+      var roundKey = String((payload && (payload.roundNumber || payload.roundId)) || (gmRef && gmRef.__yaroRoundId) || 0);
+      var winAmt = Number((payload && (payload.winAmount || payload.wonAmount)) || 0);
+      if (winAmt <= 0) return;
+      var nowTs = Date.now();
+      if (window.__YARO_SENT_PAYOUT_ROUNDS__[roundKey] || (roundKey === '0' && nowTs - window.__YARO_LAST_PAYOUT_SENT_AT__ < 3500)) {
+        return;
+      }
+      window.__YARO_SENT_PAYOUT_ROUNDS__[roundKey] = true;
+      window.__YARO_LAST_PAYOUT_SENT_AT__ = nowTs;
+    }
     if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
       window.ReactNativeWebView.postMessage(JSON.stringify({
         version: 1,
@@ -133,29 +160,35 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
     }
   };
 
-  window.syncCocosBalance = function(balance) {
+  window.syncCocosBalance = function(balance, isServerConfirmed) {
     var num = Math.max(0, Math.floor(Number(balance) || 0));
     if (isNaN(num)) return;
-    window.__YARO_AUTHORITATIVE_BALANCE__ = num;
+    if (isServerConfirmed === true || typeof window.__YARO_SERVER_BALANCE__ !== 'number' || isNaN(window.__YARO_SERVER_BALANCE__)) {
+      window.__YARO_SERVER_BALANCE__ = num;
+    }
+    var displayNum = isServerConfirmed === true ? window.__YARO_COMPUTE_DISPLAY_BALANCE__() : num;
+    window.__YARO_AUTHORITATIVE_BALANCE__ = displayNum;
     var gm = window.gameManager;
     if (gm) {
-      gm._balance = num;
+      gm._balance = displayNum;
       if (gm.ui) {
         try {
           if (window.cc && window.cc.Tween) {
             window.cc.Tween.stopAllByTarget(gm.ui);
           }
         } catch (e) {}
-        gm.ui._displayBalance = num;
-        gm.ui._targetBalance = num;
+        gm.ui._displayBalance = displayNum;
+        gm.ui._targetBalance = displayNum;
         window.clampTopBalanceLabel(gm.ui);
-        if (typeof gm.ui.setBalance === 'function') {
-          gm.ui.setBalance(num, false);
+        if (typeof gm.ui.__yaroOrigSetBalance === 'function') {
+          gm.ui.__yaroOrigSetBalance.call(gm.ui, displayNum, false);
+        } else if (typeof gm.ui.setBalance === 'function') {
+          gm.ui.setBalance(displayNum, false);
         }
         if (typeof gm.ui.updateBalanceDisplay === 'function') {
           gm.ui.updateBalanceDisplay();
         }
-        var formatted = window.formatCompactBalance(num);
+        var formatted = window.formatCompactBalance(displayNum);
         if (gm.ui.balanceLabel) {
           gm.ui.balanceLabel.string = formatted;
         }
@@ -248,8 +281,10 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
     if (!gm) return;
     if (!gm.__YARO_INIT_BAL_CLEARED__) {
       gm.__YARO_INIT_BAL_CLEARED__ = true;
-      var initAuth = typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number' ? window.__YARO_AUTHORITATIVE_BALANCE__ : 0;
-      window.syncCocosBalance(initAuth);
+      var initAuth = typeof window.__YARO_SERVER_BALANCE__ === 'number'
+        ? window.__YARO_SERVER_BALANCE__
+        : (typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number' ? window.__YARO_AUTHORITATIVE_BALANCE__ : 0);
+      window.syncCocosBalance(initAuth, true);
     }
 
     // Remove Cocos 350ms BettingSpot._onTouched delay & stack-free bounce tween so rapid clicks feel instant
@@ -313,8 +348,8 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
         }
         var amt = customAmt !== undefined ? Number(customAmt) : (this.chipSelector ? Number(this.chipSelector.selectedAmount) : 100);
         if (!amt || amt <= 0) return false;
-        var curBal = typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number'
-          ? window.__YARO_AUTHORITATIVE_BALANCE__
+        var curBal = typeof window.__YARO_COMPUTE_DISPLAY_BALANCE__ === 'function'
+          ? window.__YARO_COMPUTE_DISPLAY_BALANCE__()
           : Number(this._balance || 0);
         if (curBal < amt) {
           if (this.ui && typeof this.ui.setStatus === 'function') {
@@ -332,7 +367,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
 
         // Instant optimistic feedback: show chip + deduct balance + update TOTAL BET immediately
         spot.addBet(amt);
-        window.syncCocosBalance(Math.max(0, curBal - amt));
+        window.syncCocosBalance(window.__YARO_COMPUTE_DISPLAY_BALANCE__());
         if (this.audio && typeof this.audio.playChipSound === 'function') this.audio.playChipSound();
         if (this.ui) {
           if (typeof this.ui.setStatus === 'function') this.ui.setStatus('Bet Accepted');
@@ -368,6 +403,21 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       gm.ui.formatNumber = function(val) {
         return window.formatCompactBalance(val);
       };
+      if (typeof gm.ui.setBalance === 'function') {
+        gm.ui.__yaroOrigSetBalance = gm.ui.setBalance;
+        gm.ui.setBalance = function(val) {
+          var displayBal =
+            typeof window.__YARO_SERVER_BALANCE__ === 'number' && !isNaN(window.__YARO_SERVER_BALANCE__)
+              ? window.__YARO_COMPUTE_DISPLAY_BALANCE__()
+              : Math.max(0, Math.floor(Number(val) || 0));
+          this._targetBalance = displayBal;
+          this._displayBalance = displayBal;
+          if (typeof this.updateBalanceDisplay === 'function') {
+            this.updateBalanceDisplay();
+          }
+          window.clampTopBalanceLabel(this);
+        };
+      }
       if (typeof gm.ui.setWin === 'function') {
         var origSetWin = gm.ui.setWin;
         gm.ui.setWin = function() {
@@ -899,12 +949,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
           if (computedWin > 0 && !this.__yaroPayoutSentRounds[payoutRoundKey]) {
             this.__yaroPayoutSentRounds[payoutRoundKey] = true;
             window.__YARO_PENDING_WIN__ = (window.__YARO_PENDING_WIN__ || 0) + computedWin;
-            var baseBal =
-              typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number' && !isNaN(window.__YARO_AUTHORITATIVE_BALANCE__)
-                ? Math.max(0, window.__YARO_AUTHORITATIVE_BALANCE__ - (window.__YARO_PENDING_BETS__ || 0))
-                : Math.max(0, Number(this._balance || 0) - computedWin);
-            var nextBal = Math.max(0, baseBal + (window.__YARO_PENDING_WIN__ || computedWin));
-            window.syncCocosBalance(nextBal);
+            window.syncCocosBalance(window.__YARO_COMPUTE_DISPLAY_BALANCE__());
             window.sendToNative('WIN_PAYOUT', {
               spotId: (winSpot && winSpot.spotId) || 'winner',
               multiplier: spotMult || 1,
@@ -913,8 +958,8 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
               roundNumber: Number(this.__yaroRoundId) || Math.max(1, (this._history && this._history.length) || 1),
               reqId: 'gk_win_' + (window.__YARO_SESSION_ID__ || 'sess') + '_r' + payoutRoundKey + '_' + computedWin,
             });
-          } else if (typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number') {
-            window.syncCocosBalance(Math.max(0, window.__YARO_AUTHORITATIVE_BALANCE__ - (window.__YARO_PENDING_BETS__ || 0) + (window.__YARO_PENDING_WIN__ || 0)));
+          } else if (typeof window.__YARO_SERVER_BALANCE__ === 'number') {
+            window.syncCocosBalance(window.__YARO_COMPUTE_DISPLAY_BALANCE__());
           }
           return res;
         };
@@ -925,8 +970,8 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
         gm.startPayoutPhase = function() {
           var res = origStartPayout.apply(this, arguments);
           // Prevent origStartPayout from double-crediting _balance after startResultPhase already credited it
-          if (typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number') {
-            window.syncCocosBalance(Math.max(0, window.__YARO_AUTHORITATIVE_BALANCE__ - (window.__YARO_PENDING_BETS__ || 0) + (window.__YARO_PENDING_WIN__ || 0)));
+          if (typeof window.__YARO_SERVER_BALANCE__ === 'number') {
+            window.syncCocosBalance(window.__YARO_COMPUTE_DISPLAY_BALANCE__());
           }
           return res;
         };
@@ -954,10 +999,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
           }
 
           // Never let guest WebSocket balances (e.g. 200,000) overwrite YARO authoritative wallet balance
-          var lockedBal =
-            typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number' && !isNaN(window.__YARO_AUTHORITATIVE_BALANCE__)
-              ? Math.max(0, window.__YARO_AUTHORITATIVE_BALANCE__ - (window.__YARO_PENDING_BETS__ || 0))
-              : 0;
+          var lockedBal = window.__YARO_COMPUTE_DISPLAY_BALANCE__();
           var isWalletSyncMsg =
             msg.type === 'AUTH_SUCCESS' ||
             msg.type === 'INIT_STATE' ||
@@ -969,8 +1011,8 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
           var serverRoundKey = String(msg.roundId || this.__yaroRoundId || 0);
           if (msg.type === 'ROUND_SETTLEMENT' && msgWonAmt > 0 && !this.__yaroPayoutSentRounds[serverRoundKey]) {
             this.__yaroPayoutSentRounds[serverRoundKey] = true;
-            lockedBal = Math.max(0, lockedBal + msgWonAmt);
-            window.__YARO_AUTHORITATIVE_BALANCE__ = lockedBal;
+            window.__YARO_PENDING_WIN__ = (window.__YARO_PENDING_WIN__ || 0) + msgWonAmt;
+            lockedBal = window.__YARO_COMPUTE_DISPLAY_BALANCE__();
           }
           if (isWalletSyncMsg) {
             if ('balance' in msg) msg.balance = lockedBal;
@@ -1045,8 +1087,8 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
           }
 
           var msgRes = origOnServerMsg.apply(this, arguments);
-          if (isWalletSyncMsg && typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number') {
-            window.syncCocosBalance(Math.max(0, window.__YARO_AUTHORITATIVE_BALANCE__ - (window.__YARO_PENDING_BETS__ || 0) + (window.__YARO_PENDING_WIN__ || 0)));
+          if (isWalletSyncMsg && typeof window.__YARO_SERVER_BALANCE__ === 'number') {
+            window.syncCocosBalance(window.__YARO_COMPUTE_DISPLAY_BALANCE__());
           }
           return msgRes;
         };
@@ -1056,10 +1098,10 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
     if (!initialBalanceSynced) {
       initialBalanceSynced = true;
       var bootBal =
-        typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number' && !isNaN(window.__YARO_AUTHORITATIVE_BALANCE__)
-          ? window.__YARO_AUTHORITATIVE_BALANCE__
+        typeof window.__YARO_SERVER_BALANCE__ === 'number' && !isNaN(window.__YARO_SERVER_BALANCE__)
+          ? window.__YARO_SERVER_BALANCE__
           : 0;
-      window.syncCocosBalance(bootBal);
+      window.syncCocosBalance(bootBal, true);
     }
 
     if (!window.__YARO_READY_EMITTED__) {
@@ -1091,8 +1133,8 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       gm.ui.__YARO_FMT_WRAPPED__
     ) {
       clearInterval(mgrPollTimer);
-    } else if (!gm.__YARO_TOP_PILL_SYNCED__ && typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number') {
-      window.syncCocosBalance(window.__YARO_AUTHORITATIVE_BALANCE__);
+    } else if (!gm.__YARO_TOP_PILL_SYNCED__ && typeof window.__YARO_SERVER_BALANCE__ === 'number') {
+      window.syncCocosBalance(window.__YARO_SERVER_BALANCE__, true);
     }
   }, 50);
 
@@ -1140,8 +1182,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
             window.__YARO_PENDING_BETS__ = Math.max(0, window.__YARO_PENDING_BETS__ - confirmedAmt);
           }
           if (typeof msg.payload.balanceAfter === 'number') {
-            var netDisplay = Math.max(0, msg.payload.balanceAfter - (window.__YARO_PENDING_BETS__ || 0) + (window.__YARO_PENDING_WIN__ || 0));
-            window.syncCocosBalance(netDisplay);
+            window.syncCocosBalance(msg.payload.balanceAfter, true);
           }
         } else if (action === 'PAYOUT_CONFIRMED') {
           window.__YARO_PENDING_BETS__ = 0;
@@ -1151,14 +1192,14 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
             ? msg.payload.balanceAfter
             : msg.payload.balance;
           if (typeof payoutBal === 'number' && !isNaN(payoutBal)) {
-            window.syncCocosBalance(payoutBal);
+            window.syncCocosBalance(payoutBal, true);
           }
         } else if (action === 'SYNC_BALANCE') {
           var syncBal = typeof msg.payload.balanceAfter === 'number'
             ? msg.payload.balanceAfter
             : msg.payload.balance;
           if (typeof syncBal === 'number' && !isNaN(syncBal)) {
-            window.syncCocosBalance(Math.max(0, syncBal - (window.__YARO_PENDING_BETS__ || 0) + (window.__YARO_PENDING_WIN__ || 0)));
+            window.syncCocosBalance(syncBal, true);
           }
         } else if (action === 'BET_REJECTED') {
           var rejId = msg.payload.reqId;
@@ -1178,8 +1219,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
                 sp.setBet(Math.max(0, (sp.currentBet || 0) - rejAmt));
               }
             }
-            var restored = (typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number' ? window.__YARO_AUTHORITATIVE_BALANCE__ : (gm._balance || 0)) + rejAmt;
-            window.syncCocosBalance(restored);
+            window.syncCocosBalance(window.__YARO_COMPUTE_DISPLAY_BALANCE__());
             if (gm.ui && typeof gm.ui.setTotalBet === 'function' && typeof gm.getTotalBet === 'function') {
               gm.ui.setTotalBet(gm.getTotalBet());
             }
@@ -1188,7 +1228,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
             }
           }
         } else if (typeof msg.payload.balance === 'number') {
-          window.syncCocosBalance(msg.payload.balance);
+          window.syncCocosBalance(msg.payload.balance, true);
         }
       }
     } catch (e) {}

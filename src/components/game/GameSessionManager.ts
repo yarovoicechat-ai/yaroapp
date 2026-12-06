@@ -58,6 +58,7 @@ export class GameSessionManager {
   private lastWalletCommitAt: number = 0;
   private lastWalletEventAt: number = 0;
   private recentWalletTrail: Array<{ balance: number; ts: number }> = [];
+  private settledWinRounds: Set<string> = new Set();
   private walletOpQueue: Promise<void> = Promise.resolve();
 
   private recordCommittedBalance(balance: number, updatedAt?: number): void {
@@ -179,6 +180,7 @@ export class GameSessionManager {
       this.lastWalletCommitAt = 0;
       this.lastWalletEventAt = 0;
       this.recentWalletTrail = [];
+      this.settledWinRounds.clear();
       this.walletOpQueue = Promise.resolve();
       this.setState('CREATING_SESSION');
 
@@ -409,6 +411,13 @@ export class GameSessionManager {
       const spotId = payload.spotId || 'winner';
       const multiplier = Math.max(1, Number(payload.multiplier) || 1);
       const roundNumber = Number(payload.roundNumber ?? payload.roundId) || 1;
+      const roundDedupeKey = roundNumber > 1
+        ? `${sessionIdSnapshot}:${roundNumber}`
+        : `${sessionIdSnapshot}:r1:${winAmount}:${spotId}`;
+      if (this.settledWinRounds.has(roundDedupeKey)) {
+        return;
+      }
+      this.settledWinRounds.add(roundDedupeKey);
       const idempotencyKey = payload.reqId || `gk_win_${sessionIdSnapshot}_r${roundNumber}_${winAmount}`;
       this.payoutInFlightCount += 1;
 
@@ -568,6 +577,7 @@ export class GameSessionManager {
         this.lastWalletCommitAt = 0;
         this.lastWalletEventAt = 0;
         this.recentWalletTrail = [];
+        this.settledWinRounds.clear();
         this.walletOpQueue = Promise.resolve();
         this.setState('ROOM_ACTIVE');
       }

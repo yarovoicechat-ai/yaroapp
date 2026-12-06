@@ -519,8 +519,8 @@ describe('Greedy King Integration Test Suite', () => {
       expect(script).toContain('lbl.overflow = 0;');
 
       const syncSnippet = buildCocosBalanceSyncScript(54321);
-      expect(syncSnippet).toContain('if (!window.__YARO_PENDING_BETS__)');
-      expect(syncSnippet).toContain('window.syncCocosBalance(54321)');
+      expect(syncSnippet).toContain('if (!window.__YARO_PENDING_BETS__ && !window.__YARO_PENDING_WIN__)');
+      expect(syncSnippet).toContain('window.syncCocosBalance(54321, true)');
     });
 
     it('serializes rapid BET_REQUEST calls FIFO and marks clientManagedWallet on launch', async () => {
@@ -633,7 +633,12 @@ describe('Greedy King Integration Test Suite', () => {
 
       gameBridge.emit('BET_REQUEST', { spotId: 'burger', amount: 100, reqId: 'st_1' });
       gameBridge.emit('WIN_PAYOUT', { spotId: 'burger', multiplier: 10, winAmount: 1000, roundNumber: 42 });
+      // Duplicate ROUND_WIN for the exact same round must be deduplicated cleanly
+      gameBridge.emit('ROUND_WIN', { spotId: 'burger', multiplier: 10, wonAmount: 1000, roundId: 42 });
       await new Promise(resolve => setTimeout(resolve, 30));
+
+      const payoutCalls = apiUtil.post.mock.calls.filter(([url]) => String(url).endsWith('/payout'));
+      expect(payoutCalls).toHaveLength(1);
 
       // Stale bet balance arriving after PAYOUT_CONFIRMED (1900) must be rejected
       expect(gameSessionManager.shouldApplyExternalBalanceUpdate(900)).toBe(false);
@@ -645,7 +650,10 @@ describe('Greedy King Integration Test Suite', () => {
 
       const { buildGameWebViewInitScript } = require('../components/game/gameWebViewScript');
       const script = buildGameWebViewInitScript({ isGreedyKing: true });
-      expect(script).toContain('window.__YARO_PENDING_WIN__');
+      expect(script).toContain('window.__YARO_SERVER_BALANCE__');
+      expect(script).toContain('window.__YARO_COMPUTE_DISPLAY_BALANCE__');
+      expect(script).toContain('window.__YARO_SENT_PAYOUT_ROUNDS__');
+      expect(script).toContain('gm.ui.__yaroOrigSetBalance');
 
       await gameSessionManager.exitGame();
     });

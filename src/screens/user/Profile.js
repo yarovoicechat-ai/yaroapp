@@ -485,7 +485,7 @@ export default function ProfileScreen() {
                 style={styles.levelCardHalf}
               >
                 <View style={styles.levelCardTop}>
-                  <Text style={{ fontSize: 24 }}>🪙</Text>
+                  <Image source={require('../../assets/icons/coin.png')} style={{ width: 24, height: 24 }} resizeMode="contain" />
                   <View style={[styles.miniBadge, { backgroundColor: '#F59E0B' }]}>
                     <Text style={styles.miniBadgeText}>Lv.{user?.wealthLevel ?? user?.level ?? '—'}</Text>
                   </View>

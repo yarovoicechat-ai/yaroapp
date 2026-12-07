@@ -110,8 +110,9 @@ export default function TeamBlackScreen() {
                       <View style={styles.tagBadge}>
                         <Text style={styles.tagBadgeText}>💎 {msg.diamonds}</Text>
                       </View>
-                      <View style={styles.tagBadgeGold}>
-                        <Text style={styles.tagBadgeGoldText}>🪙 {msg.coins}</Text>
+                      <View style={[styles.tagBadgeGold, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                        <Image source={require('../../assets/icons/coin.png')} style={{ width: 13, height: 13 }} resizeMode="contain" />
+                        <Text style={styles.tagBadgeGoldText}>{msg.coins}</Text>
                       </View>
                     </View>
                     <View style={styles.assistantBubble}>
@@ -171,7 +172,7 @@ export default function TeamBlackScreen() {
             activeOpacity={0.7}
             onPress={() => Alert.alert('Lucky Bag', 'Send lucky coins pouch to family!')}
           >
-            <Text style={{ fontSize: 22 }}>💰</Text>
+            <Image source={require('../../assets/icons/coin.png')} style={{ width: 22, height: 22 }} resizeMode="contain" />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.actionBtn}

@@ -12,22 +12,53 @@ import {
   Alert,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { AuthContext } from '../../context/AuthProvider';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import { AuthContext } from '../../context/AuthProvider';
 import { apiUtil } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 
 export default function BDCenterScreen() {
   const navigation = useNavigation();
+  const { user } = useContext(AuthContext);
+  const roleNormalized = String(user?.appRole || user?.role || '').toLowerCase();
+  const isBdLeader = roleNormalized === 'bdleader' || roleNormalized === 'bd_leader';
+  const bdInviteRoles = isBdLeader ? ['bd', 'agency', 'host'] : ['agency', 'host'];
+  const [inviteUserId, setInviteUserId] = useState('');
+  const [inviteRole, setInviteRole] = useState('agency');
+  const [sendingInvite, setSendingInvite] = useState(false);
+
+  const handleSendBdInvite = async () => {
+    if (!inviteUserId.trim()) {
+      AlertService.showError('Required', 'Please enter numeric User ID.');
+      return;
+    }
+    try {
+      setSendingInvite(true);
+      const res = await apiUtil.post('/team/invitations', {
+        recipientUserId: inviteUserId.trim(),
+        role: inviteRole,
+        requestKey: `bd-${inviteRole}-${inviteUserId.trim()}-${Date.now()}`,
+      });
+      if (res.data?.success) {
+        AlertService.showSuccess('Invitation Sent', `${inviteRole.toUpperCase()} invitation sent to User ID ${inviteUserId.trim()}.`);
+        setInviteUserId('');
+      } else {
+        AlertService.showError('Failed', res.data?.message || 'Could not send invitation');
+      }
+    } catch (err) {
+      AlertService.showError('Error', err?.response?.data?.message || err?.message || 'Invitation failed');
+    } finally {
+      setSendingInvite(false);
+    }
+  };
   const insets = useSafeAreaInsets();
   const topSafeInset = getAppTopSafeInset(insets.top);
   const bottomSafePadding = getStackScreenBottomPadding(insets.bottom);
-  const { user } = useContext(AuthContext);
 
   const [agencyName, setAgencyName] = useState('');
   const [agencyCode, setAgencyCode] = useState('');
@@ -110,6 +141,48 @@ export default function BDCenterScreen() {
 
         {/* Agency Registration Form */}
         <View style={styles.card}>
+          <View style={styles.inviteSectionCard}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={styles.cardHeaderTitle}>{isBdLeader ? 'BD Leader Invite' : 'BD Center Invite'}</Text>
+              <TouchableOpacity onPress={() => navigation.navigate('TeamDashboard')} style={styles.teamDashPill}>
+                <Text style={styles.teamDashPillText}>Team Dashboard →</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.cardSubtitle}>
+              {isBdLeader ? 'Invite BD, Agency, or Host directly by User ID' : 'Invite Agency or Host directly by User ID'}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+              {bdInviteRoles.map((r) => (
+                <TouchableOpacity
+                  key={r}
+                  onPress={() => setInviteRole(r)}
+                  style={[styles.roleChipBtn, inviteRole === r && styles.roleChipBtnActive]}
+                >
+                  <Text style={[styles.roleChipText, inviteRole === r && styles.roleChipTextActive]}>
+                    {r === 'bd' ? 'Invite BD' : r === 'agency' ? 'Invite Agency' : 'Invite Host'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TextInput
+                style={[styles.formInput, { flex: 1 }]}
+                placeholder="Enter User ID"
+                placeholderTextColor="#64748B"
+                keyboardType="number-pad"
+                value={inviteUserId}
+                onChangeText={setInviteUserId}
+              />
+              <TouchableOpacity
+                style={[styles.submitBtn, { marginTop: 0, paddingHorizontal: 18 }, sendingInvite && { opacity: 0.6 }]}
+                onPress={handleSendBdInvite}
+                disabled={sendingInvite}
+              >
+                <Text style={styles.submitBtnText}>{sendingInvite ? '...' : 'Invite'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
           <Text style={styles.cardHeaderTitle}>Agency Registration Form</Text>
           <Text style={styles.cardSubtitle}>Fill required agency and document details for verification</Text>
 
@@ -281,5 +354,47 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: 'bold',
     color: '#000',
+  },
+  inviteSectionCard: {
+    backgroundColor: '#111827',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    padding: 14,
+    marginBottom: 16,
+  },
+  teamDashPill: {
+    backgroundColor: 'rgba(245, 158, 11, 0.18)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.4)',
+  },
+  teamDashPillText: {
+    color: '#FBBF24',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  roleChipBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 10,
+    backgroundColor: '#0F172A',
+    borderWidth: 1,
+    borderColor: '#334155',
+    alignItems: 'center',
+  },
+  roleChipBtnActive: {
+    backgroundColor: 'rgba(245, 158, 11, 0.18)',
+    borderColor: '#F59E0B',
+  },
+  roleChipText: {
+    color: '#94A3B8',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  roleChipTextActive: {
+    color: '#FBBF24',
   },
 });

@@ -4,6 +4,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { formatCompactBalance } from '../../utils/numberUtil';
+import YaroCoinIcon from '../YaroCoinIcon';
 
 export default function VIPActivationConfirmModal({ visible, onClose, tier, packageOption, onConfirm, styles }) {
   return (
@@ -23,7 +24,7 @@ export default function VIPActivationConfirmModal({ visible, onClose, tier, pack
           <View style={styles.modalCostRow}>
             <Text style={styles.modalCostLabel}>Total Price:</Text>
             <View style={styles.modalCostVal}>
-              <Text style={{ fontSize: 16, marginRight: 4 }}>🪙</Text>
+              <YaroCoinIcon size={16} style={{ marginRight: 4 }} />
               <Text style={styles.modalCostText}>{formatCompactBalance(packageOption.coins || packageOption.diamonds)} Coins</Text>
             </View>
           </View>

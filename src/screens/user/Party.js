@@ -438,23 +438,36 @@ export default function PartyScreen() {
 
   const [lockedRoomTarget, setLockedRoomTarget] = useState(null);
 
-  // Direct room entry on click - Locked rooms prompt for PIN
+  // Direct room entry on click - Locked rooms prompt for PIN unless owner or scoped official bypass
   const handleRoomCardPress = (roomItem) => {
     const isLocked = Boolean(roomItem.isLocked || /private\s*\(pin\)/i.test(roomItem.mode || ''));
     const myId = String(user?.userId || user?.meethiId || user?._id || user?.id || '');
     const isOwner = roomItem.isSelfHost || String(roomItem.ownerId || roomItem.hostId || '') === myId;
-    if (isLocked && !isOwner) {
+    const powers = user?.officialPowers || {};
+    const roomCands = [roomItem.id, roomItem.roomId, roomItem.channelName, roomItem._id, roomItem.ownerId, roomItem.hostId]
+      .filter(Boolean)
+      .map((v) => String(v).trim().replace(/^room_/i, '').toLowerCase());
+    const allowedIds = Array.isArray(powers.allowedRoomIds)
+      ? powers.allowedRoomIds.map((v) => String(v).trim().replace(/^room_/i, '').toLowerCase())
+      : [];
+    const inScope = powers.isFullPower || powers.roomScope !== 'selected' || roomCands.some((c) => allowedIds.includes(c));
+    const canBypassLock = Boolean(
+      user?.isGlobalRoomManager ||
+      powers.isFullPower ||
+      (inScope && (powers.isGlobalRoomManager || powers.canGhostEntry || powers.canBypassRoomLock))
+    );
+    if (isLocked && !isOwner && !canBypassLock) {
       setLockedRoomTarget(roomItem);
       return;
     }
     recordRecentRoom(roomItem);
     if (activeRoom && isSameRoom(activeRoom, roomItem)) {
       setIsMinimized?.(false);
-      navigation.navigate('VoiceRoom', { room: activeRoom, isPinVerified: isOwner });
+      navigation.navigate('VoiceRoom', { room: activeRoom, isPinVerified: isOwner || canBypassLock });
       return;
     }
     enterRoom(roomItem, roomItem.isSelfHost, roomItem.seatCount || 8, user);
-    navigation.navigate('VoiceRoom', { room: roomItem, isPinVerified: isOwner });
+    navigation.navigate('VoiceRoom', { room: roomItem, isPinVerified: isOwner || canBypassLock });
   };
 
   const launchRoomWithConfig = async (config) => {

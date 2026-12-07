@@ -922,6 +922,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       }
 
       gm.__yaroPayoutSentRounds = gm.__yaroPayoutSentRounds || {};
+      gm.__yaroTodaysWinCreditedRounds = gm.__yaroTodaysWinCreditedRounds || {};
 
       if (typeof gm.startResultPhase === 'function') {
         var origStartResult = gm.startResultPhase;
@@ -942,10 +943,22 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
           var spotBet = Number(winSpot && winSpot.currentBet ? winSpot.currentBet : 0);
           var spotMult = Number(winSpot && winSpot.multiplier ? winSpot.multiplier : 0);
           var computedWin = Math.round(spotBet * spotMult);
+          var payoutRoundKey = String(this.__yaroRoundId || ('local_' + ((this._history && this._history.length) || 0)));
+          this.__yaroLastResultWinKey = payoutRoundKey;
+          var prevTodaysWin = Number(this._todaysWin || 0);
+          var alreadyCreditedWinDisplay = Boolean(this.__yaroTodaysWinCreditedRounds[payoutRoundKey]);
 
           var res = origStartResult.apply(this, arguments);
 
-          var payoutRoundKey = String(this.__yaroRoundId || ('local_' + this._history.length));
+          if (alreadyCreditedWinDisplay) {
+            this._todaysWin = prevTodaysWin;
+            if (this.ui && typeof this.ui.setTodaysWin === 'function') {
+              this.ui.setTodaysWin(prevTodaysWin);
+            }
+          } else if (Number(this._todaysWin || 0) > prevTodaysWin) {
+            this.__yaroTodaysWinCreditedRounds[payoutRoundKey] = true;
+          }
+
           if (computedWin > 0 && !this.__yaroPayoutSentRounds[payoutRoundKey]) {
             this.__yaroPayoutSentRounds[payoutRoundKey] = true;
             window.__YARO_PENDING_WIN__ = (window.__YARO_PENDING_WIN__ || 0) + computedWin;
@@ -968,8 +981,19 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
       if (typeof gm.startPayoutPhase === 'function') {
         var origStartPayout = gm.startPayoutPhase;
         gm.startPayoutPhase = function() {
+          var payoutKey = String(this.__yaroLastResultWinKey || this.__yaroRoundId || 0);
+          var prevTodaysWin = Number(this._todaysWin || 0);
+          var alreadyCreditedWinDisplay = Boolean(this.__yaroTodaysWinCreditedRounds[payoutKey]);
           var res = origStartPayout.apply(this, arguments);
-          // Prevent origStartPayout from double-crediting _balance after startResultPhase already credited it
+          // Prevent origStartPayout from double-crediting _todaysWin or _balance after startResultPhase already credited it
+          if (alreadyCreditedWinDisplay) {
+            this._todaysWin = prevTodaysWin;
+            if (this.ui && typeof this.ui.setTodaysWin === 'function') {
+              this.ui.setTodaysWin(prevTodaysWin);
+            }
+          } else if (Number(this._todaysWin || 0) > prevTodaysWin) {
+            this.__yaroTodaysWinCreditedRounds[payoutKey] = true;
+          }
           if (typeof window.__YARO_SERVER_BALANCE__ === 'number') {
             window.syncCocosBalance(window.__YARO_COMPUTE_DISPLAY_BALANCE__());
           }
@@ -1086,7 +1110,18 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
             return;
           }
 
+          var prevTodaysWinMsg = Number(this._todaysWin || 0);
           var msgRes = origOnServerMsg.apply(this, arguments);
+          if (Number(this._todaysWin || 0) > prevTodaysWinMsg) {
+            if (this.__yaroTodaysWinCreditedRounds[serverRoundKey]) {
+              this._todaysWin = prevTodaysWinMsg;
+              if (this.ui && typeof this.ui.setTodaysWin === 'function') {
+                this.ui.setTodaysWin(prevTodaysWinMsg);
+              }
+            } else {
+              this.__yaroTodaysWinCreditedRounds[serverRoundKey] = true;
+            }
+          }
           if (isWalletSyncMsg && typeof window.__YARO_SERVER_BALANCE__ === 'number') {
             window.syncCocosBalance(window.__YARO_COMPUTE_DISPLAY_BALANCE__());
           }

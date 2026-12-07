@@ -99,7 +99,7 @@ export default function VideoCallGiftModal({
                     </View>
                     <Text style={styles.giftItemName} numberOfLines={1}>{item.name}</Text>
                     <View style={styles.giftPriceRow}>
-                      <Image source={require('../../assets/icons/diamond.png')} style={{ width: 11, height: 11, marginRight: 2 }} resizeMode="contain" />
+                      <Image source={require('../../assets/icons/coin.png')} style={{ width: 11, height: 11, marginRight: 2 }} resizeMode="contain" />
                       <Text style={styles.giftItemPrice}>{price}</Text>
                     </View>
                   </TouchableOpacity>

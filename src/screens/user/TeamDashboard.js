@@ -267,7 +267,16 @@ export default function TeamDashboard() {
       (user?.isBdLeader ? 'bdLeader' : user?.isBd || user?.isBD ? 'bd' : user?.isAgency || user?.isAgencyOwner ? 'agency' : user?.role);
   const canonicalRole = String(actorRole || '').replace(/[-_]/g, '').toLowerCase();
   const actorIndex = ROLES.findIndex(r => r.toLowerCase() === canonicalRole);
-  const allowedInviteRoles = actorIndex < 0 ? ['host'] : ROLES.slice(actorIndex + 1);
+  const allowedInviteRoles =
+    canonicalRole === 'agency'
+      ? ['host']
+      : canonicalRole === 'bd'
+        ? ['agency', 'host']
+        : canonicalRole === 'bdLeader'
+          ? ['bd', 'agency', 'host']
+          : actorIndex < 0
+            ? ['host']
+            : ROLES.slice(actorIndex + 1);
 
   const load = useCallback(async () => {
     if (!/^\d{4}-\d{2}$/.test(month)) return;

@@ -367,7 +367,7 @@ export default function LiveRoomGameView({
           activeOpacity={0.8}
           style={styles.balanceBadge}
         >
-          <Text style={styles.coinIcon}>🪙</Text>
+          <Image source={require('../../assets/icons/coin.png')} style={{ width: 15, height: 15, marginRight: 4 }} resizeMode="contain" />
           <Text style={styles.balanceText}>{coinBalance.toLocaleString()}</Text>
           <View style={styles.plusIconWrap}>
             <Icon name="add" size={12} color="#FFFFFF" />

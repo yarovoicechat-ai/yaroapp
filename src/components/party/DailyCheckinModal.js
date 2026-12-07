@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
+import YaroCoinIcon from '../YaroCoinIcon';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiUtil } from '../../utils/apiUtil';
@@ -159,9 +160,13 @@ export default function DailyCheckinModal({
                   >
                     <Text style={[styles.dayLabel, isToday && styles.dayLabelToday]}>{item.label}</Text>
                     <View style={styles.rewardIconWrap}>
-                      <Text style={{ fontSize: item.isBig ? 24 : 18 }}>
-                        {item.icon === 'crown' ? '👑' : item.icon === 'gift' ? '🎁' : item.icon === 'star' ? '⭐' : '🪙'}
-                      </Text>
+                      {['crown', 'gift', 'star'].includes(item.icon) ? (
+                        <Text style={{ fontSize: item.isBig ? 24 : 18 }}>
+                          {item.icon === 'crown' ? '👑' : item.icon === 'gift' ? '🎁' : '⭐'}
+                        </Text>
+                      ) : (
+                        <YaroCoinIcon size={item.isBig ? 26 : 20} />
+                      )}
                     </View>
                     <Text style={[styles.rewardAmount, isToday && styles.rewardAmountToday]}>
                       +{item.reward}

@@ -539,7 +539,10 @@ export default function RoomSettingsModal({
                   </View>
                   <View>
                     <Text style={styles.liveRecordSubLabel}>Coins Received</Text>
-                    <Text style={styles.liveRecordSubVal}>420 🪙</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Text style={styles.liveRecordSubVal}>420</Text>
+                      <Image source={require('../../assets/icons/coin.png')} style={{ width: 13, height: 13 }} resizeMode="contain" />
+                    </View>
                   </View>
                   <View>
                     <Text style={styles.liveRecordSubLabel}>New Followers</Text>

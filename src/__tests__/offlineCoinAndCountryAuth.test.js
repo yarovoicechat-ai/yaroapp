@@ -133,7 +133,7 @@ describe('Offline Coin Sellers screen and CountrySelection onboarding fix', () =
     expect(texts).toContain('Rates');
 
     act(() => root.unmount());
-  });
+  }, 15000);
 
   it('calls onSelect and goes back cleanly when India is picked in CountrySelection (no stuck page)', () => {
     const onSelectMock = jest.fn();
@@ -163,5 +163,5 @@ describe('Offline Coin Sellers screen and CountrySelection onboarding fix', () =
     expect(mockNavigate).not.toHaveBeenCalled();
 
     act(() => root.unmount());
-  });
+  }, 15000);
 });

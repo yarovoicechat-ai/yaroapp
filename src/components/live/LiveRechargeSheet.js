@@ -3,6 +3,7 @@ import { View, Text, Modal, TouchableOpacity, ScrollView, StyleSheet, ActivityIn
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
 import BillingService from '../../services/BillingService';
+import YaroCoinIcon from '../YaroCoinIcon';
 
 export default function LiveRechargeSheet({ visible, onClose, onContinue, bottomPadding = 0 }) {
   const [products, setProducts] = useState([]);
@@ -35,7 +36,7 @@ export default function LiveRechargeSheet({ visible, onClose, onContinue, bottom
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.packs}>
             {products.map(item => <TouchableOpacity key={item.productId} accessibilityRole="radio" accessibilityState={{ checked: item.productId === selected }}
               onPress={() => setSelected(item.productId)} style={[s.pack, item.productId === selected && s.selected]}>
-              <Text style={s.coin}>🪙</Text><Text style={s.amount}>{Number(item.coins).toLocaleString()}</Text>
+              <YaroCoinIcon size={24} style={{ marginBottom: 4 }} /><Text style={s.amount}>{Number(item.coins).toLocaleString()}</Text>
               <Text style={s.price}>{item.localizedPrice}</Text>
             </TouchableOpacity>)}
           </ScrollView>}

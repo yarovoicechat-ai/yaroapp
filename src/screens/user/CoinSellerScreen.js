@@ -744,9 +744,13 @@ export default function CoinSellerScreen() {
                   </View>
                 </LinearGradient>
 
-                <Text style={styles.rateText}>
-                  Exchange rate: 🫘{exchangeRate.beansPerUnit} = 🪙{exchangeRate.coinsPerUnit}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 4 }}>
+                  <Text style={[styles.rateText, { marginTop: 0 }]}>
+                    Exchange rate: 🫘{exchangeRate.beansPerUnit} =
+                  </Text>
+                  <Image source={require('../../assets/icons/coin.png')} style={{ width: 14, height: 14 }} resizeMode="contain" />
+                  <Text style={[styles.rateText, { marginTop: 0 }]}>{exchangeRate.coinsPerUnit}</Text>
+                </View>
 
                 <View style={[styles.grayInputBox, { marginTop: 12 }]}>
                   <Text style={{ fontSize: 15, marginRight: 8 }}>🫘</Text>

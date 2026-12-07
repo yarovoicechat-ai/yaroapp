@@ -28,7 +28,7 @@ import AdminBannerCarousel from '../../components/AdminBannerCarousel';
 import LanguageSelectionModal from '../../components/home/LanguageSelectionModal';
 
 import { formatCompactBalance } from '../../utils/numberUtil';
-const diamondIcon = require('../../assets/icons/diamond.png');
+const diamondIcon = require('../../assets/icons/coin.png');
 const CARD_WIDTH = (Dimensions.get('window').width - 40) / 2;
 const FILTERS = [
   ['All', 'grid-outline'],

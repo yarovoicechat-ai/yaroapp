@@ -160,7 +160,7 @@ const CallHistoryScreen = () => {
                   <Text style={styles.detailText}>
                     {t('history.voice') || 'Voice :'} {call.voice}{' '}
                     <Image
-                      source={require('../../assets/coin.webp')}
+                      source={require('../../assets/icons/coin.png')}
                       style={styles.coinIcon}
                     />
                   </Text>
@@ -168,7 +168,7 @@ const CallHistoryScreen = () => {
                   <Text style={styles.detailText}>
                     {t('history.gift') || 'Gift :'} {call.gift}{' '}
                     <Image
-                      source={require('../../assets/coin.webp')}
+                      source={require('../../assets/icons/coin.png')}
                       style={styles.coinIcon}
                     />
                   </Text>

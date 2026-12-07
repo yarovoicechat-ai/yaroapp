@@ -24,6 +24,7 @@ import { getUserAvatar } from '../../utils/avatarUtil';
 import { apiUtil } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
 import { formatCompactBalance } from '../../utils/numberUtil';
+import YaroCoinIcon from '../../components/YaroCoinIcon';
 
 const { width } = Dimensions.get('window');
 
@@ -442,7 +443,7 @@ export default function Ranking() {
                 {renderUserPostTag(rank2)}
               </View>
               <View style={styles.podiumScorePill}>
-                <Text style={styles.coinIcon}>{currentTheme.unitIcon}</Text>
+                {currentTheme.unitIcon === '🪙' ? <YaroCoinIcon size={14} style={{ marginRight: 4 }} /> : <Text style={styles.coinIcon}>{currentTheme.unitIcon}</Text>}
                 <Text style={styles.podiumScoreText}>{rank2.scoreText}</Text>
               </View>
             </View>
@@ -466,7 +467,7 @@ export default function Ranking() {
                 {renderUserPostTag(rank1)}
               </View>
               <View style={styles.podiumScorePillCenter}>
-                <Text style={styles.coinIcon}>{currentTheme.unitIcon}</Text>
+                {currentTheme.unitIcon === '🪙' ? <YaroCoinIcon size={15} style={{ marginRight: 4 }} /> : <Text style={styles.coinIcon}>{currentTheme.unitIcon}</Text>}
                 <Text style={styles.podiumScoreTextCenter}>{rank1.scoreText}</Text>
               </View>
             </View>
@@ -490,7 +491,7 @@ export default function Ranking() {
                 {renderUserPostTag(rank3)}
               </View>
               <View style={styles.podiumScorePill}>
-                <Text style={styles.coinIcon}>{currentTheme.unitIcon}</Text>
+                {currentTheme.unitIcon === '🪙' ? <YaroCoinIcon size={14} style={{ marginRight: 4 }} /> : <Text style={styles.coinIcon}>{currentTheme.unitIcon}</Text>}
                 <Text style={styles.podiumScoreText}>{rank3.scoreText}</Text>
               </View>
             </View>
@@ -584,7 +585,7 @@ export default function Ranking() {
 
                   {/* Score Pill */}
                   <View style={styles.rowScoreWrap}>
-                    <Text style={styles.rowCoinIcon}>{currentTheme.unitIcon}</Text>
+                    {currentTheme.unitIcon === '🪙' ? <YaroCoinIcon size={14} style={{ marginRight: 4 }} /> : <Text style={styles.rowCoinIcon}>{currentTheme.unitIcon}</Text>}
                     <Text style={styles.rowScoreValue}>{item.scoreText}</Text>
                   </View>
                 </View>
@@ -653,7 +654,7 @@ export default function Ranking() {
           {/* Self Score */}
           <View style={styles.selfScoreCol}>
             <View style={styles.selfScoreRow}>
-              <Text style={styles.rowCoinIcon}>{currentTheme.unitIcon}</Text>
+              {currentTheme.unitIcon === '🪙' ? <YaroCoinIcon size={14} style={{ marginRight: 4 }} /> : <Text style={styles.rowCoinIcon}>{currentTheme.unitIcon}</Text>}
               <Text style={styles.selfScoreValue}>{selfUserRank.scoreText}</Text>
             </View>
             <TouchableOpacity

@@ -102,7 +102,7 @@ export default function OngoingCallGiftModal({
                     <View style={styles.popupGiftDetails}>
                       <Text style={styles.popupGiftName}>{item.name}</Text>
                       <View style={styles.popupGiftCostRow}>
-                        <Image source={require('../../assets/icons/diamond.png')} style={{ width: 14, height: 14, marginRight: 4 }} resizeMode="contain" />
+                        <Image source={require('../../assets/icons/coin.png')} style={{ width: 14, height: 14, marginRight: 4 }} resizeMode="contain" />
                         <Text style={styles.popupGiftCost}>{item.price ?? item.cost ?? item.priceDiamonds ?? 0}</Text>
                       </View>
                     </View>

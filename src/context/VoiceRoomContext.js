@@ -1,6 +1,7 @@
 import { getRoomSeatConfig } from '../utils/roomSeats';
 import { resolveRoomMicMute } from '../utils/roomMicState';
 import { mergeCanonicalUser } from '../utils/cosmeticResolver';
+import { evaluateRoomInactivity } from '../utils/roomInactivity';
 import React, { createContext, useContext, useState, useRef, useEffect, useMemo } from 'react';
 import { AppState, DeviceEventEmitter, InteractionManager, NativeModules } from 'react-native';
 import { navigationRef, navigate, navigateToVoiceRoom } from '../utils/navigationRef';
@@ -149,6 +150,8 @@ export const VoiceRoomProvider = ({ children }) => {
           },
           silent: true,
           resync: true,
+          stealth: Boolean(merged?.officialPowers?.ghostSettings?.stealthEnabled),
+          hideEntryAndFrame: Boolean(merged?.officialPowers?.ghostSettings?.hideEntryAndFrame || merged?.officialPowers?.ghostSettings?.stealthEnabled),
         });
       }
     });
@@ -228,9 +231,110 @@ export const VoiceRoomProvider = ({ children }) => {
   const currentLocalUidRef = useRef(null);
   const lastVolumeReportTimeRef = useRef(0);
   const syncLocalMicStateRef = useRef(null);
+  const isOwnerRef = useRef(isOwner);
+  isOwnerRef.current = isOwner;
+  const isGlobalRoomManagerRef = useRef(isGlobalRoomManager);
+  isGlobalRoomManagerRef.current = isGlobalRoomManager;
+  const leaveRoomRef = useRef(null);
+  const inactivityTrackerRef = useRef({
+    roomKey: null,
+    unseatedSince: null,
+    seatedSince: null,
+    mutedSince: null,
+    lastSpokeAt: null,
+    lastSpeechPingAt: 0,
+    prevSeated: false,
+    prevMuted: true,
+  });
 
   // Sync ref with current seat
   currentSeatIndexRef.current = currentSeatIndex;
+
+  // Reset / transition inactivity timestamps on room, seat, and mute changes
+  const activeRoomTrackerKey = activeRoom?.id || activeRoom?.roomId || activeRoom?._id || null;
+  useEffect(() => {
+    const now = Date.now();
+    const tracker = inactivityTrackerRef.current;
+    if (!activeRoomTrackerKey) {
+      tracker.roomKey = null;
+      tracker.unseatedSince = null;
+      tracker.seatedSince = null;
+      tracker.mutedSince = null;
+      tracker.lastSpokeAt = null;
+      tracker.lastSpeechPingAt = 0;
+      tracker.prevSeated = false;
+      tracker.prevMuted = true;
+      return;
+    }
+
+    const isSeatedNow = currentSeatIndex !== null && currentSeatIndex !== undefined;
+    const isMutedNow = Boolean(isMuted);
+
+    if (tracker.roomKey !== activeRoomTrackerKey) {
+      tracker.roomKey = activeRoomTrackerKey;
+      tracker.prevSeated = isSeatedNow;
+      tracker.prevMuted = isMutedNow;
+      tracker.unseatedSince = isSeatedNow ? null : now;
+      tracker.seatedSince = isSeatedNow ? now : null;
+      tracker.mutedSince = isSeatedNow && isMutedNow ? now : null;
+      tracker.lastSpokeAt = isSeatedNow ? now : null;
+      tracker.lastSpeechPingAt = 0;
+      return;
+    }
+
+    if (isSeatedNow && !tracker.prevSeated) {
+      tracker.unseatedSince = null;
+      tracker.seatedSince = now;
+      tracker.lastSpokeAt = now;
+      tracker.mutedSince = isMutedNow ? now : null;
+    } else if (!isSeatedNow && tracker.prevSeated) {
+      tracker.unseatedSince = now;
+      tracker.seatedSince = null;
+      tracker.mutedSince = null;
+      tracker.lastSpokeAt = null;
+    } else if (isSeatedNow) {
+      if (isMutedNow && !tracker.prevMuted) {
+        tracker.mutedSince = now;
+      } else if (!isMutedNow && tracker.prevMuted) {
+        tracker.mutedSince = null;
+      } else if (isMutedNow && !tracker.mutedSince) {
+        tracker.mutedSince = now;
+      }
+    }
+
+    tracker.prevSeated = isSeatedNow;
+    tracker.prevMuted = isMutedNow;
+  }, [activeRoomTrackerKey, currentSeatIndex, isMuted]);
+
+  // Enforce 10-minute room inactivity auto-leave (no seat / muted > 10m / silent > 10m)
+  useEffect(() => {
+    if (!activeRoomTrackerKey) return undefined;
+    const interval = setInterval(() => {
+      if (!activeRoomIdRef.current) return;
+      const tracker = inactivityTrackerRef.current;
+      const isSeatedNow = currentSeatIndexRef.current !== null && currentSeatIndexRef.current !== undefined;
+      const result = evaluateRoomInactivity({
+        now: Date.now(),
+        isExempt: Boolean(isOwnerRef.current || isGlobalRoomManagerRef.current),
+        isSeated: isSeatedNow,
+        isMuted: Boolean(isMutedRef.current),
+        unseatedSince: tracker.unseatedSince,
+        seatedSince: tracker.seatedSince,
+        mutedSince: tracker.mutedSince,
+        lastSpokeAt: tracker.lastSpokeAt,
+        supportsSpeechCheck: true,
+      });
+
+      if (result.shouldKick) {
+        clearInterval(interval);
+        const exitMsg = result.message || 'Room inactivity timeout reached.';
+        leaveRoomRef.current?.(currentUserRef.current);
+        AlertService.show('Removed from Room', exitMsg, 'info');
+      }
+    }, 10000);
+
+    return () => clearInterval(interval);
+  }, [activeRoomTrackerKey]);
 
   // AppState Listener (Background / Foreground transition safety)
   useEffect(() => {
@@ -252,6 +356,9 @@ export const VoiceRoomProvider = ({ children }) => {
               customSeats: seatCount,
               silent: true,
               resync: true,
+              supportsSpeechActivity: true,
+              stealth: Boolean(currentUserRef.current?.officialPowers?.ghostSettings?.stealthEnabled),
+              hideEntryAndFrame: Boolean(currentUserRef.current?.officialPowers?.ghostSettings?.hideEntryAndFrame || currentUserRef.current?.officialPowers?.ghostSettings?.stealthEnabled),
             });
           }
         }
@@ -510,6 +617,15 @@ export const VoiceRoomProvider = ({ children }) => {
               if (vol > 12) {
                 if ((spkUid === 0 || spkUid === currentLocalUidRef.current) && currentSeat !== null && !currentMuted) {
                   activeIndices.add(currentSeat);
+                  inactivityTrackerRef.current.lastSpokeAt = now;
+                  if (now - inactivityTrackerRef.current.lastSpeechPingAt >= 15000) {
+                    inactivityTrackerRef.current.lastSpeechPingAt = now;
+                    const sock = socketRef.current || getSocket();
+                    const activeRid = activeRoomIdRef.current;
+                    if (sock?.connected && activeRid) {
+                      sock.emit('voice_room:speaking_activity', { roomId: activeRid });
+                    }
+                  }
                 } else if (spkUid > 0) {
                   const matchedSeat = currentSeatsRef.current.find((s) => {
                     if (!s.user) return false;
@@ -982,6 +1098,8 @@ export const VoiceRoomProvider = ({ children }) => {
     sock.off('voice_room:live_request_rejected');
     sock.off('voice_room:moderation_state');
     sock.off('voice_room:manager_role_updated');
+    sock.off('official_powers:updated');
+    sock.off('voice_room:presence_sync');
     sock.off('voice_room:force_mute');
     sock.off('room:vip-entry');
     sock.off('vip:entry');
@@ -1084,6 +1202,8 @@ export const VoiceRoomProvider = ({ children }) => {
           roomTitle: roomData?.title,
           silent: true,
           resync: true,
+          stealth: Boolean(latestUser?.officialPowers?.ghostSettings?.stealthEnabled),
+          hideEntryAndFrame: Boolean(latestUser?.officialPowers?.ghostSettings?.hideEntryAndFrame || latestUser?.officialPowers?.ghostSettings?.stealthEnabled),
         });
       }
       setIsMinimized(false);
@@ -1418,6 +1538,32 @@ export const VoiceRoomProvider = ({ children }) => {
         sock.on('voice_room:manager_role_updated', (data) => {
           setIsGlobalRoomManager(Boolean(data?.isGlobalRoomManager));
           roomModerationRef.current.isGlobalRoomManager = Boolean(data?.isGlobalRoomManager);
+        });
+
+        sock.on('official_powers:updated', (data) => {
+          if (data?.officialPowers && currentUserRef.current) {
+            currentUserRef.current = {
+              ...currentUserRef.current,
+              officialPowers: data.officialPowers,
+              isGlobalRoomManager: Boolean(data?.isGlobalRoomManager),
+            };
+          }
+          setIsGlobalRoomManager(Boolean(data?.isGlobalRoomManager));
+          roomModerationRef.current.isGlobalRoomManager = Boolean(data?.isGlobalRoomManager);
+        });
+
+        sock.on('voice_room:presence_sync', (data) => {
+          if (!isCurrentRoomEvent(data)) return;
+          if (data?.onlineCount !== undefined) setOnlineCount(Number(data.onlineCount) || 0);
+          if (Array.isArray(data?.onlineUsers)) {
+            setOnlineUsers(data.onlineUsers);
+            roomMemberIdsRef.current = new Set(
+              data.onlineUsers.flatMap((person) => [person?.userId, person?.id, person?._id].filter(Boolean).map(String))
+            );
+          }
+          if (Array.isArray(data?.seats)) {
+            setSeats(mapSeatsWithCurrentUser(data.seats, currentUserId));
+          }
         });
 
         // 1.1 Reaction received broadcast
@@ -1851,6 +1997,8 @@ export const VoiceRoomProvider = ({ children }) => {
               roomTitle: roomData.title,
               silent: true,
               resync: true,
+              stealth: Boolean(latestUser?.officialPowers?.ghostSettings?.stealthEnabled),
+              hideEntryAndFrame: Boolean(latestUser?.officialPowers?.ghostSettings?.hideEntryAndFrame || latestUser?.officialPowers?.ghostSettings?.stealthEnabled),
             });
           }
         };
@@ -1992,6 +2140,9 @@ export const VoiceRoomProvider = ({ children }) => {
           isHost: actuallyOwner,
           customSeats,
           roomTitle: roomData.title,
+          supportsSpeechActivity: true,
+          stealth: Boolean(currentUser?.officialPowers?.ghostSettings?.stealthEnabled),
+          hideEntryAndFrame: Boolean(currentUser?.officialPowers?.ghostSettings?.hideEntryAndFrame || currentUser?.officialPowers?.ghostSettings?.stealthEnabled),
         });
 
         sock.emit('voice_room:subscribe_gifts', { roomId });
@@ -2417,6 +2568,7 @@ export const VoiceRoomProvider = ({ children }) => {
       console.warn('Navigation leave error:', navErr);
     }
   };
+  leaveRoomRef.current = leaveRoom;
 
   // Toggle Mute
   const toggleMic = (currentUser) => {

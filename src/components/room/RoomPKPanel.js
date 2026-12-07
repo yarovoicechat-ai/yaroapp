@@ -22,6 +22,7 @@ import { apiUtil } from '../../utils/apiUtil';
 import { getSocket } from '../../sockets';
 import { normalizePKRoomId, roomPKView } from '../../utils/roomPkState';
 import { giftMatchesCategory } from '../../utils/giftCatalog';
+import YaroCoinIcon from '../YaroCoinIcon';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -1229,7 +1230,10 @@ export default function RoomPKPanel({
                       {selectedGift ? selectedGift.name : 'All gifts count'}
                     </Text>
                     {selectedGift && (
-                      <Text style={styles.selectedGiftCost}>{selectedGift.price || selectedGift.cost || 0} 🪙</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <Text style={styles.selectedGiftCost}>{selectedGift.price || selectedGift.cost || 0}</Text>
+                        <YaroCoinIcon size={12} />
+                      </View>
                     )}
                   </View>
                 </View>
@@ -1337,7 +1341,10 @@ export default function RoomPKPanel({
                   >
                     <Image source={{ uri: g.icon || g.image || g.previewUrl }} style={styles.pickerGiftThumb} />
                     <Text numberOfLines={1} style={styles.pickerGiftName}>{g.name}</Text>
-                    <Text style={styles.pickerGiftPrice}>{g.price || g.cost || 0} 🪙</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
+                      <Text style={styles.pickerGiftPrice}>{g.price || g.cost || 0}</Text>
+                      <YaroCoinIcon size={11} />
+                    </View>
                   </TouchableOpacity>
                 );
               })}

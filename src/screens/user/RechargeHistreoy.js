@@ -20,7 +20,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { apiUtil } from '../../utils/apiUtil';
 import { useTranslation } from 'react-i18next';
 
-const diamondIcon = require('../../assets/icons/diamond.png');
+const diamondIcon = require('../../assets/icons/coin.png');
 const { width, height } = Dimensions.get('window');
 
 const RechargeHistory = ({ navigation }) => {

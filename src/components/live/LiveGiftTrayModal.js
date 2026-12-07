@@ -14,6 +14,7 @@ import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { apiUtil } from '../../utils/apiUtil';
 import { getUserAvatar } from '../../utils/avatarUtil';
+import YaroCoinIcon from '../YaroCoinIcon';
 
 const { width } = Dimensions.get('window');
 
@@ -233,7 +234,7 @@ export default function LiveGiftTrayModal({
                     {g.name}
                   </Text>
                   <View style={styles.priceRow}>
-                    <Text style={styles.coinCoin}>🪙</Text>
+                    <YaroCoinIcon size={12} style={{ marginRight: 3 }} />
                     <Text style={styles.giftPrice}>{g.price}</Text>
                   </View>
                 </TouchableOpacity>
@@ -248,7 +249,7 @@ export default function LiveGiftTrayModal({
               onPress={onRecharge}
               style={styles.balancePill}
             >
-              <Text style={styles.coinCoin}>🪙</Text>
+              <YaroCoinIcon size={14} style={{ marginRight: 4 }} />
               <Text style={styles.balanceText}>{coinBalance}</Text>
               <Icon name="chevron-forward" size={14} color="#94A3B8" />
             </TouchableOpacity>

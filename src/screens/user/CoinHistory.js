@@ -24,7 +24,7 @@ import { RFValue } from 'react-native-responsive-fontsize';
 import { AuthContext } from '../../context/AuthProvider';
 
 const { width, height } = Dimensions.get('window');
-const coinImg = require('../../assets/coin.webp');
+const coinImg = require('../../assets/icons/coin.png');
 
 const TYPE_CONFIG = {
   gift_sent: { label: 'Gift Sent', icon: 'card-giftcard', color: '#FF4B4B', sign: '-' },

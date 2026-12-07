@@ -18,6 +18,7 @@ import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/saf
 import { apiUtil } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
 import { AuthContext } from '../../context/AuthProvider';
+import YaroCoinIcon from '../YaroCoinIcon';
 
 const CATEGORIES = ['All', 'Gifts', 'Followers', 'Visitors', 'Host'];
 
@@ -292,7 +293,7 @@ export default function RoomTasksModal({ visible, onClose, roomId }) {
                   <View style={styles.taskRightBox}>
                     {/* Reward badge: 😊🪙 + 2500 */}
                     <View style={styles.rewardBadge}>
-                      <Text style={styles.rewardCoinEmoji}>🪙</Text>
+                      <YaroCoinIcon size={14} style={{ marginRight: 3 }} />
                       <Text style={styles.rewardAmountText}>+{task.reward}</Text>
                     </View>
 

@@ -128,8 +128,10 @@ export default function RewardAssistantScreen() {
               <Text style={styles.viewDetailsText}>View details &gt;</Text>
             </TouchableOpacity>
           </View>
-          <View style={styles.itemContainerRow}>
-            <Text style={styles.currencyRowText}>💎 1   🪙 10</Text>
+          <View style={[styles.itemContainerRow, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
+            <Text style={styles.currencyRowText}>💎 1  </Text>
+            <Image source={require('../../assets/icons/coin.png')} style={{ width: 14, height: 14 }} resizeMode="contain" />
+            <Text style={styles.currencyRowText}>10</Text>
           </View>
         </View>
 
@@ -143,8 +145,10 @@ export default function RewardAssistantScreen() {
               <Text style={styles.viewDetailsText}>View details &gt;</Text>
             </TouchableOpacity>
           </View>
-          <View style={styles.itemContainerRow}>
-            <Text style={styles.currencyRowText}>💎 1   🪙 10</Text>
+          <View style={[styles.itemContainerRow, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
+            <Text style={styles.currencyRowText}>💎 1  </Text>
+            <Image source={require('../../assets/icons/coin.png')} style={{ width: 14, height: 14 }} resizeMode="contain" />
+            <Text style={styles.currencyRowText}>10</Text>
           </View>
         </View>
 

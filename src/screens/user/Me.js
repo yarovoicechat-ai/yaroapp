@@ -49,6 +49,36 @@ export default function MeScreen() {
   const { t } = useTranslation();
   const { user, fetchUserProfile, logout, loading, equippedFrame } = useContext(AuthContext);
   const [logoutLoading, setLogoutLoading] = useState(false);
+  const [powerAccess, setPowerAccess] = useState(false);
+
+  const checkPowerManageAccess = useCallback(async () => {
+    try {
+      const res = await apiUtil.get('/official-powers/my');
+      setPowerAccess(Boolean(res?.data?.data?.hasAccess));
+    } catch (_err) {
+      // fallback to local flags
+    }
+  }, []);
+
+  useEffect(() => {
+    checkPowerManageAccess();
+  }, [checkPowerManageAccess, user?.userId, user?.officialPowers, user?.isGlobalRoomManager]);
+
+  const hasPowerManageAccess = Boolean(
+    powerAccess ||
+    user?.isGlobalRoomManager ||
+    user?.officialPowers?.isFullPower ||
+    user?.officialPowers?.isGlobalRoomManager ||
+    user?.officialPowers?.canBanRoom ||
+    user?.officialPowers?.canBanUser ||
+    user?.officialPowers?.canGhostEntry ||
+    user?.officialPowers?.canBypassRoomLock ||
+    user?.officialPowers?.canKickAnyUser ||
+    user?.officialPowers?.canMuteAnyUser ||
+    user?.officialPowers?.canLockAnySeat ||
+    user?.officialPowers?.canGrantAssets ||
+    user?.officialPowers?.canManageVip
+  );
   const identity = user?.effectiveIdentity || {};
   const displayId = user?.displayId || identity.displayId || user?.equippedCustomId || user?.userId || user?._id?.slice(-8) || '---';
   const idBadgeUrl = user?.uniqueIdBadge?.badgeIconUrl || identity.uniqueIdBadge?.badgeIconUrl ||
@@ -481,6 +511,16 @@ export default function MeScreen() {
       ),
       onPress: () => navigation.navigate('Setting'),
     },
+    ...(hasPowerManageAccess ? [{
+      id: 'powerManage',
+      label: 'Power Manage',
+      icon: (
+        <View style={[styles.serviceIconCircle, { backgroundColor: '#1E1B4B', borderWidth: 1, borderColor: 'rgba(251, 191, 36, 0.55)' }]}>
+          <Ionicons name="shield-checkmark" size={24} color="#FBBF24" />
+        </View>
+      ),
+      onPress: () => navigation.navigate('PowerManage'),
+    }] : []),
     {
       id: 'logout',
       label: 'Logout',
@@ -796,7 +836,7 @@ export default function MeScreen() {
             >
               <View style={styles.currencyCardRow}>
                 <Image
-                  source={require('../../assets/icons/diamond.png')}
+                  source={require('../../assets/icons/coin.png')}
                   style={{ width: 28, height: 28, marginRight: 8 }}
                   resizeMode="contain"
                 />
@@ -877,6 +917,68 @@ export default function MeScreen() {
                   <Text style={styles.inviteBannerBtnText}>Invite</Text>
                   <MaterialIcons name="chevron-right" size={16} color="#4F46E5" />
                 </View>
+              </View>
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
+
+        {/* Official Power Manage Quick Card */}
+        {hasPowerManageAccess && (
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={() => navigation.navigate('PowerManage')}
+            style={{
+              marginBottom: 14,
+              borderRadius: 18,
+              overflow: 'hidden',
+              borderWidth: 1,
+              borderColor: 'rgba(251, 191, 36, 0.45)',
+            }}
+          >
+            <LinearGradient
+              colors={['#0F172A', '#1E1B4B', '#312E81']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                <View
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    backgroundColor: 'rgba(251, 191, 36, 0.16)',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginRight: 12,
+                  }}
+                >
+                  <Ionicons name="shield-checkmark" size={22} color="#FBBF24" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: '#F8FAFC', fontSize: 14.5, fontWeight: '800' }}>
+                    Power Manage
+                  </Text>
+                  <Text style={{ color: '#CBD5E1', fontSize: 11.5, marginTop: 2 }} numberOfLines={1}>
+                    Ghost Stealth, Hide Entry/Frame, Gift Assets & VIP Control
+                  </Text>
+                </View>
+              </View>
+              <View
+                style={{
+                  backgroundColor: '#F59E0B',
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                  borderRadius: 999,
+                }}
+              >
+                <Text style={{ color: '#111827', fontSize: 11, fontWeight: '800' }}>Open</Text>
               </View>
             </LinearGradient>
           </TouchableOpacity>

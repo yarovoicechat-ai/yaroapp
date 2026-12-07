@@ -64,6 +64,7 @@ import AgencyPolicyRulesScreen from "../screens/user/AgencyPolicyRulesScreen";
 import ApplyAgencyFormScreen from "../screens/user/ApplyAgencyFormScreen";
 import HostCenterScreen from "../screens/user/HostCenterScreen";
 import BDCenterScreen from "../screens/user/BDCenterScreen";
+import PowerManageScreen from "../screens/user/PowerManageScreen";
 import VoiceRoom from "../screens/user/VoiceRoom";
 import BDDashboard from "../screens/user/BDDashboard";
 import SVIP from "../screens/user/SVIP";
@@ -175,6 +176,7 @@ export default function AppStack() {
       <Stack.Screen name="ApplyAgencyForm" component={ApplyAgencyFormScreen} />
       <Stack.Screen name="HostCenter" component={HostCenterScreen} />
       <Stack.Screen name="BDCenter" component={BDCenterScreen} />
+      <Stack.Screen name="PowerManage" component={PowerManageScreen} />
       <Stack.Screen name="VoiceRoom" component={VoiceRoom} />
       <Stack.Screen name="BDDashboard" component={BDDashboard} />
       <Stack.Screen name="SVIP" component={SVIP} />

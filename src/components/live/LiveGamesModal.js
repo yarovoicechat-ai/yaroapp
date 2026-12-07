@@ -13,6 +13,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Icon from 'react-native-vector-icons/Ionicons';
 import { apiUtil } from '../../utils/apiUtil';
+import YaroCoinIcon from '../YaroCoinIcon';
 
 const { width } = Dimensions.get('window');
 
@@ -199,7 +200,7 @@ export default function LiveGamesModal({
               onPress={onRecharge}
               style={styles.balanceBadge}
             >
-              <Text style={styles.coinIcon}>🪙</Text>
+              <YaroCoinIcon size={15} style={{ marginRight: 4 }} />
               <Text style={styles.balanceText}>{coinBalance.toLocaleString()}</Text>
               <View style={styles.plusIconWrap}>
                 <Icon name="add" size={12} color="#FFFFFF" />

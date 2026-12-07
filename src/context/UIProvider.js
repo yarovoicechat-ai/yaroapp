@@ -116,7 +116,7 @@ export const UIProvider = ({ children }) => {
                                         >
                                             {isDiamondAlert ? (
                                                 <Image
-                                                    source={require('../assets/icons/diamond.png')}
+                                                    source={require('../assets/icons/coin.png')}
                                                     style={styles.diamondImage}
                                                     resizeMode="contain"
                                                 />
@@ -182,7 +182,7 @@ export const UIProvider = ({ children }) => {
                                                                 start={{ x: 0, y: 0 }}
                                                                 end={{ x: 1, y: 0 }}
                                                             >
-                                                                {isRecharge && <Image source={require('../assets/icons/diamond.png')} style={styles.btnDiamondIcon} resizeMode="contain" />}
+                                                                {isRecharge && <Image source={require('../assets/icons/coin.png')} style={styles.btnDiamondIcon} resizeMode="contain" />}
                                                                 <Text style={styles.confirmBtnText}>{btn.text || 'OK'}</Text>
                                                             </LinearGradient>
                                                         )}

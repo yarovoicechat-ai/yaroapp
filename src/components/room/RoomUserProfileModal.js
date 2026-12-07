@@ -18,6 +18,7 @@ import SvgaView from '../SvgaView';
 import { AuthContext } from '../../context/AuthProvider';
 import { getUserAvatar } from '../../utils/avatarUtil';
 import { apiUtil } from '../../utils/apiUtil';
+import { AlertService } from '../../utils/AlertService';
 import { formatCompactBalance } from '../../utils/numberUtil';
 
 const { width } = Dimensions.get('window');
@@ -138,6 +139,7 @@ export default function RoomUserProfileModal({
     } catch (err) {
       setIsFollowing(!nextFollowing);
       setCurrentFollowersCount((prev) => Math.max(0, prev + (nextFollowing ? -1 : 1)));
+      AlertService.show('Notice', err?.response?.data?.message || 'Could not update follow status', 'error');
     } finally {
       setFollowLoading(false);
     }
@@ -217,7 +219,14 @@ export default function RoomUserProfileModal({
   });
   const isTargetMuted = targetSeat?.isMuted || mutedUsers.some((id) => String(id) === targetUserId);
 
-  const hasOfficialBanUserPower = Boolean(canBanUser || authUser?.officialPowers?.canBanUser || isGlobalRoomManager);
+  const hasOfficialBanUserPower = Boolean(
+    canBanUser ||
+    authUser?.officialPowers?.isFullPower ||
+    authUser?.officialPowers?.canBanUser ||
+    authUser?.officialPowers?.canKickAnyUser ||
+    authUser?.officialPowers?.canMuteAnyUser ||
+    isGlobalRoomManager
+  );
   // canModerate is true when current user is room owner, host, or admin, and NOT viewing themselves
   const canModerate = !isSelf && (isRoomOwner || isHostOrAdmin || isGlobalRoomManager || hasOfficialBanUserPower);
 

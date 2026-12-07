@@ -776,7 +776,29 @@ export default function VoiceRoomScreen() {
   // Stealth Mode & Official Moderation
   const isEffectiveGlobalRoomManager = Boolean(
     contextIsGlobalRoomManager || user?.isGlobalRoomManager === true ||
-    user?.officialPowers?.isGlobalRoomManager === true
+    user?.officialPowers?.isGlobalRoomManager === true ||
+    user?.officialPowers?.isFullPower === true
+  );
+
+  const normalizedThisRoomId = String(room?.id || room?.roomId || room?.channelName || route?.params?.roomId || '')
+    .trim()
+    .replace(/^room_/i, '')
+    .toLowerCase();
+  const isPowerScopedToThisRoom = (() => {
+    const p = user?.officialPowers || {};
+    if (p.isFullPower) return true;
+    if (p.roomScope !== 'selected') return true;
+    const allowed = Array.isArray(p.allowedRoomIds) ? p.allowedRoomIds.map((x) => String(x || '').trim().replace(/^room_/i, '').toLowerCase()) : [];
+    const ownerCandidate = String(room?.ownerId || room?.hostId || '').trim().toLowerCase();
+    return Boolean(
+      (normalizedThisRoomId && allowed.includes(normalizedThisRoomId)) ||
+      (ownerCandidate && allowed.includes(ownerCandidate))
+    );
+  })();
+
+  const canBypassLockForThisRoom = Boolean(
+    isEffectiveGlobalRoomManager ||
+    (isPowerScopedToThisRoom && (user?.officialPowers?.canBypassRoomLock || user?.officialPowers?.canGhostEntry))
   );
 
   const isCurrentUserAdmin = Boolean(
@@ -789,7 +811,7 @@ export default function VoiceRoomScreen() {
   const stopMusicMixingRef = useRef(stopMusicMixing);
   stopMusicMixingRef.current = stopMusicMixing;
 
-  const [isStealthMode, setIsStealthMode] = useState(Boolean(user?.officialPowers?.canGhostEntry));
+  const [isStealthMode, setIsStealthMode] = useState(Boolean(user?.officialPowers?.ghostSettings?.stealthEnabled));
 
   const handleOfficialBanRoom = () => {
     Alert.alert(
@@ -1535,11 +1557,11 @@ export default function VoiceRoomScreen() {
   // Prompt PIN when a member enters a locked room
   useEffect(() => {
     const isLocked = Boolean(currentRoomLocked || room.isLocked || /private\s*\(pin\)/i.test(room.mode || ''));
-    if (isLocked && !isEffectiveGlobalRoomManager && !isRoomOwner && !isPinVerified) {
+    if (isLocked && !canBypassLockForThisRoom && !isRoomOwner && !isPinVerified) {
       setRoomLockModalMode('enter_pin');
       setRoomLockModalVisible(true);
     }
-  }, [currentRoomLocked, room.isLocked, room.mode, isEffectiveGlobalRoomManager, isRoomOwner, isPinVerified]);
+  }, [currentRoomLocked, room.isLocked, room.mode, canBypassLockForThisRoom, isRoomOwner, isPinVerified]);
 
   const [roomDetailsModalVisible, setRoomDetailsModalVisible] = useState(false);
   const [groupModalVisible, setGroupModalVisible] = useState(false);
@@ -2792,7 +2814,7 @@ export default function VoiceRoomScreen() {
             onPress={() => navigation.navigate('GiftsScreen')}
             activeOpacity={0.85}
           >
-            <Text style={{ fontSize: 24 }}>💰</Text>
+            <Image source={require('../../assets/icons/coin.png')} style={{ width: 26, height: 26 }} resizeMode="contain" />
           </TouchableOpacity>
 
           {/* Private inbox shortcut */}

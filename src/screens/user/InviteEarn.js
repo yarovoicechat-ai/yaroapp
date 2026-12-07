@@ -27,7 +27,7 @@ import avatar from '../../assets/avtar.webp';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 
-const coinIcon = require('../../assets/coin.webp');
+const coinIcon = require('../../assets/icons/coin.png');
 const diamondIcon = require('../../assets/icons/coin.png');
 
 const { width } = Dimensions.get('window');

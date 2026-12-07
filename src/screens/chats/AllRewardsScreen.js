@@ -65,8 +65,10 @@ export default function AllRewardsScreen() {
         {/* Golds Section */}
         <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Golds</Text>
-          <View style={styles.goldsCard}>
-            <Text style={styles.currencyRowText}>💎 1   🪙 10</Text>
+          <View style={[styles.goldsCard, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+            <Text style={styles.currencyRowText}>💎 1  </Text>
+            <Image source={require('../../assets/icons/coin.png')} style={{ width: 15, height: 15 }} resizeMode="contain" />
+            <Text style={styles.currencyRowText}>10</Text>
           </View>
         </View>
       </ScrollView>

@@ -254,7 +254,7 @@ export default function HostCenterScreen() {
           </View>
 
           <View style={styles.perkRow}>
-            <Text style={styles.perkIcon}>💰</Text>
+            <Image source={require('../../assets/icons/coin.png')} style={{ width: 22, height: 22 }} resizeMode="contain" />
             <View style={{ flex: 1, marginLeft: 10 }}>
               <Text style={styles.perkTitle}>Weekly Beans Cashout</Text>
               <Text style={styles.perkSub}>Direct withdrawal for beans earned through gifts and party contributions.</Text>

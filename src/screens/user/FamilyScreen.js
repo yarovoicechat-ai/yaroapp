@@ -23,6 +23,7 @@ import { AuthContext } from '../../context/AuthProvider';
 import { apiUtil } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
 import { getAppTopSafeInset } from '../../utils/safeAreaUtils';
+import YaroCoinIcon from '../../components/YaroCoinIcon';
 import { getUserAvatar } from '../../utils/avatarUtil';
 
 const { width } = Dimensions.get('window');
@@ -525,9 +526,10 @@ export default function FamilyScreen() {
                         <MaterialCommunityIcons name="shield-star" size={13} color="#FBBF24" />
                         <Text style={styles.heroPillText}>{currentLevelConfig.name}</Text>
                       </TouchableOpacity>
-                      <View style={[styles.heroPill, { backgroundColor: 'rgba(236, 72, 153, 0.2)' }]}>
+                      <View style={[styles.heroPill, { backgroundColor: 'rgba(236, 72, 153, 0.2)', gap: 4 }]}>
                         <MaterialCommunityIcons name="diamond-stone" size={13} color="#F472B6" />
-                        <Text style={styles.heroPillText}>{(myFamilyData.diamondsEarned || myFamilyData.coinsEarned || 0).toLocaleString()} 🪙</Text>
+                        <Text style={styles.heroPillText}>{(myFamilyData.diamondsEarned || myFamilyData.coinsEarned || 0).toLocaleString()}</Text>
+                        <YaroCoinIcon size={12} />
                       </View>
                     </View>
                   </View>
@@ -858,7 +860,10 @@ export default function FamilyScreen() {
                     </View>
                   </View>
                   <Text style={styles.podiumName} numberOfLines={1}>{top3[1]?.name}</Text>
-                  <Text style={styles.podiumScore}>{(top3[1]?.diamondsEarned || top3[1]?.coinsEarned || 0).toLocaleString()} 🪙</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Text style={styles.podiumScore}>{(top3[1]?.diamondsEarned || top3[1]?.coinsEarned || 0).toLocaleString()}</Text>
+                    <YaroCoinIcon size={13} />
+                  </View>
                 </View>
 
                 {/* #1 Gold */}
@@ -873,7 +878,10 @@ export default function FamilyScreen() {
                   <Text style={[styles.podiumName, { fontWeight: '700', color: '#FDE047' }]} numberOfLines={1}>
                     {top3[0]?.name}
                   </Text>
-                  <Text style={styles.podiumScore}>{(top3[0]?.diamondsEarned || top3[0]?.coinsEarned || 0).toLocaleString()} 🪙</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Text style={styles.podiumScore}>{(top3[0]?.diamondsEarned || top3[0]?.coinsEarned || 0).toLocaleString()}</Text>
+                    <YaroCoinIcon size={14} />
+                  </View>
                 </View>
 
                 {/* #3 Bronze */}
@@ -885,7 +893,10 @@ export default function FamilyScreen() {
                     </View>
                   </View>
                   <Text style={styles.podiumName} numberOfLines={1}>{top3[2]?.name}</Text>
-                  <Text style={styles.podiumScore}>{(top3[2]?.diamondsEarned || top3[2]?.coinsEarned || 0).toLocaleString()} 🪙</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Text style={styles.podiumScore}>{(top3[2]?.diamondsEarned || top3[2]?.coinsEarned || 0).toLocaleString()}</Text>
+                    <YaroCoinIcon size={13} />
+                  </View>
                 </View>
               </View>
             )}
@@ -933,9 +944,10 @@ export default function FamilyScreen() {
                         <Text style={styles.famMembers}>
                           👥 {fam.memberCount || 1}/{fam.maxMembers || 20} (Lv.{fam.level || 1})
                         </Text>
-                        <Text style={styles.famDiamonds}>
-                          🪙 {(fam.diamondsEarned || fam.coinsEarned || 0).toLocaleString()}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <YaroCoinIcon size={12} />
+                          <Text style={styles.famDiamonds}>{(fam.diamondsEarned || fam.coinsEarned || 0).toLocaleString()}</Text>
+                        </View>
                       </View>
                     </View>
 
@@ -986,12 +998,15 @@ export default function FamilyScreen() {
                 colors={['#831843', '#BE185D']}
                 style={styles.feeBanner}
               >
-                <Text style={{ fontSize: 20, marginRight: 4 }}>🪙</Text>
+                <YaroCoinIcon size={22} style={{ marginRight: 4 }} />
                 <View style={{ marginLeft: 8, flex: 1 }}>
                   <Text style={styles.feeBannerTitle}>Creation Fee: 10,000 Coins</Text>
-                  <Text style={styles.feeBannerSub}>
-                    Your balance: {(user?.coins || 0).toLocaleString()} 🪙
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Text style={styles.feeBannerSub}>
+                      Your balance: {(user?.coins || 0).toLocaleString()}
+                    </Text>
+                    <YaroCoinIcon size={12} />
+                  </View>
                 </View>
               </LinearGradient>
 

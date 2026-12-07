@@ -293,11 +293,14 @@ export default function SearchScreen() {
 
   const renderRoomItem = ({ item }) => {
     const hostId = item.uniqueId || item.customDisplayId || item.displayRoomId || item.displayId || item.hostId || item.id || item.roomId;
+    const myId = String(user?.userId || user?._id || user?.id || '');
+    const itemOwner = String(item.ownerId?._id || item.ownerId || item.hostId || '');
+    const isSelf = Boolean(myId && itemOwner && myId === itemOwner);
     return (
       <TouchableOpacity
         style={styles.roomCard}
         activeOpacity={0.88}
-        onPress={() => navigation.navigate('VoiceRoom', { room: item })}
+        onPress={() => navigation.navigate('VoiceRoom', { room: { ...item, isSelfHost: item.isSelfHost || isSelf }, isPinVerified: isSelf })}
       >
         <View style={styles.roomIconBox}>
           {item.coverImage ? (

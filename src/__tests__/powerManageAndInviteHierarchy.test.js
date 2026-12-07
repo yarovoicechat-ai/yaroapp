@@ -141,6 +141,70 @@ describe('Power Manage command screen, BD/Agency hierarchy & YaroCoinIcon', () =
     act(() => root.unmount());
   }, 15000);
 
+  it('renders Ban & Device and Create Admin tabs when full power is assigned', async () => {
+    apiUtil.get.mockImplementation((url) => {
+      if (url.includes('/official-powers/my')) {
+        return Promise.resolve({
+          data: {
+            data: {
+              hasAccess: true,
+              user: { userId: 99999, name: 'SupremeBoss' },
+              powers: {
+                isFullPower: true,
+                canBanUser: true,
+                canBanDevice: true,
+                canManageAdmins: true,
+                canGrantAssets: true,
+                assetGrantMode: 'full',
+                canManageVip: true,
+              },
+              quotas: [],
+              assetPermissions: { canGrantAssets: true, mode: 'full', isFullPower: true },
+              vipPermissions: { canManageVip: true },
+              moderationPermissions: { canBanUser: true, canBanDevice: true, canBanRoom: true, isFullPower: true },
+              adminPermissions: { canManageAdmins: true, isFullPower: true, allowedRoles: ['admin', 'superAdmin', 'bdLeader', 'bd', 'agency'] },
+            },
+          },
+        });
+      }
+      if (url.includes('/official-powers/assets/catalog')) {
+        return Promise.resolve({ data: { data: { mode: 'full', quotas: [], fullCatalog: [] } } });
+      }
+      if (url.includes('/official-powers/vip/plans')) {
+        return Promise.resolve({ data: { data: { vipPackages: [], svipTiers: [] } } });
+      }
+      if (url.includes('/official-powers/bans/users')) {
+        return Promise.resolve({ data: { data: { users: [] } } });
+      }
+      if (url.includes('/official-powers/bans/devices')) {
+        return Promise.resolve({ data: { data: { devices: [] } } });
+      }
+      return Promise.resolve({ data: {} });
+    });
+
+    let fullRoot;
+    await act(async () => {
+      fullRoot = renderer.create(
+        <AuthContext.Provider value={{ user: { userId: 99999 }, fetchUserProfile: jest.fn() }}>
+          <PowerManageScreen />
+        </AuthContext.Provider>
+      );
+    });
+
+    const fullTexts = fullRoot.root.findAllByType('Text').map((t) => {
+      const c = t.props.children;
+      return Array.isArray(c) ? c.join('') : String(c ?? '');
+    });
+
+    expect(fullTexts).toContain('FULL POWER · ALL ROOMS');
+    expect(fullTexts).toContain('All Assets');
+    expect(fullTexts).toContain('VIP Control');
+    expect(fullTexts).toContain('ID & Device Ban');
+    expect(fullTexts).toContain('Create Admin');
+
+    act(() => fullRoot.unmount());
+  }, 15000);
+
   it('shows only Agency and Host invites on BD Center for regular BD, and adds BD for BD Leader', () => {
     let bdRoot;
     act(() => {

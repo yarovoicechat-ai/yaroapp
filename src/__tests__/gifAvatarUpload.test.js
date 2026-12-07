@@ -85,6 +85,68 @@ describe('GIF Avatar Upload Support (up to 5 MB)', () => {
     await expect(pickAvatarGif()).resolves.toBeNull();
   });
 
+  test('pickAvatarGif accepts Android GIFs with nativeType, hasRequestedType, or GIF8 magic bytes', async () => {
+    mockPick.mockResolvedValueOnce([
+      {
+        uri: 'content://com.android.providers.media.documents/document/image%3A10045',
+        name: '100045',
+        type: null,
+        nativeType: 'image/gif',
+        size: 1024 * 256,
+      },
+    ]);
+    const pickedNative = await pickAvatarGif();
+    expect(pickedNative?.type).toBe('image/gif');
+    expect(pickedNative?.uri).toBe('file:///cache/cool.gif');
+
+    mockPick.mockResolvedValueOnce([
+      {
+        uri: 'content://com.android.providers.downloads.documents/document/raw%3A991',
+        name: 'download',
+        type: 'application/octet-stream',
+        nativeType: null,
+        hasRequestedType: true,
+        size: 1024 * 512,
+      },
+    ]);
+    const pickedRequested = await pickAvatarGif();
+    expect(pickedRequested?.type).toBe('image/gif');
+
+    const prevFetch = global.fetch;
+    try {
+      global.fetch = jest.fn().mockResolvedValueOnce({
+        arrayBuffer: async () => new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]).buffer,
+      });
+      mockPick.mockResolvedValueOnce([
+        {
+          uri: 'content://media/external/file/992',
+          name: 'sticker',
+          type: 'application/octet-stream',
+          hasRequestedType: false,
+          size: 2048,
+        },
+      ]);
+      const pickedMagic = await pickAvatarGif();
+      expect(pickedMagic?.type).toBe('image/gif');
+
+      global.fetch = jest.fn().mockResolvedValueOnce({
+        arrayBuffer: async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer,
+      });
+      mockPick.mockResolvedValueOnce([
+        {
+          uri: 'content://media/external/file/993',
+          name: 'renamed_png',
+          type: 'application/octet-stream',
+          hasRequestedType: false,
+          size: 2048,
+        },
+      ]);
+      await expect(pickAvatarGif()).rejects.toThrow(/valid animated GIF/i);
+    } finally {
+      global.fetch = prevFetch;
+    }
+  });
+
   test('AvatarSourceModal renders GIF option only when allowGif is true', async () => {
     const emptyStyles = {};
     const onSelectSource = jest.fn();

@@ -115,6 +115,7 @@ const HostApply = () => {
     // File uploads
     const [aadharFront, setAadharFront] = useState(null);
     const [aadharBack, setAadharBack] = useState(null);
+    const [panCard, setPanCard] = useState(null);
     const [selfieWithIdCard, setSelfieWithIdCard] = useState(null);
     const [verificationVideo, setVerificationVideo] = useState(null);
 
@@ -301,6 +302,7 @@ const HostApply = () => {
         if (!district.trim()) return AlertService.show('Required', 'Please enter your District.', 'error');
         if (!aadharFront) return AlertService.show('Required', 'Please upload Aadhar Card Front Side.', 'error');
         if (!aadharBack) return AlertService.show('Required', 'Please upload Aadhar Card Back Side.', 'error');
+        if (!panCard) return AlertService.show('Required', 'Please upload your PAN Card.', 'error');
         if (!selfieWithIdCard) return AlertService.show('Required', 'Please upload a selfie with your ID card.', 'error');
         if (!audioPath) return AlertService.show('Required', 'Please record your Voice Introduction.', 'error');
         if (selectedHostTypes.includes('live') && !verificationVideo) {
@@ -312,6 +314,7 @@ const HostApply = () => {
             let uploadedAudioUrl = '';
             let uploadedAadharFront = '';
             let uploadedAadharBack = '';
+            let uploadedPanCard = '';
             let uploadedSelfieWithIdCard = '';
             let uploadedVideoUrl = '';
 
@@ -332,6 +335,10 @@ const HostApply = () => {
 
             if (aadharBack) {
                 uploadedAadharBack = await uploadToCloudinary(aadharBack, 'host');
+            }
+
+            if (panCard) {
+                uploadedPanCard = await uploadToCloudinary(panCard, 'host');
             }
 
             if (selfieWithIdCard) {
@@ -361,13 +368,15 @@ const HostApply = () => {
                 aadhaarFront: uploadedAadharFront,
                 adharBack: uploadedAadharBack,
                 aadhaarBack: uploadedAadharBack,
+                pan: uploadedPanCard,
+                panCard: uploadedPanCard,
+                panCardUrl: uploadedPanCard,
                 selfieWithIdCard: uploadedSelfieWithIdCard,
-                // Legacy aliases keep older server deployments compatible.
-                pan: uploadedSelfieWithIdCard,
-                panCard: uploadedSelfieWithIdCard,
                 documents: [
                     { name: 'Aadhaar Front', documentType: 'GovtID', url: uploadedAadharFront },
                     { name: 'Aadhaar Back', documentType: 'GovtID', url: uploadedAadharBack },
+                    { name: 'PAN Card', documentType: 'PAN', url: uploadedPanCard },
+                    { name: 'Selfie with ID Card', documentType: 'SelfieWithID', url: uploadedSelfieWithIdCard },
                     { name: 'Host Voice Audition', documentType: 'Voice', url: uploadedAudioUrl },
                     { name: 'Live Host Verification Video', documentType: 'Video', url: uploadedVideoUrl },
                 ].filter(d => Boolean(d.url)),
@@ -735,6 +744,7 @@ const HostApply = () => {
                     <View style={styles.uploadGrid}>
                         <UploadBox label="Aadhar Card Front *" icon="badge" file={aadharFront} onPress={() => pickFile(setAadharFront)} accent="#6366F1" />
                         <UploadBox label="Aadhar Card Back *" icon="contact-mail" file={aadharBack} onPress={() => pickFile(setAadharBack)} accent="#8B5CF6" />
+                        <UploadBox label="PAN Card *" icon="credit-card" file={panCard} onPress={() => pickFile(setPanCard)} accent="#0EA5E9" />
                         <UploadBox label="Selfie with ID Card *" icon="person" file={selfieWithIdCard} onPress={() => pickFile(setSelfieWithIdCard)} accent="#EC4899" />
                     </View>
                 </View>

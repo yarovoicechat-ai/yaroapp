@@ -205,6 +205,7 @@ export default function PartyScreen() {
   const [countrySearch, setCountrySearch] = useState('');
   const [mineCategoryModalVisible, setMineCategoryModalVisible] = useState(false);
   const [openingMineCategory, setOpeningMineCategory] = useState(null);
+  const openingMineRef = useRef(false);
 
   useEffect(() => {
     AsyncStorage.getItem(RECENT_ROOMS_KEY)
@@ -485,7 +486,7 @@ export default function PartyScreen() {
     }
     const finalTitle = config.title || (user?.name ? `${user.name}'s Party Club 🎶` : 'My Voice Party 🎵');
 
-    let canonicalRoomId = String(config.channelName || config.roomId || '').trim();
+    let canonicalRoomId = String(config.channelName || config.roomId || config.id || '').trim();
     let serverRoom = config;
 
     // Strict rule: Room ID must NEVER be user ID!
@@ -505,7 +506,7 @@ export default function PartyScreen() {
         const res = await apiUtil.post('/voice-room/my-room', payload);
         if (res.data?.success && res.data?.data) {
           serverRoom = res.data.data.room || res.data.data;
-          canonicalRoomId = String(serverRoom.channelName || serverRoom.roomId || '').trim();
+          canonicalRoomId = String(serverRoom.channelName || serverRoom.roomId || serverRoom.id || '').trim();
         }
       } catch (e) {
         console.warn('Failed to sync room with backend:', e?.message);
@@ -515,9 +516,11 @@ export default function PartyScreen() {
     if (!canonicalRoomId || canonicalRoomId === myUserId) {
       try {
         const getRes = await apiUtil.get('/voice-room/my-room');
-        if (getRes.data?.success && getRes.data?.data?.room?.channelName) {
-          canonicalRoomId = String(getRes.data.data.room.channelName).trim();
-          serverRoom = getRes.data.data.room;
+        const fetchedRoom = getRes.data?.data?.room;
+        const fetchedId = String(fetchedRoom?.channelName || fetchedRoom?.roomId || fetchedRoom?.id || '').trim();
+        if (getRes.data?.success && fetchedId) {
+          canonicalRoomId = fetchedId;
+          serverRoom = fetchedRoom;
         }
       } catch (_) {}
     }
@@ -559,8 +562,13 @@ export default function PartyScreen() {
         return roomKey !== canonicalRoomId && roomKey !== myUserId && ownerKey !== myUserId;
       }),
     ]));
+    if (activeRoom && isSameRoom(activeRoom, newRoom)) {
+      setIsMinimized?.(false);
+      navigation.navigate('VoiceRoom', { room: activeRoom, isPinVerified: true });
+      return;
+    }
     enterRoom(newRoom, true, newRoom.seatCount, user);
-    navigation.navigate('VoiceRoom', { room: newRoom });
+    navigation.navigate('VoiceRoom', { room: newRoom, isPinVerified: true });
   };
 
   // Direct Entry into Official Customer Support Live Voice Room
@@ -680,7 +688,8 @@ export default function PartyScreen() {
     await launchRoomWithConfig(config);
   };
 
-  const handleOpenMineIcon = () => {
+  const handleOpenMineIcon = async () => {
+    if (openingMineRef.current) return;
     if (user?.role === 'host') {
       const canRoom = user?.canRoomHost !== false && (!Array.isArray(user?.hostTypes) || user.hostTypes.length === 0 || user.hostTypes.includes('room'));
       if (!canRoom) {
@@ -692,7 +701,42 @@ export default function PartyScreen() {
         return;
       }
     }
-    setMineCategoryModalVisible(true);
+
+    if (activeRoom?.isSelfHost) {
+      setIsMinimized?.(false);
+      navigation.navigate('VoiceRoom', { room: activeRoom, isPinVerified: true });
+      return;
+    }
+
+    openingMineRef.current = true;
+    try {
+      const myUserId = String(user?.userId || user?.meethiId || user?._id || user?.id || '');
+      if (myUserId) {
+        try {
+          const res = await apiUtil.get('/voice-room/my-room');
+          if (res.data?.success && res.data?.data?.exists && res.data?.data?.room) {
+            await launchRoomWithConfig({ ...res.data.data.room, isSelfHost: true });
+            return;
+          }
+        } catch (_) {}
+
+        try {
+          const stored = await AsyncStorage.getItem(`@yaro_room_created_${myUserId}`);
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            const storedId = String(parsed?.channelName || parsed?.roomId || parsed?.id || '').trim();
+            if (storedId && storedId !== myUserId) {
+              await launchRoomWithConfig({ ...parsed, isSelfHost: true });
+              return;
+            }
+          }
+        } catch (_) {}
+      }
+
+      setMineCategoryModalVisible(true);
+    } finally {
+      openingMineRef.current = false;
+    }
   };
 
   const handleSelectMineCategory = async (categoryTag) => {
@@ -702,16 +746,15 @@ export default function PartyScreen() {
       return;
     }
     setOpeningMineCategory(categoryTag);
+    let baseConfig = {
+      title: user?.name ? `${user.name}'s Party Club 🎶` : 'My Voice Party 🎵',
+      about: 'Welcome everyone! Jump on a seat, chat, send gifts & enjoy!',
+      coverImage: user?.avatar || user?.image || 'https://api.yaroapp.in/uploads/avatars/female_default.webp',
+      mode: 'Public',
+      seatCount: 8,
+      category: categoryTag,
+    };
     try {
-      let baseConfig = {
-        title: user?.name ? `${user.name}'s Party Club 🎶` : 'My Voice Party 🎵',
-        about: 'Welcome everyone! Jump on a seat, chat, send gifts & enjoy!',
-        coverImage: user?.avatar || user?.image || 'https://api.yaroapp.in/uploads/avatars/female_default.webp',
-        mode: 'Public',
-        seatCount: 8,
-        category: categoryTag,
-      };
-
       try {
         const res = await apiUtil.get('/voice-room/my-room');
         if (res.data?.success && res.data?.data?.exists && res.data?.data?.room) {
@@ -719,33 +762,28 @@ export default function PartyScreen() {
         }
       } catch (_) {}
 
-      const syncRes = await apiUtil.post('/voice-room/my-room', {
-        title: baseConfig.title,
-        about: baseConfig.about || '',
-        coverImage: baseConfig.coverImage,
-        category: categoryTag,
-        mode: baseConfig.mode || 'Public',
-        seatCount: baseConfig.seatCount || 8,
-        isLocked: Boolean(baseConfig.isLocked || /private\s*\(pin\)/i.test(baseConfig.mode || '')),
-        hasPin: Boolean(baseConfig.hasPin),
-      });
-
-      const finalRoom = syncRes.data?.success && syncRes.data?.data
-        ? (syncRes.data.data.room || syncRes.data.data)
-        : baseConfig;
+      let finalRoom = baseConfig;
+      try {
+        const syncRes = await apiUtil.post('/voice-room/my-room', {
+          title: baseConfig.title,
+          about: baseConfig.about || '',
+          coverImage: baseConfig.coverImage,
+          category: categoryTag,
+          mode: baseConfig.mode || 'Public',
+          seatCount: baseConfig.seatCount || 8,
+          isLocked: Boolean(baseConfig.isLocked || /private\s*\(pin\)/i.test(baseConfig.mode || '')),
+          hasPin: Boolean(baseConfig.hasPin),
+        });
+        if (syncRes.data?.success && syncRes.data?.data) {
+          finalRoom = syncRes.data.data.room || syncRes.data.data;
+        }
+      } catch (_) {}
 
       setMineCategoryModalVisible(false);
-      await launchRoomWithConfig({ ...finalRoom, category: categoryTag });
+      await launchRoomWithConfig({ ...finalRoom, category: categoryTag, isSelfHost: true });
     } catch (e) {
       setMineCategoryModalVisible(false);
-      await launchRoomWithConfig({
-        title: user?.name ? `${user.name}'s Party Club 🎶` : 'My Voice Party 🎵',
-        about: 'Welcome everyone! Jump on a seat, chat, send gifts & enjoy!',
-        coverImage: user?.avatar || user?.image || 'https://api.yaroapp.in/uploads/avatars/female_default.webp',
-        category: categoryTag,
-        mode: 'Public',
-        seatCount: 8,
-      });
+      await launchRoomWithConfig({ ...baseConfig, category: categoryTag, isSelfHost: true });
     } finally {
       setOpeningMineCategory(null);
     }

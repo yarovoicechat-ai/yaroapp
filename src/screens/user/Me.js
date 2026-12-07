@@ -77,6 +77,8 @@ export default function MeScreen() {
     user?.officialPowers?.isGlobalRoomManager ||
     user?.officialPowers?.canBanRoom ||
     user?.officialPowers?.canBanUser ||
+    user?.officialPowers?.canBanDevice ||
+    user?.officialPowers?.canManageAdmins ||
     user?.officialPowers?.canGhostEntry ||
     user?.officialPowers?.canBypassRoomLock ||
     user?.officialPowers?.canKickAnyUser ||

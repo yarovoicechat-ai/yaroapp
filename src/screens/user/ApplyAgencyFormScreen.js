@@ -88,7 +88,7 @@ export default function ApplyAgencyFormScreen() {
   const [aadharFront, setAadharFront] = useState(null);
   const [aadharBack, setAadharBack] = useState(null);
   const [panCard, setPanCard] = useState(null);
-  const [managerPhoto, setManagerPhoto] = useState(null);
+  const [selfieWithIdCard, setSelfieWithIdCard] = useState(null);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
 
   const toggleCategory = (catKey) => {
@@ -162,13 +162,13 @@ export default function ApplyAgencyFormScreen() {
       const uploadedAdharFront = aadharFront ? await uploadToCloudinary(aadharFront, 'host') : '';
       const uploadedAdharBack = aadharBack ? await uploadToCloudinary(aadharBack, 'host') : '';
       const uploadedPan = panCard ? await uploadToCloudinary(panCard, 'host') : '';
-      const uploadedPhoto = managerPhoto ? await uploadToCloudinary(managerPhoto, 'host') : '';
+      const uploadedSelfie = selfieWithIdCard ? await uploadToCloudinary(selfieWithIdCard, 'host') : '';
 
       const documents = [
         uploadedAdharFront ? { name: 'Aadhaar Front', documentType: 'AdharFront', url: uploadedAdharFront } : null,
         uploadedAdharBack ? { name: 'Aadhaar Back', documentType: 'AdharBack', url: uploadedAdharBack } : null,
         uploadedPan ? { name: 'PAN Card', documentType: 'PAN', url: uploadedPan } : null,
-        uploadedPhoto ? { name: 'Manager Photo', documentType: 'Photo', url: uploadedPhoto } : null,
+        uploadedSelfie ? { name: 'Selfie with ID Card', documentType: 'SelfieWithID', url: uploadedSelfie } : null,
       ].filter(Boolean);
 
       const res = await apiUtil.post(
@@ -190,6 +190,10 @@ export default function ApplyAgencyFormScreen() {
           expectedHostCount,
           targetMonthlyHours,
           payoutUpiOrBank: payoutUpiOrBank.trim(),
+          adharFront: uploadedAdharFront,
+          adharBack: uploadedAdharBack,
+          panCard: uploadedPan,
+          selfieWithIdCard: uploadedSelfie,
           documents,
         },
         { suppressGlobalError: true }
@@ -522,7 +526,7 @@ export default function ApplyAgencyFormScreen() {
               { label: 'Aadhaar Card Front', file: aadharFront, setter: setAadharFront },
               { label: 'Aadhaar Card Back', file: aadharBack, setter: setAadharBack },
               { label: 'PAN Card Copy', file: panCard, setter: setPanCard },
-              { label: 'Manager Selfie / Photo', file: managerPhoto, setter: setManagerPhoto },
+              { label: 'Selfie with ID Card', file: selfieWithIdCard, setter: setSelfieWithIdCard },
             ].map((doc) => (
               <TouchableOpacity
                 key={doc.label}

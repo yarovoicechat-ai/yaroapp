@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Image,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
@@ -28,6 +29,18 @@ const DURATION_OPTIONS = [
 ];
 
 const VIP_DURATIONS = [7, 15, 30, 90];
+
+const BAN_DURATION_PRESETS = ['1 Hour', '24 Hours', '3 Days', '7 Days', '30 Days', 'Permanent'];
+
+const ROLE_LABELS = {
+  admin: 'Admin',
+  superAdmin: 'Super Admin',
+  bdLeader: 'BD Leader',
+  bd: 'BD',
+  agency: 'Agency',
+  customerSupport: 'Support',
+  coinSeller: 'Coin Seller',
+};
 
 export default function PowerManageScreen() {
   const insets = useSafeAreaInsets();
@@ -61,6 +74,27 @@ export default function PowerManageScreen() {
   const [selectedVipPlan, setSelectedVipPlan] = useState(null);
   const [vipDays, setVipDays] = useState(30);
   const [processingVip, setProcessingVip] = useState(false);
+
+  // Moderation (ID Ban & Device Ban) State
+  const [banUserIdInput, setBanUserIdInput] = useState('');
+  const [banUserDuration, setBanUserDuration] = useState('24 Hours');
+  const [banUserReason, setBanUserReason] = useState('Violation of platform policy');
+  const [banDeviceIdInput, setBanDeviceIdInput] = useState('');
+  const [banDeviceDuration, setBanDeviceDuration] = useState('24 Hours');
+  const [banDeviceReason, setBanDeviceReason] = useState('Device restricted by official authority');
+  const [bannedUsersList, setBannedUsersList] = useState([]);
+  const [bannedDevicesList, setBannedDevicesList] = useState([]);
+  const [processingBan, setProcessingBan] = useState(false);
+
+  // Create Admin / Role State
+  const [adminRole, setAdminRole] = useState('admin');
+  const [adminLinkUserId, setAdminLinkUserId] = useState('');
+  const [adminName, setAdminName] = useState('');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPhone, setAdminPhone] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [creatingAdmin, setCreatingAdmin] = useState(false);
+  const [createdAdminInfo, setCreatedAdminInfo] = useState(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -96,6 +130,23 @@ export default function PowerManageScreen() {
             console.log('[PowerManage] VIP plans load error:', e?.message);
           }
         }
+
+        if (data.moderationPermissions?.canBanUser || data.moderationPermissions?.canBanDevice) {
+          try {
+            const [buRes, bdRes] = await Promise.all([
+              data.moderationPermissions?.canBanUser
+                ? apiUtil.get('/official-powers/bans/users?status=active&limit=15').catch(() => null)
+                : Promise.resolve(null),
+              data.moderationPermissions?.canBanDevice
+                ? apiUtil.get('/official-powers/bans/devices?status=banned&limit=15').catch(() => null)
+                : Promise.resolve(null),
+            ]);
+            if (Array.isArray(buRes?.data?.data?.users)) setBannedUsersList(buRes.data.data.users);
+            if (Array.isArray(bdRes?.data?.data?.devices)) setBannedDevicesList(bdRes.data.data.devices);
+          } catch (e) {
+            console.log('[PowerManage] Bans list load error:', e?.message);
+          }
+        }
       }
     } catch (err) {
       AlertService.showError('Power Manage', err?.response?.data?.message || 'Could not load official power settings.');
@@ -112,6 +163,16 @@ export default function PowerManageScreen() {
   const canUseAssets = Boolean(profile?.assetPermissions?.canGrantAssets || quotas.length > 0);
   const isFullAssetCatalog = Boolean(profile?.assetPermissions?.mode === 'full' || powers?.isFullPower);
   const canUseVip = Boolean(profile?.vipPermissions?.canManageVip || powers?.isFullPower);
+  const canBanUsers = Boolean(profile?.moderationPermissions?.canBanUser || powers?.canBanUser || powers?.isFullPower);
+  const canBanDevices = Boolean(profile?.moderationPermissions?.canBanDevice || powers?.canBanDevice || powers?.isFullPower);
+  const canUseBans = canBanUsers || canBanDevices;
+  const canCreateAdmins = Boolean(profile?.adminPermissions?.canManageAdmins || powers?.canManageAdmins || powers?.isFullPower);
+  const allowedAdminRoles = useMemo(
+    () => (Array.isArray(profile?.adminPermissions?.allowedRoles) && profile.adminPermissions.allowedRoles.length > 0
+      ? profile.adminPermissions.allowedRoles
+      : ['admin', 'bdLeader', 'bd', 'agency']),
+    [profile]
+  );
 
   const handleToggleSetting = async (field, nextValue) => {
     if (savingSettings) return;
@@ -153,7 +214,12 @@ export default function PowerManageScreen() {
       setLookupLoading(true);
       const res = await apiUtil.get(`/official-powers/user-lookup?query=${encodeURIComponent(targetQuery.trim())}`);
       if (res?.data?.success && res?.data?.data?.user) {
-        setTargetUser(res.data.data.user);
+        const found = res.data.data.user;
+        setTargetUser(found);
+        setBanUserIdInput(String(found.userId || ''));
+        if (Array.isArray(found.resolvedDevices) && found.resolvedDevices.length > 0) {
+          setBanDeviceIdInput(found.resolvedDevices[0].deviceId);
+        }
       } else {
         setTargetUser(null);
         AlertService.showError('Not Found', res?.data?.message || 'User not found');
@@ -253,6 +319,134 @@ export default function PowerManageScreen() {
     }
   };
 
+  const refreshBanLists = async () => {
+    try {
+      const [buRes, bdRes] = await Promise.all([
+        canBanUsers ? apiUtil.get('/official-powers/bans/users?status=active&limit=15').catch(() => null) : Promise.resolve(null),
+        canBanDevices ? apiUtil.get('/official-powers/bans/devices?status=banned&limit=15').catch(() => null) : Promise.resolve(null),
+      ]);
+      if (Array.isArray(buRes?.data?.data?.users)) setBannedUsersList(buRes.data.data.users);
+      if (Array.isArray(bdRes?.data?.data?.devices)) setBannedDevicesList(bdRes.data.data.devices);
+    } catch (_e) {}
+  };
+
+  const handleBanOrUnbanUser = async (mode, overrideUserId) => {
+    const uid = String(overrideUserId || banUserIdInput || targetUser?.userId || targetQuery).trim();
+    if (!uid) {
+      AlertService.showError('User ID Required', 'Enter or find a User ID first.');
+      return;
+    }
+    try {
+      setProcessingBan(true);
+      const isBan = mode === 'ban';
+      const endpoint = isBan ? '/official-powers/bans/user' : '/official-powers/bans/user/unban';
+      const payload = isBan
+        ? {
+            userId: uid,
+            banType: banUserDuration === 'Permanent' ? 'permanent' : 'temporary',
+            duration: banUserDuration,
+            reason: banUserReason.trim() || 'Suspended via Official Power Manage',
+          }
+        : { userId: uid, reason: 'Unbanned via Official Power Manage' };
+      const res = await apiUtil.post(endpoint, payload);
+      if (res?.data?.success) {
+        AlertService.showSuccess(isBan ? 'ID Banned' : 'ID Unbanned', res.data.message || 'Done');
+        await refreshBanLists();
+        if (targetUser) handleLookupUser().catch(() => {});
+      } else {
+        AlertService.showError('Failed', res?.data?.message || 'Operation failed');
+      }
+    } catch (err) {
+      AlertService.showError('Error', err?.response?.data?.message || 'Could not update user ban status');
+    } finally {
+      setProcessingBan(false);
+    }
+  };
+
+  const handleBanOrUnbanDevice = async (mode, overrideDeviceId) => {
+    const did = String(overrideDeviceId || banDeviceIdInput).trim();
+    if (!did) {
+      AlertService.showError('Device ID Required', 'Enter a Device ID or look up a user to pick their device.');
+      return;
+    }
+    try {
+      setProcessingBan(true);
+      const isBan = mode === 'ban';
+      const endpoint = isBan ? '/official-powers/bans/device' : '/official-powers/bans/device/unban';
+      const payload = isBan
+        ? {
+            deviceId: did,
+            banType: banDeviceDuration === 'Permanent' ? 'permanent' : 'temporary',
+            duration: banDeviceDuration,
+            reason: banDeviceReason.trim() || 'Device restricted via Official Power Manage',
+          }
+        : { deviceId: did, reason: 'Device unbanned via Official Power Manage' };
+      const res = await apiUtil.post(endpoint, payload);
+      if (res?.data?.success) {
+        AlertService.showSuccess(isBan ? 'Device Banned' : 'Device Unbanned', res.data.message || 'Done');
+        await refreshBanLists();
+        if (targetUser) handleLookupUser().catch(() => {});
+      } else {
+        AlertService.showError('Failed', res?.data?.message || 'Operation failed');
+      }
+    } catch (err) {
+      AlertService.showError('Error', err?.response?.data?.message || 'Could not update device ban status');
+    } finally {
+      setProcessingBan(false);
+    }
+  };
+
+  const handleFillAdminFromTarget = () => {
+    if (!targetUser) return;
+    setAdminLinkUserId(String(targetUser.userId || ''));
+    if (targetUser.name) setAdminName(targetUser.name);
+    if (targetUser.email) setAdminEmail(targetUser.email);
+    if (targetUser.phoneNumber) setAdminPhone(targetUser.phoneNumber);
+  };
+
+  const handleCreateAdminAccount = async () => {
+    if (!adminName.trim() || (!adminEmail.trim() && !adminPhone.trim())) {
+      AlertService.showError('Missing Details', 'Enter Name and Email or Phone Number.');
+      return;
+    }
+    try {
+      setCreatingAdmin(true);
+      const res = await apiUtil.post('/official-powers/admins/create', {
+        targetUserId: adminLinkUserId.trim() || undefined,
+        name: adminName.trim(),
+        email: adminEmail.trim(),
+        phoneNumber: adminPhone.trim(),
+        password: adminPassword.trim() || undefined,
+        targetRole: adminRole,
+      });
+      if (res?.data?.success) {
+        setCreatedAdminInfo(res.data.data);
+        AlertService.showSuccess('Account Created!', res.data.message || `${adminRole} account is now active.`);
+      } else {
+        AlertService.showError('Failed', res?.data?.message || 'Could not create admin account');
+      }
+    } catch (err) {
+      AlertService.showError('Error', err?.response?.data?.message || 'Failed to create admin account');
+    } finally {
+      setCreatingAdmin(false);
+    }
+  };
+
+  const handleShareAdminCredentials = async () => {
+    if (!createdAdminInfo) return;
+    try {
+      await Share.share({
+        message: [
+          `Yaro ${ROLE_LABELS[createdAdminInfo.role] || createdAdminInfo.role} Panel Access`,
+          `Login URL: ${createdAdminInfo.loginUrl}`,
+          `Email: ${createdAdminInfo.email || 'N/A'}`,
+          `Password: ${createdAdminInfo.password}`,
+          `Code: ${createdAdminInfo.employeeCode}`,
+        ].join('\n'),
+      });
+    } catch (_e) {}
+  };
+
   const filteredCatalog = useMemo(() => {
     const q = assetSearch.trim().toLowerCase();
     const list = isFullAssetCatalog ? fullCatalog : quotas;
@@ -277,7 +471,9 @@ export default function PowerManageScreen() {
     if (powers.canMuteAnyUser) tags.push('Mute & Chat Mod');
     if (powers.canLockAnySeat) tags.push('Seat Lock Control');
     if (powers.canBanRoom) tags.push('Room Ban');
-    if (powers.canBanUser) tags.push('User Ban');
+    if (powers.canBanUser) tags.push('ID Ban');
+    if (powers.canBanDevice) tags.push('Device Ban');
+    if (powers.canManageAdmins) tags.push('Create Admin');
     if (powers.hasRoomImmunity) tags.push('100% Moderation Immunity');
     return tags;
   }, [powers]);
@@ -352,7 +548,7 @@ export default function PowerManageScreen() {
       </LinearGradient>
 
       {/* Segmented Tabs */}
-      <View style={styles.tabsRow}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 50, marginBottom: 8 }} contentContainerStyle={styles.tabsRow}>
         <TouchableOpacity
           style={[styles.tabBtn, activeTab === 'powers' && styles.tabBtnActive]}
           onPress={() => setActiveTab('powers')}
@@ -382,7 +578,27 @@ export default function PowerManageScreen() {
             <Text style={[styles.tabText, activeTab === 'vip' && styles.tabTextActive]}>VIP Control</Text>
           </TouchableOpacity>
         )}
-      </View>
+
+        {canUseBans && (
+          <TouchableOpacity
+            style={[styles.tabBtn, activeTab === 'bans' && styles.tabBtnActive]}
+            onPress={() => setActiveTab('bans')}
+          >
+            <Icon name="ban" size={16} color={activeTab === 'bans' ? '#111827' : '#94A3B8'} />
+            <Text style={[styles.tabText, activeTab === 'bans' && styles.tabTextActive]}>ID & Device Ban</Text>
+          </TouchableOpacity>
+        )}
+
+        {canCreateAdmins && (
+          <TouchableOpacity
+            style={[styles.tabBtn, activeTab === 'admins' && styles.tabBtnActive]}
+            onPress={() => setActiveTab('admins')}
+          >
+            <Icon name="person-add" size={16} color={activeTab === 'admins' ? '#111827' : '#94A3B8'} />
+            <Text style={[styles.tabText, activeTab === 'admins' && styles.tabTextActive]}>Create Admin</Text>
+          </TouchableOpacity>
+        )}
+      </ScrollView>
 
       <ScrollView contentContainerStyle={styles.scrollBody} keyboardShouldPersistTaps="handled">
         {/* TAB 1: STEALTH & SHIELD */}
@@ -448,10 +664,10 @@ export default function PowerManageScreen() {
           </View>
         )}
 
-        {/* TARGET USER LOOKUP BAR FOR ASSETS & VIP */}
-        {(activeTab === 'assets' || activeTab === 'vip') && (
+        {/* TARGET USER LOOKUP BAR FOR ASSETS, VIP, BANS & ADMIN LINKING */}
+        {(activeTab === 'assets' || activeTab === 'vip' || activeTab === 'bans' || activeTab === 'admins') && (
           <View style={styles.lookupCard}>
-            <Text style={styles.lookupLabel}>Target User ID</Text>
+            <Text style={styles.lookupLabel}>Target User ID (Search to Inspect, Ban, Device Ban, Assets, VIP or Promote)</Text>
             <View style={styles.lookupRow}>
               <TextInput
                 style={styles.lookupInput}
@@ -477,11 +693,39 @@ export default function PowerManageScreen() {
                   style={styles.targetAvatar}
                 />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.targetName}>{targetUser.name || targetUser.userName}</Text>
-                  <Text style={styles.targetSub}>ID: {targetUser.userId}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <Text style={styles.targetName}>{targetUser.name || targetUser.userName}</Text>
+                    {targetUser.isBanned && (
+                      <View style={styles.bannedPill}>
+                        <Text style={styles.bannedPillText}>BANNED ({targetUser.banType || 'active'})</Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text style={styles.targetSub}>
+                    ID: {targetUser.userId} · Role: {targetUser.appRole || targetUser.role || 'user'}
+                  </Text>
                   <Text style={styles.targetVipStatus}>
                     VIP: {targetUser.equippedVipId || 'None'} · SVIP: {targetUser.equippedSvipId || 'None'}
                   </Text>
+                  {Array.isArray(targetUser.resolvedDevices) && targetUser.resolvedDevices.length > 0 && (
+                    <View style={[styles.chipsRow, { marginTop: 6 }]}>
+                      {targetUser.resolvedDevices.map((dev) => (
+                        <TouchableOpacity
+                          key={dev.deviceId}
+                          style={[styles.deviceChip, dev.isBanned && styles.deviceChipBanned]}
+                          onPress={() => {
+                            setBanDeviceIdInput(dev.deviceId);
+                            if (canUseBans) setActiveTab('bans');
+                          }}
+                        >
+                          <Text style={styles.deviceChipText} numberOfLines={1}>
+                            {dev.isBanned ? '🚫 ' : '📱 '}
+                            {dev.deviceId.slice(0, 14)}{dev.deviceId.length > 14 ? '...' : ''}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
                 </View>
               </View>
             )}
@@ -701,6 +945,268 @@ export default function PowerManageScreen() {
             </View>
           </View>
         )}
+
+        {/* TAB 4: ID BAN & DEVICE BAN */}
+        {activeTab === 'bans' && canUseBans && (
+          <View style={styles.sectionWrap}>
+            {canBanUsers && (
+              <View style={styles.actionCard}>
+                <Text style={styles.controlTitle}>User ID Ban / Unban Control</Text>
+                <Text style={[styles.controlDesc, { marginBottom: 10 }]}>
+                  Immediately suspend or restore any User ID. Active sessions will be disconnected at once.
+                </Text>
+
+                <Text style={styles.sectionLabel}>Target User ID</Text>
+                <TextInput
+                  style={[styles.searchInput, { marginTop: 6, marginBottom: 10 }]}
+                  placeholder="Enter numeric User ID to ban/unban"
+                  placeholderTextColor="#64748B"
+                  value={banUserIdInput}
+                  onChangeText={setBanUserIdInput}
+                />
+
+                <Text style={styles.sectionLabel}>Ban Duration</Text>
+                <View style={styles.chipsRow}>
+                  {BAN_DURATION_PRESETS.map((d) => (
+                    <TouchableOpacity
+                      key={d}
+                      style={[styles.durChip, banUserDuration === d && styles.durChipActive]}
+                      onPress={() => setBanUserDuration(d)}
+                    >
+                      <Text style={[styles.durText, banUserDuration === d && styles.durTextActive]}>{d}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={[styles.sectionLabel, { marginTop: 12 }]}>Reason</Text>
+                <TextInput
+                  style={[styles.searchInput, { marginTop: 6 }]}
+                  placeholder="Reason for ban"
+                  placeholderTextColor="#64748B"
+                  value={banUserReason}
+                  onChangeText={setBanUserReason}
+                />
+
+                <View style={styles.revokeRow}>
+                  <TouchableOpacity
+                    style={[styles.revokeBtn, processingBan && { opacity: 0.6 }]}
+                    disabled={processingBan}
+                    onPress={() => handleBanOrUnbanUser('ban')}
+                  >
+                    <Text style={styles.revokeBtnText}>Ban User ID</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.unbanBtn, processingBan && { opacity: 0.6 }]}
+                    disabled={processingBan}
+                    onPress={() => handleBanOrUnbanUser('unban')}
+                  >
+                    <Text style={styles.unbanBtnText}>Unban User ID</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
+            {canBanDevices && (
+              <View style={styles.actionCard}>
+                <Text style={styles.controlTitle}>Device Ban / Unban Control</Text>
+                <Text style={[styles.controlDesc, { marginBottom: 10 }]}>
+                  Ban a physical device ID directly or look up any User ID above and tap their device badge.
+                </Text>
+
+                <Text style={styles.sectionLabel}>Target Device ID</Text>
+                <TextInput
+                  style={[styles.searchInput, { marginTop: 6, marginBottom: 10 }]}
+                  placeholder="Enter or paste Device ID"
+                  placeholderTextColor="#64748B"
+                  value={banDeviceIdInput}
+                  onChangeText={setBanDeviceIdInput}
+                />
+
+                <Text style={styles.sectionLabel}>Device Ban Duration</Text>
+                <View style={styles.chipsRow}>
+                  {BAN_DURATION_PRESETS.map((d) => (
+                    <TouchableOpacity
+                      key={d}
+                      style={[styles.durChip, banDeviceDuration === d && styles.durChipActive]}
+                      onPress={() => setBanDeviceDuration(d)}
+                    >
+                      <Text style={[styles.durText, banDeviceDuration === d && styles.durTextActive]}>{d}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={[styles.sectionLabel, { marginTop: 12 }]}>Reason</Text>
+                <TextInput
+                  style={[styles.searchInput, { marginTop: 6 }]}
+                  placeholder="Reason for device ban"
+                  placeholderTextColor="#64748B"
+                  value={banDeviceReason}
+                  onChangeText={setBanDeviceReason}
+                />
+
+                <View style={styles.revokeRow}>
+                  <TouchableOpacity
+                    style={[styles.revokeBtn, processingBan && { opacity: 0.6 }]}
+                    disabled={processingBan}
+                    onPress={() => handleBanOrUnbanDevice('ban')}
+                  >
+                    <Text style={styles.revokeBtnText}>Ban Device</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.unbanBtn, processingBan && { opacity: 0.6 }]}
+                    disabled={processingBan}
+                    onPress={() => handleBanOrUnbanDevice('unban')}
+                  >
+                    <Text style={styles.unbanBtnText}>Unban Device</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
+            {bannedUsersList.length > 0 && (
+              <View style={styles.actionCard}>
+                <Text style={styles.sectionLabel}>Active Banned IDs ({bannedUsersList.length})</Text>
+                {bannedUsersList.slice(0, 8).map((u) => (
+                  <View key={String(u._id || u.userId)} style={styles.listRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.listTitle}>{u.name || `User #${u.userId}`} ({u.userId})</Text>
+                      <Text style={styles.listSub}>{u.remainingTime || u.banType} · {u.banReason || 'Suspended'}</Text>
+                    </View>
+                    <TouchableOpacity style={styles.miniUnbanBtn} onPress={() => handleBanOrUnbanUser('unban', u.userId)}>
+                      <Text style={styles.miniUnbanText}>Unban</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {bannedDevicesList.length > 0 && (
+              <View style={styles.actionCard}>
+                <Text style={styles.sectionLabel}>Active Banned Devices ({bannedDevicesList.length})</Text>
+                {bannedDevicesList.slice(0, 8).map((d) => (
+                  <View key={String(d._id || d.deviceId)} style={styles.listRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.listTitle} numberOfLines={1}>{d.deviceId}</Text>
+                      <Text style={styles.listSub}>{d.remainingTime || d.banType} · {d.banReason || 'Restricted'}</Text>
+                    </View>
+                    <TouchableOpacity style={styles.miniUnbanBtn} onPress={() => handleBanOrUnbanDevice('unban', d.deviceId)}>
+                      <Text style={styles.miniUnbanText}>Unban</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        )}
+
+        {/* TAB 5: CREATE / PROMOTE ADMIN & ROLES */}
+        {activeTab === 'admins' && canCreateAdmins && (
+          <View style={styles.sectionWrap}>
+            <View style={styles.actionCard}>
+              <Text style={styles.controlTitle}>Create / Grant Admin & Role Power</Text>
+              <Text style={[styles.controlDesc, { marginBottom: 10 }]}>
+                Create a new Admin / Super Admin / BD / Agency panel account or promote an existing Yaro User ID.
+              </Text>
+
+              {targetUser && (
+                <TouchableOpacity style={styles.prefillBtn} onPress={handleFillAdminFromTarget}>
+                  <Text style={styles.prefillBtnText}>
+                    Fill from found User #{targetUser.userId} ({targetUser.name})
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              <Text style={styles.sectionLabel}>Select Role</Text>
+              <View style={[styles.chipsRow, { marginBottom: 12 }]}>
+                {allowedAdminRoles.map((r) => (
+                  <TouchableOpacity
+                    key={r}
+                    style={[styles.durChip, adminRole === r && styles.durChipActive]}
+                    onPress={() => setAdminRole(r)}
+                  >
+                    <Text style={[styles.durText, adminRole === r && styles.durTextActive]}>
+                      {ROLE_LABELS[r] || r}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.sectionLabel}>Link Yaro User ID (Optional)</Text>
+              <TextInput
+                style={[styles.searchInput, { marginTop: 6, marginBottom: 10 }]}
+                placeholder="Numeric Yaro ID (optional)"
+                placeholderTextColor="#64748B"
+                value={adminLinkUserId}
+                onChangeText={setAdminLinkUserId}
+              />
+
+              <Text style={styles.sectionLabel}>Full Name *</Text>
+              <TextInput
+                style={[styles.searchInput, { marginTop: 6, marginBottom: 10 }]}
+                placeholder="Enter name"
+                placeholderTextColor="#64748B"
+                value={adminName}
+                onChangeText={setAdminName}
+              />
+
+              <Text style={styles.sectionLabel}>Email Address *</Text>
+              <TextInput
+                style={[styles.searchInput, { marginTop: 6, marginBottom: 10 }]}
+                placeholder="admin@example.com"
+                placeholderTextColor="#64748B"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                value={adminEmail}
+                onChangeText={setAdminEmail}
+              />
+
+              <Text style={styles.sectionLabel}>Phone Number (Optional)</Text>
+              <TextInput
+                style={[styles.searchInput, { marginTop: 6, marginBottom: 10 }]}
+                placeholder="+91..."
+                placeholderTextColor="#64748B"
+                value={adminPhone}
+                onChangeText={setAdminPhone}
+              />
+
+              <Text style={styles.sectionLabel}>Password (Leave blank to auto-generate)</Text>
+              <TextInput
+                style={[styles.searchInput, { marginTop: 6 }]}
+                placeholder="Min 6 characters or leave blank"
+                placeholderTextColor="#64748B"
+                value={adminPassword}
+                onChangeText={setAdminPassword}
+              />
+
+              <TouchableOpacity
+                style={[styles.primaryBtn, creatingAdmin && { opacity: 0.6 }]}
+                disabled={creatingAdmin}
+                onPress={handleCreateAdminAccount}
+              >
+                {creatingAdmin ? (
+                  <ActivityIndicator size="small" color="#111827" />
+                ) : (
+                  <Text style={styles.primaryBtnText}>Create {ROLE_LABELS[adminRole] || adminRole} Account</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {createdAdminInfo && (
+              <View style={styles.immunityBox}>
+                <Text style={styles.immunityTitle}>
+                  Created {ROLE_LABELS[createdAdminInfo.role] || createdAdminInfo.role} Credentials
+                </Text>
+                <Text style={styles.immunityText}>Login URL: {createdAdminInfo.loginUrl}</Text>
+                <Text style={styles.immunityText}>Email: {createdAdminInfo.email || 'N/A'}</Text>
+                <Text style={styles.immunityText}>Password: {createdAdminInfo.password}</Text>
+                <Text style={styles.immunityText}>Code: {createdAdminInfo.employeeCode}</Text>
+                <TouchableOpacity style={[styles.primaryBtn, { marginTop: 8 }]} onPress={handleShareAdminCredentials}>
+                  <Text style={styles.primaryBtnText}>Share Credentials</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        )}
       </ScrollView>
     </View>
   );
@@ -762,13 +1268,13 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   powerPillText: { color: '#E2E8F0', fontSize: 10.5, fontWeight: '700' },
-  tabsRow: { flexDirection: 'row', paddingHorizontal: 14, gap: 8, marginBottom: 8 },
+  tabsRow: { flexDirection: 'row', paddingHorizontal: 14, gap: 8, alignItems: 'center' },
   tabBtn: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 12,
     backgroundColor: '#111827',
@@ -921,5 +1427,69 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   revokeBtnText: { color: '#FEE2E2', fontSize: 11.5, fontWeight: '800' },
+  unbanBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: '#065F46',
+    borderWidth: 1,
+    borderColor: '#10B981',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unbanBtnText: { color: '#D1FAE5', fontSize: 11.5, fontWeight: '800' },
+  bannedPill: {
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+    borderWidth: 1,
+    borderColor: '#EF4444',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  bannedPillText: { color: '#FCA5A5', fontSize: 9.5, fontWeight: '800' },
+  deviceChip: {
+    backgroundColor: '#0F172A',
+    borderWidth: 1,
+    borderColor: '#334155',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  deviceChipBanned: {
+    borderColor: '#EF4444',
+    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+  },
+  deviceChipText: { color: '#E2E8F0', fontSize: 10.5, fontWeight: '700' },
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#1E293B',
+    marginTop: 6,
+  },
+  listTitle: { color: '#F8FAFC', fontSize: 12.5, fontWeight: '700' },
+  listSub: { color: '#94A3B8', fontSize: 11, marginTop: 2 },
+  miniUnbanBtn: {
+    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+    borderWidth: 1,
+    borderColor: '#10B981',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  miniUnbanText: { color: '#34D399', fontSize: 11, fontWeight: '800' },
+  prefillBtn: {
+    backgroundColor: 'rgba(59, 130, 246, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(59, 130, 246, 0.45)',
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+    alignItems: 'center',
+  },
+  prefillBtnText: { color: '#93C5FD', fontSize: 12, fontWeight: '700' },
   emptyText: { color: '#64748B', textAlign: 'center', paddingVertical: 20, fontSize: 13 },
 });

@@ -23,7 +23,7 @@ import { apiUtil } from '../../utils/apiUtil';
 import { languages } from '../../constants/language';
 import { useTranslation } from 'react-i18next';
 import { AlertService } from '../../utils/AlertService';
-import { pickAvatarCamera, pickAvatarGallery } from '../../utils/avatarMedia';
+import { pickAvatarCamera, pickAvatarGallery, pickAvatarGif } from '../../utils/avatarMedia';
 import { uploadToCloudinary } from '../../utils/cloudinaryUtil';
 import AvatarWithFrame from '../../components/AvatarWithFrame';
 
@@ -106,10 +106,12 @@ const EditProfile = () => {
       const captured =
         source === 'camera'
           ? await pickAvatarCamera('front')
-          : await pickAvatarGallery();
+          : source === 'gif'
+            ? await pickAvatarGif()
+            : await pickAvatarGallery();
       if (!captured) return;
 
-      AlertService.show('Uploading', 'Uploading avatar...', 'info');
+      AlertService.show('Uploading', source === 'gif' ? 'Uploading GIF avatar...' : 'Uploading avatar...', 'info');
       let response;
 
       // Tier 1: Cloudinary upload
@@ -126,21 +128,26 @@ const EditProfile = () => {
 
         // Tier 2: Direct multipart upload to backend
         try {
-          const extension = String(captured.name || captured.uri || '').split('.').pop()?.toLowerCase() || 'jpg';
+          const extension = String(captured.name || captured.uri || '').split('.').pop()?.toLowerCase() || (source === 'gif' ? 'gif' : 'jpg');
           const mimeType =
             captured.type ||
-            (extension === 'png'
-              ? 'image/png'
-              : extension === 'webp'
-                ? 'image/webp'
-                : 'image/jpeg');
+            (extension === 'gif'
+              ? 'image/gif'
+              : extension === 'png'
+                ? 'image/png'
+                : extension === 'webp'
+                  ? 'image/webp'
+                  : 'image/jpeg');
           const formData = new FormData();
           formData.append('avatar', {
             uri: captured.uri,
             type: mimeType,
             name: captured.name || `avatar_${Date.now()}.${extension}`,
           });
-          response = await apiUtil.post('/avatar-request', formData);
+          response = await apiUtil.post('/avatar-request', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+            timeout: 60000,
+          });
         } catch (multipartError) {
           console.warn(
             'Multipart upload failed, trying Base64 JSON fallback:',
@@ -329,7 +336,7 @@ const EditProfile = () => {
             </View>
 
             <Text style={styles.avatarHeroTitle}>{name || 'Your Profile'}</Text>
-            <Text style={styles.avatarHeroSub}>Tap camera badge to update avatar freely</Text>
+            <Text style={styles.avatarHeroSub}>Tap camera badge to upload photo or GIF (up to 5 MB)</Text>
 
             {/* Avatar Preset Carousel */}
             {avatars.length > 0 && (
@@ -567,6 +574,7 @@ const EditProfile = () => {
         visible={photoPickerVisible}
         onClose={() => setPhotoPickerVisible(false)}
         onSelectSource={(source) => { setPhotoPickerVisible(false); processPhotoUpload(source); }}
+        allowGif={true}
         styles={styles}
       />
     </View>

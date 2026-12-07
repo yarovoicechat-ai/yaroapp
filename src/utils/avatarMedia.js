@@ -1,7 +1,8 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { pick } from '@react-native-documents/picker';
 
-const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 /**
  * Standard, non-verification camera capture for user avatar/profile picture.
@@ -73,13 +74,57 @@ export const pickAvatarGallery = async () => {
     throw new Error('Selected image exceeds the 5 MB size limit.');
   }
 
+  const isGifAsset =
+    String(asset.type || '').toLowerCase() === 'image/gif' ||
+    /\.gif(?:[?#]|$)/i.test(String(asset.fileName || asset.uri || ''));
+
   return {
     uri: asset.uri,
-    type: asset.type || 'image/jpeg',
-    name: asset.fileName || `avatar-${Date.now()}.jpg`,
+    type: isGifAsset ? 'image/gif' : (asset.type || 'image/jpeg'),
+    name: asset.fileName || `avatar-${Date.now()}.${isGifAsset ? 'gif' : 'jpg'}`,
     width: asset.width,
     height: asset.height,
     fileSize: asset.fileSize,
     base64: asset.base64 || null,
   };
+};
+
+/**
+ * Animated GIF picker for avatar upload up to 5 MB.
+ * Uses document picker so Android preserves all GIF frames without JPEG transcoding.
+ */
+export const pickAvatarGif = async () => {
+  try {
+    const [result] = await pick({
+      type: ['image/gif'],
+      allowMultiSelection: false,
+    });
+    if (!result?.uri) return null;
+
+    const rawName = String(result.name || result.fileName || '');
+    const rawMime = String(result.type || result.mimeType || '').toLowerCase();
+    const isGif = rawMime === 'image/gif' || /\.gif(?:[?#]|$)/i.test(rawName) || /\.gif(?:[?#]|$)/i.test(String(result.uri));
+    if (!isGif) {
+      throw new Error('Please select a valid animated GIF (.gif) file.');
+    }
+
+    const fileSize = Number(result.size ?? result.fileSize ?? 0);
+    if (fileSize > MAX_AVATAR_SIZE_BYTES) {
+      throw new Error('Selected GIF exceeds the 5 MB size limit.');
+    }
+
+    return {
+      uri: result.uri,
+      type: 'image/gif',
+      name: /\.gif$/i.test(rawName) ? rawName : `avatar-${Date.now()}.gif`,
+      fileSize,
+      base64: null,
+    };
+  } catch (err) {
+    const code = String(err?.code || '');
+    if (code === 'DOCUMENT_PICKER_CANCELED' || code === 'OPERATION_CANCELED' || code === 'CANCELED') {
+      return null;
+    }
+    throw err;
+  }
 };

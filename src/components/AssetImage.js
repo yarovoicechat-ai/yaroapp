@@ -29,6 +29,7 @@ export default function AssetImage({ source, fallbackSource, style, onError, onL
 
   const flattened = StyleSheet.flatten(style) || {};
   const borderRadius = flattened.borderRadius;
+  const isGif = /\.gif(?:[?#]|$)/i.test(uri) || /^data:image\/gif/i.test(uri);
 
   return (
     <View style={style}>
@@ -42,6 +43,7 @@ export default function AssetImage({ source, fallbackSource, style, onError, onL
       ) : null}
       <Image
         {...props}
+        resizeMethod={isGif ? 'auto' : props.resizeMethod}
         key={`${uri}:${current.attempt}`}
         source={{
           ...(typeof source === 'object' ? source : {}),

@@ -22,6 +22,7 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import { AuthContext } from '../../context/AuthProvider';
 import { apiUtil } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
+import { formatCompactBalance } from '../../utils/numberUtil';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 import {
   COMMISSION_STEPS,
@@ -453,7 +454,7 @@ export default function AgencyCenterScreen() {
                 <MaterialCommunityIcons name="database" size={26} color="#A7F3D0" />
                 <View style={{ marginLeft: 12 }}>
                   <Text style={styles.incomeStackedLabel}>My Agency Income</Text>
-                  <Text style={styles.incomeStackedVal}>{myAgencyIncome.toLocaleString()}</Text>
+                  <Text style={styles.incomeStackedVal}>{formatCompactBalance(myAgencyIncome)}</Text>
                 </View>
               </View>
               <View style={styles.translucentArrowCircle}>
@@ -470,7 +471,7 @@ export default function AgencyCenterScreen() {
                 <MaterialCommunityIcons name="hand-coin-outline" size={26} color="#A7F3D0" />
                 <View style={{ marginLeft: 12 }}>
                   <Text style={styles.incomeStackedLabel}>Invite Agency Income</Text>
-                  <Text style={styles.incomeStackedVal}>{inviteAgencyIncome.toLocaleString()}</Text>
+                  <Text style={styles.incomeStackedVal}>{formatCompactBalance(inviteAgencyIncome)}</Text>
                 </View>
               </View>
               <View style={styles.translucentArrowCircle}>

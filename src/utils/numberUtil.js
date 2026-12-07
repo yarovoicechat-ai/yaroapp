@@ -18,29 +18,28 @@ export const formatCompactBalance = (value, options = {}) => {
   }
 
   const { maxDecimals = 1 } = options;
+  const factor = Math.pow(10, maxDecimals);
+  const formatUnit = (val, suffix) => {
+    if (val >= 100) return `${Math.floor(val)}${suffix}`;
+    const floored = Math.floor(val * factor + 1e-9) / factor;
+    const str = floored.toFixed(maxDecimals).replace(/\.0+$/, '');
+    return `${str}${suffix}`;
+  };
 
   if (amount >= 1e12) {
     if (amount >= 999.9e12) {
       return '999T+';
     }
-    const val = amount / 1e12;
-    const str = val >= 100 ? Math.floor(val).toString() : val.toFixed(maxDecimals).replace(/\.0$/, '');
-    return `${str}T`;
+    return formatUnit(amount / 1e12, 'T');
   }
   if (amount >= 1e9) {
-    const val = amount / 1e9;
-    const str = val >= 100 ? Math.floor(val).toString() : val.toFixed(maxDecimals).replace(/\.0$/, '');
-    return `${str}B`;
+    return formatUnit(amount / 1e9, 'B');
   }
   if (amount >= 1e6) {
-    const val = amount / 1e6;
-    const str = val >= 100 ? Math.floor(val).toString() : val.toFixed(maxDecimals).replace(/\.0$/, '');
-    return `${str}M`;
+    return formatUnit(amount / 1e6, 'M');
   }
   if (amount >= 1e3) {
-    const val = amount / 1e3;
-    const str = val >= 100 ? Math.floor(val).toString() : val.toFixed(maxDecimals).replace(/\.0$/, '');
-    return `${str}K`;
+    return formatUnit(amount / 1e3, 'K');
   }
 
   return amount.toLocaleString('en-IN');

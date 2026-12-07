@@ -22,6 +22,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import LinearGradient from 'react-native-linear-gradient';
 import { RFValue } from 'react-native-responsive-fontsize';
 import { AuthContext } from '../../context/AuthProvider';
+import { formatCompactBalance } from '../../utils/numberUtil';
 
 const { width, height } = Dimensions.get('window');
 const coinImg = require('../../assets/icons/coin.png');
@@ -139,7 +140,7 @@ const CoinHistory = () => {
                   <View>
                     <Text style={styles.heroSub}>Current Beans Balance</Text>
                     <View style={styles.heroBalanceRow}>
-                      <Text style={styles.heroBalanceText}>{(user?.coins || 0).toLocaleString()}</Text>
+                      <Text style={styles.heroBalanceText}>{formatCompactBalance(user?.coins || 0)}</Text>
                       <Image source={coinImg} style={styles.heroCoinIcon} resizeMode="contain" />
                     </View>
                   </View>
@@ -254,7 +255,7 @@ const CoinHistory = () => {
                     <View style={styles.txAmountCol}>
                       <View style={styles.txAmountRow}>
                         <Text style={[styles.txAmountText, { color: isCredit ? '#10B981' : '#FF6B6B' }]}>
-                          {config.sign}{coinsAmt.toLocaleString()}
+                          {config.sign}{formatCompactBalance(coinsAmt)}
                         </Text>
                         <Image source={coinImg} style={styles.txCoinIcon} resizeMode="contain" />
                       </View>

@@ -196,3 +196,21 @@ test('BottomTabsNavigator keeps detachInactiveScreens disabled and freezeOnBlur 
   expect(navSource).toContain('freezeOnBlur: false');
   expect(navSource).toContain('pointerEvents="none"');
 });
+
+test('formatCompactBalance renders K/M compact coin values accurately and resolveDisplayId shows 1000000443 cleanly', () => {
+  const { formatCompactBalance } = require('../utils/numberUtil');
+  const { resolveDisplayId } = require('../utils/identityId');
+
+  expect(formatCompactBalance(950)).toBe('950');
+  expect(formatCompactBalance(1000)).toBe('1K');
+  expect(formatCompactBalance(1500)).toBe('1.5K');
+  expect(formatCompactBalance(1990)).toBe('1.9K');
+  expect(formatCompactBalance(1000000)).toBe('1M');
+  expect(formatCompactBalance(1500000)).toBe('1.5M');
+
+  expect(resolveDisplayId({ userId: 1000000443 })).toEqual({ effectiveId: '1000000443', isUnique: false });
+  expect(resolveDisplayId({ userId: 1000000443, officialDisplayId: 'null', customDisplayId: 'undefined' })).toEqual({
+    effectiveId: '1000000443',
+    isUnique: false,
+  });
+});

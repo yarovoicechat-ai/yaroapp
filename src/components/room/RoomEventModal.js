@@ -33,6 +33,7 @@ import { AlertService } from '../../utils/AlertService';
 import { uploadToCloudinary } from '../../utils/cloudinaryUtil';
 import { getUserAvatar } from '../../utils/avatarUtil';
 import YaroCoinIcon from '../YaroCoinIcon';
+import { formatCompactBalance } from '../../utils/numberUtil';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CROP_BOX_WIDTH = SCREEN_WIDTH;
@@ -868,7 +869,7 @@ export default function RoomEventModal({
               <View style={styles.sendingStatsBanner}>
                 <MaterialCommunityIcons name="fire" size={18} color="#EA580C" />
                 <Text style={styles.sendingStatsText}>
-                  Event Sending: <Text style={styles.sendingStatsValue}>{Number(ev.totalCoinsSent || 0).toLocaleString()} Coins</Text>
+                  Event Sending: <Text style={styles.sendingStatsValue}>{formatCompactBalance(ev.totalCoinsSent || 0)} Coins</Text>
                 </Text>
               </View>
 
@@ -1472,7 +1473,7 @@ export default function RoomEventModal({
                             <View style={[styles.cardCoinsSentPill, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
                               <YaroCoinIcon size={13} />
                               <Text style={styles.cardCoinsSentText}>
-                                {Number(ev.totalCoinsSent).toLocaleString()}
+                                {formatCompactBalance(ev.totalCoinsSent || 0)}
                               </Text>
                             </View>
                           ) : null}

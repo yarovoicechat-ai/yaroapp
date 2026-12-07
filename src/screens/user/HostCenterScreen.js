@@ -21,6 +21,7 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import { AuthContext } from '../../context/AuthProvider';
 import { apiUtil } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
+import { formatCompactBalance } from '../../utils/numberUtil';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 import {
   DEFAULT_AGENCY_AVATAR,
@@ -299,7 +300,7 @@ export default function HostCenterScreen() {
                 onPress={() =>
                   AlertService.show(
                     `Gift Income (${giftSharePercent}%)`,
-                    `Earned beans from live & voice room gifts in ${monthMeta.yearMonthLabel}: ${giftIncome.toLocaleString()}`,
+                    `Earned beans from live & voice room gifts in ${monthMeta.yearMonthLabel}: ${formatCompactBalance(giftIncome)}`,
                     'info'
                   )
                 }
@@ -307,7 +308,7 @@ export default function HostCenterScreen() {
               >
                 <Text style={styles.subIncomeLabel}>Gift Income({giftSharePercent}%)</Text>
                 <View style={styles.subIncomeBottomRow}>
-                  <Text style={styles.subIncomeVal}>{giftIncome.toLocaleString()}</Text>
+                  <Text style={styles.subIncomeVal}>{formatCompactBalance(giftIncome)}</Text>
                   <View style={styles.circleArrowBadge}>
                     <Icon name="arrow-forward" size={12} color="#065F46" />
                   </View>
@@ -319,7 +320,7 @@ export default function HostCenterScreen() {
                 onPress={() =>
                   AlertService.show(
                     'Lucky Wheel Reward',
-                    `Bonus reward beans in ${monthMeta.yearMonthLabel}: ${luckyWheelReward.toLocaleString()}`,
+                    `Bonus reward beans in ${monthMeta.yearMonthLabel}: ${formatCompactBalance(luckyWheelReward)}`,
                     'info'
                   )
                 }
@@ -327,7 +328,7 @@ export default function HostCenterScreen() {
               >
                 <Text style={styles.subIncomeLabel}>Lucky Wheel Reward</Text>
                 <View style={styles.subIncomeBottomRow}>
-                  <Text style={styles.subIncomeVal}>{luckyWheelReward.toLocaleString()}</Text>
+                  <Text style={styles.subIncomeVal}>{formatCompactBalance(luckyWheelReward)}</Text>
                   <View style={styles.squareArrowBadge}>
                     <MaterialCommunityIcons name="arrow-top-right" size={13} color="#065F46" />
                   </View>

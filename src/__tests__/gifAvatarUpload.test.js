@@ -2,8 +2,10 @@ import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
 
 const mockPick = jest.fn();
+const mockKeepLocalCopy = jest.fn();
 jest.mock('@react-native-documents/picker', () => ({
   pick: (...args) => mockPick(...args),
+  keepLocalCopy: (...args) => mockKeepLocalCopy(...args),
 }));
 
 jest.mock('react-native-image-picker', () => ({
@@ -22,6 +24,8 @@ import AssetImage from '../components/AssetImage';
 beforeEach(() => {
   global.IS_REACT_ACT_ENVIRONMENT = true;
   mockPick.mockReset();
+  mockKeepLocalCopy.mockReset();
+  mockKeepLocalCopy.mockResolvedValue([{ status: 'success', localUri: 'file:///cache/cool.gif' }]);
 });
 
 describe('GIF Avatar Upload Support (up to 5 MB)', () => {
@@ -45,7 +49,7 @@ describe('GIF Avatar Upload Support (up to 5 MB)', () => {
       allowMultiSelection: false,
     });
     expect(picked).toEqual({
-      uri: 'content://media/external/file/animated.gif',
+      uri: 'file:///cache/cool.gif',
       type: 'image/gif',
       name: 'cool.gif',
       fileSize: 4.5 * 1024 * 1024,

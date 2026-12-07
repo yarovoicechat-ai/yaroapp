@@ -21,6 +21,7 @@ import { apiUtil } from '../../utils/apiUtil';
 import EmptyStateView from '../../components/EmptyStateView';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { resolveGiftVisual } from '../../components/gift/giftMediaUtils';
+import { formatCompactBalance } from '../../utils/numberUtil';
 
 const coinIcon = require('../../assets/icons/coin.png');
 
@@ -160,7 +161,7 @@ export default function GiftsScreen() {
           {item.type !== 'system' ? (
             <View style={styles.giftPriceCoinRow}>
               <Image source={coinIcon} style={{ width: 13, height: 13, marginRight: 3 }} />
-              <Text style={styles.giftCoinValText}>{Number(item.price || 0).toLocaleString()}</Text>
+              <Text style={styles.giftCoinValText}>{formatCompactBalance(item.price || 0)}</Text>
             </View>
           ) : null}
         </View>
@@ -191,7 +192,7 @@ export default function GiftsScreen() {
             activeOpacity={0.8}
           >
             <Image source={coinIcon} style={styles.coinIconImg} resizeMode="contain" />
-            <Text style={styles.coinValText}>{Number(user?.coins || 0).toLocaleString()}</Text>
+            <Text style={styles.coinValText}>{formatCompactBalance(user?.coins || 0)}</Text>
             <View style={styles.plusIconBadgeCircle}>
               <Icon name="add" size={10} color="#FFFFFF" />
             </View>

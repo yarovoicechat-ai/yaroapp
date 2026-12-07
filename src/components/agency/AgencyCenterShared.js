@@ -12,6 +12,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import Svg, { Circle } from 'react-native-svg';
 import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import { formatCompactBalance } from '../../utils/numberUtil';
 
 export const BEANS_ICON = require('../../assets/icons/beans.png');
 export const DEFAULT_AGENCY_AVATAR = require('../../assets/avatars/female_default.webp');
@@ -296,7 +297,7 @@ export const RateTierModal = ({
               </Text>
               <View style={styles.inlineBeanRow}>
                 <Image source={BEANS_ICON} style={styles.smallBeanIcon} resizeMode="contain" />
-                <Text style={styles.rateSummaryBold}>{Number(currentVolume || 0).toLocaleString()}</Text>
+                <Text style={styles.rateSummaryBold}>{formatCompactBalance(currentVolume || 0)}</Text>
               </View>
             </View>
             <View style={[styles.rateSummaryLine, { marginTop: 6 }]}>
@@ -306,7 +307,7 @@ export const RateTierModal = ({
               <Image source={BEANS_ICON} style={styles.smallBeanIcon} resizeMode="contain" />
               <Text style={styles.rateSummaryText}>
                 {' '}
-                <Text style={styles.rateSummaryBold}>{remaining.toLocaleString()}</Text> to progress to the next level{' '}
+                <Text style={styles.rateSummaryBold}>{formatCompactBalance(remaining)}</Text> to progress to the next level{' '}
                 <Text style={{ color: rateHighlightColor, fontWeight: '700' }}>{nextStep.percent}%</Text>
               </Text>
             </View>
@@ -352,7 +353,7 @@ export const GreenIncomeBannerCard = ({
     <Text style={styles.greenBannerTitle}>Total Income</Text>
     <View style={styles.greenBannerValueRow}>
       <Image source={BEANS_ICON} style={styles.bannerBeanIcon} resizeMode="contain" />
-      <Text style={styles.greenBannerAmount}>{Number(totalIncome || 0).toLocaleString()}</Text>
+      <Text style={styles.greenBannerAmount}>{formatCompactBalance(totalIncome || 0)}</Text>
     </View>
 
     <TouchableOpacity

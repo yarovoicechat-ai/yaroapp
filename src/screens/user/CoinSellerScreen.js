@@ -22,6 +22,7 @@ import { AuthContext } from '../../context/AuthProvider';
 import { apiUtil } from '../../utils/apiUtil';
 import { getUserAvatar } from '../../utils/avatarUtil';
 import { AlertService } from '../../utils/AlertService';
+import { formatCompactBalance } from '../../utils/numberUtil';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 import {
   PaymentMethodModal,
@@ -467,7 +468,7 @@ export default function CoinSellerScreen() {
             <View style={styles.overviewValueRow}>
               <MaterialCommunityIcons name="alpha-c-circle" size={18} color="#F59E0B" />
               <Text style={styles.overviewNum}>
-                {overviewStats.coinsSold > 0 ? overviewStats.coinsSold.toLocaleString() : '-'}
+                {overviewStats.coinsSold > 0 ? formatCompactBalance(overviewStats.coinsSold) : '-'}
               </Text>
             </View>
           </View>
@@ -569,7 +570,7 @@ export default function CoinSellerScreen() {
               <MaterialCommunityIcons name="currency-usd" size={20} color="#FFFFFF" />
             </View>
             <Text style={styles.balanceAmountBig}>
-              {Number(sellerInfo.availableBalance || 0).toLocaleString()}
+              {formatCompactBalance(sellerInfo.availableBalance || 0)}
             </Text>
           </View>
 
@@ -590,7 +591,7 @@ export default function CoinSellerScreen() {
               Security Deposit:
             </Text>
             <MaterialCommunityIcons name="alpha-c-circle" size={14} color="#F59E0B" style={{ marginLeft: 4, marginRight: 2 }} />
-            <Text style={styles.depositNum}>{Number(sellerInfo.securityDeposit || 0).toLocaleString()}</Text>
+            <Text style={styles.depositNum}>{formatCompactBalance(sellerInfo.securityDeposit || 0)}</Text>
             <Icon name="help-circle-outline" size={14} color="#6B7280" style={{ marginLeft: 4 }} />
           </TouchableOpacity>
         </View>
@@ -729,7 +730,7 @@ export default function CoinSellerScreen() {
                 <View style={styles.myBeansRow}>
                   <Text style={styles.myBeansLabel}>My Beans: </Text>
                   <Text style={{ fontSize: 15 }}>🫘 </Text>
-                  <Text style={styles.myBeansVal}>{Number(sellerInfo.myBeans || 0).toLocaleString()}</Text>
+                  <Text style={styles.myBeansVal}>{formatCompactBalance(sellerInfo.myBeans || 0)}</Text>
                 </View>
 
                 <LinearGradient colors={['#FFFBEB', '#FEF3C7']} style={styles.exchangeBannerBox}>
@@ -765,7 +766,7 @@ export default function CoinSellerScreen() {
                   <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                     <MaterialCommunityIcons name="alpha-c-circle" size={16} color="#F59E0B" style={{ marginRight: 3 }} />
                     <Text style={styles.convertedVal}>
-                      {convertedOfflineCoins > 0 ? convertedOfflineCoins.toLocaleString() : '-'}
+                      {convertedOfflineCoins > 0 ? formatCompactBalance(convertedOfflineCoins) : '-'}
                     </Text>
                   </View>
                 </View>

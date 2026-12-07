@@ -9,7 +9,14 @@ const IdentityDisplayId = memo(function IdentityDisplayId({ userId, officialDisp
   customDisplayId = null, badgeUrl = null, badgeText = null, showBadge = true, showCopy = true,
   showPrefix = true, prefix = 'YARO ID : ', fontSize = 13, textColor = '#64748B', isTestAccount = false, user = null, style }) {
   const isTest = Boolean(isTestAccount || user?.isTestAccount);
-  const { effectiveId, isUnique } = resolveDisplayId({ userId, officialDisplayId, isOfficial, customDisplayId, isTestAccount: isTest });
+  const effectiveUserId = userId ?? user?.userId ?? user?.meethiId ?? user?._id;
+  const { effectiveId, isUnique } = resolveDisplayId({
+    userId: effectiveUserId,
+    officialDisplayId: officialDisplayId ?? user?.displayId,
+    isOfficial: Boolean(isOfficial || user?.isOfficial),
+    customDisplayId: customDisplayId ?? user?.customDisplayId ?? user?.equippedCustomId ?? user?.uniqueId,
+    isTestAccount: isTest,
+  });
   const cleanBadgeUrl = badgeUrl && !/frame/i.test(String(badgeUrl)) ? badgeUrl : null;
   const handleCopy = useCallback(() => {
     if (!effectiveId) return;
@@ -17,11 +24,11 @@ const IdentityDisplayId = memo(function IdentityDisplayId({ userId, officialDisp
     if (ToastAndroid?.show) ToastAndroid.show(`ID ${effectiveId} copied!`, ToastAndroid.SHORT);
   }, [effectiveId]);
   if (!effectiveId) return null;
-  const color = isUnique ? '#FFD700' : textColor;
+  const color = isUnique ? '#D97706' : (textColor || '#64748B');
   return <View style={[styles.row, style]}>
     {isUnique ? showBadge && (cleanBadgeUrl ? <SvgaView source={cleanBadgeUrl} style={styles.badge} resizeMode="contain" /> : <MaterialCommunityIcons name="shield-crown" size={fontSize + 5} color="#FFD700" style={styles.badgeFallback} />) : showPrefix && <Text style={[styles.prefix, { fontSize, color: textColor }]}>{prefix}</Text>}
     <Text numberOfLines={1} style={[styles.id, { fontSize, color }, isUnique && styles.unique]}>{effectiveId}</Text>
-    {showCopy && Boolean(effectiveId) && <TouchableOpacity accessibilityLabel={`Copy ID ${effectiveId}`} onPress={handleCopy} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={styles.copy}><Icon name="copy-outline" size={fontSize + 2} color={isUnique ? '#FFD700' : textColor} /></TouchableOpacity>}
+    {showCopy && Boolean(effectiveId) && <TouchableOpacity accessibilityLabel={`Copy ID ${effectiveId}`} onPress={handleCopy} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={styles.copy}><Icon name="copy-outline" size={fontSize + 2} color={isUnique ? '#D97706' : textColor} /></TouchableOpacity>}
   </View>;
 });
 

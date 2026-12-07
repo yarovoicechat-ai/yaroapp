@@ -662,7 +662,7 @@ const Wallet = ({ route } = {}) => {
 
                     <View style={styles.packTop}>
                       <Image source={diamondIcon} style={{ width: 28, height: 28, marginBottom: 4 }} resizeMode="contain" />
-                      <Text style={styles.packDiamondsText}>{(pack.coins || pack.diamonds).toLocaleString()}</Text>
+                      <Text style={styles.packDiamondsText}>{formatCompactBalance(pack.coins || pack.diamonds)}</Text>
                       <Text style={styles.packDiamondsSub}>Coins</Text>
                     </View>
 
@@ -813,7 +813,7 @@ const Wallet = ({ route } = {}) => {
                       activeOpacity={0.7}
                     >
                       <Text style={[styles.calcPresetText, calcBeans === preset && styles.calcPresetTextActive]}>
-                        {Number(preset).toLocaleString()}
+                        {formatCompactBalance(Number(preset))}
                       </Text>
                     </TouchableOpacity>
                   ))}
@@ -826,7 +826,7 @@ const Wallet = ({ route } = {}) => {
                     <View style={styles.calcResultRow}>
                       <Image source={diamondIcon} style={{ width: 16, height: 16, marginRight: 4 }} resizeMode="contain" />
                       <Text style={styles.calcResultCoinsText}>
-                        {Math.floor((Number(calcBeans) || 0) / 2).toLocaleString()}
+                        {formatCompactBalance(Math.floor((Number(calcBeans) || 0) / 2))}
                       </Text>
                     </View>
                     <Text style={styles.calcResultSub}>200 Beans = 100 Coins</Text>
@@ -884,7 +884,7 @@ const Wallet = ({ route } = {}) => {
 
                     <View style={styles.packTop}>
                       <Icon name="grain" size={20} color="#10B981" />
-                      <Text style={styles.packLabelText}>{pack.coins.toLocaleString()}</Text>
+                      <Text style={styles.packLabelText}>{formatCompactBalance(pack.coins)}</Text>
                       <Text style={styles.packLabelSub}>Beans</Text>
                     </View>
 
@@ -892,7 +892,7 @@ const Wallet = ({ route } = {}) => {
 
                     <View style={styles.packBottom}>
                       <Image source={diamondIcon} style={{ width: 14, height: 14, marginRight: 4 }} resizeMode="contain" />
-                      <Text style={styles.packDiamondsText}>{pack.diamonds.toLocaleString()}</Text>
+                      <Text style={styles.packDiamondsText}>{formatCompactBalance(pack.diamonds)}</Text>
                       <Text style={styles.packDiamondsSub}>Coins</Text>
                     </View>
 
@@ -1005,7 +1005,7 @@ const Wallet = ({ route } = {}) => {
                       <View style={styles.offlineCoinsBadge}>
                         <Image source={diamondIcon} style={{ width: 13, height: 13, marginRight: 4 }} resizeMode="contain" />
                         <Text style={styles.offlineCoinsBadgeText} numberOfLines={1}>
-                          {Number(seller.availableCoins || 0).toLocaleString()} Available
+                          {formatCompactBalance(seller.availableCoins || 0)} Available
                         </Text>
                       </View>
 

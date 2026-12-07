@@ -15,6 +15,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { API_BASE_URL, apiPublic } from '../../utils/apiUtil';
 import YaroCoinIcon from '../YaroCoinIcon';
+import { formatCompactBalance } from '../../utils/numberUtil';
 
 const LIVE_EVENTS_URL = 'https://api.yaroapp.in/api/public/events';
 const CACHE_KEY = 'adminPublishedEventsCache:v1';
@@ -279,7 +280,7 @@ export default function EventBannerSlider({
             {item.rewardCoins > 0 ? (
               <View style={[styles.rewardBadge, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
                 <YaroCoinIcon size={13} />
-                <Text style={styles.rewardBadgeText}>{item.rewardCoins.toLocaleString()}</Text>
+                <Text style={styles.rewardBadgeText}>{formatCompactBalance(item.rewardCoins)}</Text>
               </View>
             ) : null}
             <View style={styles.bannerTextWrap}>

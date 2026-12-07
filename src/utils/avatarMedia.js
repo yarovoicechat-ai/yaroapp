@@ -1,6 +1,6 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
-import { pick } from '@react-native-documents/picker';
+import { pick, keepLocalCopy } from '@react-native-documents/picker';
 
 export const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -113,10 +113,29 @@ export const pickAvatarGif = async () => {
       throw new Error('Selected GIF exceeds the 5 MB size limit.');
     }
 
+    const safeName = /\.gif$/i.test(rawName) ? rawName : `avatar-${Date.now()}.gif`;
+    let resolvedUri = result.uri;
+
+    // Convert Android content:// document URI into a real local file:// path for reliable FormData uploads
+    if (typeof keepLocalCopy === 'function' && !String(result.uri).startsWith('file://')) {
+      try {
+        const copies = await keepLocalCopy({
+          files: [{ uri: result.uri, fileName: safeName }],
+          destination: 'cachesDirectory',
+        });
+        const firstCopy = Array.isArray(copies) ? copies[0] : copies;
+        if (firstCopy?.status === 'success' && firstCopy?.localUri) {
+          resolvedUri = firstCopy.localUri;
+        }
+      } catch (_copyErr) {
+        // Fallback to original content:// URI if keepLocalCopy is unavailable
+      }
+    }
+
     return {
-      uri: result.uri,
+      uri: resolvedUri,
       type: 'image/gif',
-      name: /\.gif$/i.test(rawName) ? rawName : `avatar-${Date.now()}.gif`,
+      name: safeName,
       fileSize,
       base64: null,
     };

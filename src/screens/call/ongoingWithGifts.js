@@ -28,6 +28,7 @@ import {
   AudioScenarioType,
 } from 'react-native-agora';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { formatCompactBalance } from '../../utils/numberUtil';
 import OngoingCallSafetyModal from '../../components/call/OngoingCallSafetyModal';
 import OngoingCallGiftModal from '../../components/call/OngoingCallGiftModal';
 import { apiUtil } from '../../utils/apiUtil.js';
@@ -1191,7 +1192,7 @@ const OnGoing = ({ route, navigation }) => {
             onPress={openGiftModal}
           >
             <Image source={require('../../assets/icons/coin.png')} style={{ width: 16, height: 16, marginRight: 4 }} resizeMode="contain" />
-              <Text style={styles.quickGiftBalanceText}>{Number(user?.coins || 0).toLocaleString()}</Text>
+              <Text style={styles.quickGiftBalanceText}>{formatCompactBalance(user?.coins || 0)}</Text>
           </TouchableOpacity>
         </View>
 

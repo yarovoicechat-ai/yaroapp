@@ -272,7 +272,7 @@ export default function TeamDashboard() {
       ? ['host']
       : canonicalRole === 'bd'
         ? ['agency', 'host']
-        : canonicalRole === 'bdLeader'
+        : canonicalRole === 'bdleader'
           ? ['bd', 'agency', 'host']
           : actorIndex < 0
             ? ['host']
@@ -538,11 +538,38 @@ export default function TeamDashboard() {
       >
         {/* Action Header Card with Month & Invite/Export */}
         <LinearGradient
-          colors={['#1e1b4b', '#0f172a']}
+          colors={['#064E3B', '#047857', '#065F46']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={styles.heroCard}
         >
+          {allowedInviteRoles.length > 0 && (
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+              {allowedInviteRoles.map((r) => (
+                <TouchableOpacity
+                  key={r}
+                  style={{
+                    flex: 1,
+                    backgroundColor: 'rgba(255,255,255,0.16)',
+                    borderRadius: 10,
+                    paddingVertical: 8,
+                    paddingHorizontal: 6,
+                    alignItems: 'center',
+                    borderWidth: 1,
+                    borderColor: 'rgba(255,255,255,0.22)',
+                  }}
+                  onPress={() => {
+                    setInviteRole(r);
+                    setInviteModalVisible(true);
+                  }}
+                >
+                  <Text style={{ color: '#ECFDF5', fontSize: 12, fontWeight: '800' }} numberOfLines={1}>
+                    + Invite {r === 'bd' ? 'BD' : r === 'agency' ? 'Agency' : 'Host'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
           <View style={styles.monthRow}>
             <View style={{ flex: 1, marginRight: 10 }}>
               <Text style={styles.inputLabel}>Report Month (YYYY-MM):</Text>

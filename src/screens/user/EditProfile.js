@@ -19,7 +19,9 @@ import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 import { AuthContext } from '../../context/AuthProvider';
-import { apiUtil } from '../../utils/apiUtil';
+import { apiUtil, API_BASE_URL } from '../../utils/apiUtil';
+import { getInstallationDeviceId } from '../../utils/deviceIdentity';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { languages } from '../../constants/language';
 import { useTranslation } from 'react-i18next';
 import { AlertService } from '../../utils/AlertService';
@@ -114,54 +116,100 @@ const EditProfile = () => {
       AlertService.show('Uploading', source === 'gif' ? 'Uploading GIF avatar...' : 'Uploading avatar...', 'info');
       let response;
 
-      // Tier 1: Cloudinary upload
-      try {
-        const cloudUrl = await uploadToCloudinary(captured, 'avatar');
-        response = await apiUtil.post('/avatar-request', {
-          requestedAvatar: cloudUrl,
+      const extension =
+        String(captured.name || captured.uri || '')
+          .split('.')
+          .pop()
+          ?.toLowerCase() || (source === 'gif' ? 'gif' : 'jpg');
+      const mimeType =
+        captured.type ||
+        (extension === 'gif'
+          ? 'image/gif'
+          : extension === 'png'
+            ? 'image/png'
+            : extension === 'webp'
+              ? 'image/webp'
+              : 'image/jpeg');
+      const uploadFile = {
+        uri: captured.uri,
+        type: mimeType,
+        name: captured.name || `avatar_${Date.now()}.${extension}`,
+      };
+
+      const postMultipartWithFetch = async (endpoint, fieldName = 'avatar') => {
+        const token = await AsyncStorage.getItem('accessToken');
+        const deviceId = await getInstallationDeviceId().catch(() => '');
+        const formData = new FormData();
+        formData.append(fieldName, uploadFile);
+        const headers = { Accept: 'application/json' };
+        if (token) headers.Authorization = `Bearer ${token}`;
+        if (deviceId) headers['x-device-id'] = deviceId;
+
+        const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+          method: 'POST',
+          headers,
+          body: formData,
         });
-      } catch (cloudError) {
-        console.warn(
-          'Cloudinary unavailable, trying direct multipart avatar upload:',
-          cloudError?.message,
-        );
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.success) {
+          throw new Error(json?.message || `Upload failed (${res.status})`);
+        }
+        return { data: json };
+      };
 
-        // Tier 2: Direct multipart upload to backend
+      // Tier 1: Direct multipart upload to backend via native fetch (most reliable for Android GIF & file:// URIs)
+      try {
+        response = await postMultipartWithFetch('/avatar-request', 'avatar');
+      } catch (directError) {
+        console.warn('Direct /avatar-request multipart failed, trying Cloudinary:', directError?.message);
+
+        // Tier 2: Cloudinary signed upload
         try {
-          const extension = String(captured.name || captured.uri || '').split('.').pop()?.toLowerCase() || (source === 'gif' ? 'gif' : 'jpg');
-          const mimeType =
-            captured.type ||
-            (extension === 'gif'
-              ? 'image/gif'
-              : extension === 'png'
-                ? 'image/png'
-                : extension === 'webp'
-                  ? 'image/webp'
-                  : 'image/jpeg');
-          const formData = new FormData();
-          formData.append('avatar', {
-            uri: captured.uri,
-            type: mimeType,
-            name: captured.name || `avatar_${Date.now()}.${extension}`,
+          const cloudUrl = await uploadToCloudinary(uploadFile, 'avatar');
+          response = await apiUtil.post('/avatar-request', {
+            requestedAvatar: cloudUrl,
           });
-          response = await apiUtil.post('/avatar-request', formData, {
-            headers: { 'Content-Type': 'multipart/form-data' },
-            timeout: 60000,
-          });
-        } catch (multipartError) {
-          console.warn(
-            'Multipart upload failed, trying Base64 JSON fallback:',
-            multipartError?.message,
-          );
+        } catch (cloudError) {
+          console.warn('Cloudinary upload failed, trying /upload/file fallback:', cloudError?.message);
 
-          // Tier 3: Direct Base64 JSON data URI
-          if (captured.base64) {
-            const mimeType = captured.type || 'image/jpeg';
+          // Tier 3: Server /upload/file fallback -> submit URL
+          try {
+            const fileUploadRes = await postMultipartWithFetch('/upload/file', 'file');
+            const hostedUrl = fileUploadRes?.data?.data?.url;
+            if (!hostedUrl) {
+              throw new Error('Server did not return uploaded file URL');
+            }
             response = await apiUtil.post('/avatar-request', {
-              requestedAvatar: `data:${mimeType};base64,${captured.base64}`,
+              requestedAvatar: hostedUrl,
             });
-          } else {
-            throw multipartError;
+          } catch (fileFallbackError) {
+            // Tier 4: Base64 JSON data URI fallback
+            let base64Payload = captured.base64 || null;
+            if (!base64Payload && captured.uri && (captured.fileSize || 0) <= 3 * 1024 * 1024) {
+              try {
+                const fileRes = await fetch(captured.uri);
+                const blob = await fileRes.blob();
+                base64Payload = await new Promise((resolve, reject) => {
+                  const reader = new FileReader();
+                  reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+                  reader.onerror = () => reject(new Error('Failed to read file'));
+                  reader.readAsDataURL(blob);
+                });
+              } catch (_readErr) {
+                base64Payload = null;
+              }
+            }
+
+            if (base64Payload) {
+              const dataUri = String(base64Payload).startsWith('data:')
+                ? base64Payload
+                : `data:${mimeType};base64,${base64Payload}`;
+              response = await apiUtil.post('/avatar-request', {
+                requestedAvatar: dataUri,
+              });
+            } else {
+              throw directError || fileFallbackError;
+            }
           }
         }
       }

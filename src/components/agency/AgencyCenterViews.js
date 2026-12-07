@@ -18,6 +18,7 @@ import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertService } from '../../utils/AlertService';
+import { formatCompactBalance } from '../../utils/numberUtil';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 import {
   BEANS_ICON,
@@ -386,7 +387,7 @@ export const MyAgencyIncomeModal = ({
                 <Text style={styles.incomeHeroTitle}>My Agency Income</Text>
                 <View style={styles.incomeHeroValRow}>
                   <Image source={BEANS_ICON} style={styles.incomeBeanLg} resizeMode="contain" />
-                  <Text style={styles.incomeHeroVal}>{totalAgencyIncome.toLocaleString()}</Text>
+                  <Text style={styles.incomeHeroVal}>{formatCompactBalance(totalAgencyIncome)}</Text>
                 </View>
               </View>
               <TouchableOpacity
@@ -414,7 +415,7 @@ export const MyAgencyIncomeModal = ({
               <View key={tile.label} style={styles.breakdownTile}>
                 <Text style={styles.breakdownLabel}>{tile.label}</Text>
                 <View style={styles.breakdownBottom}>
-                  <Text style={styles.breakdownVal}>{Number(tile.val || 0).toLocaleString()}</Text>
+                  <Text style={styles.breakdownVal}>{formatCompactBalance(tile.val || 0)}</Text>
                   <View style={tile.arrow === 'square' ? styles.creamSquareBtn : styles.creamCircleBtn}>
                     <MaterialCommunityIcons
                       name={tile.arrow === 'square' ? 'arrow-top-right' : 'arrow-right'}
@@ -503,14 +504,14 @@ export const MyAgencyIncomeModal = ({
                       <Text style={styles.hostStatLabel}>Agent gift income</Text>
                       <View style={styles.hostStatValRow}>
                         <Image source={BEANS_ICON} style={styles.beanStatIcon} resizeMode="contain" />
-                        <Text style={styles.hostStatVal}>{item.giftIncome.toLocaleString()}</Text>
+                        <Text style={styles.hostStatVal}>{formatCompactBalance(item.giftIncome)}</Text>
                       </View>
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.hostStatLabel}>Host Commission</Text>
                       <View style={styles.hostStatValRow}>
                         <Image source={BEANS_ICON} style={styles.beanStatIcon} resizeMode="contain" />
-                        <Text style={styles.hostStatVal}>{item.hostCommission.toLocaleString()}</Text>
+                        <Text style={styles.hostStatVal}>{formatCompactBalance(item.hostCommission)}</Text>
                       </View>
                     </View>
                   </View>
@@ -571,7 +572,7 @@ export const InviteAgencyIncomeModal = ({
                 </View>
                 <View style={styles.incomeHeroValRow}>
                   <Image source={BEANS_ICON} style={styles.incomeBeanLg} resizeMode="contain" />
-                  <Text style={styles.incomeHeroVal}>{inviteTotal.toLocaleString()}</Text>
+                  <Text style={styles.incomeHeroVal}>{formatCompactBalance(inviteTotal)}</Text>
                 </View>
               </View>
               <TouchableOpacity
@@ -593,7 +594,7 @@ export const InviteAgencyIncomeModal = ({
             <View style={styles.breakdownTile}>
               <Text style={styles.breakdownLabel}>Invite Agency Commission</Text>
               <View style={styles.breakdownBottom}>
-                <Text style={styles.breakdownVal}>{inviteTotal.toLocaleString()}</Text>
+                <Text style={styles.breakdownVal}>{formatCompactBalance(inviteTotal)}</Text>
                 <View style={styles.creamCircleBtn}>
                   <MaterialCommunityIcons name="arrow-right" size={12} color="#065F46" />
                 </View>
@@ -646,7 +647,7 @@ export const InviteAgencyIncomeModal = ({
                   </View>
                   <View style={styles.hostStatValRow}>
                     <Image source={BEANS_ICON} style={styles.beanStatIcon} resizeMode="contain" />
-                    <Text style={styles.hostStatVal}>{Number(ag.balance || 0).toLocaleString()}</Text>
+                    <Text style={styles.hostStatVal}>{formatCompactBalance(ag.balance || 0)}</Text>
                   </View>
                 </View>
               </View>
@@ -717,7 +718,7 @@ export const AgencyListSheetModal = ({
                   </View>
                   <View style={styles.hostStatValRow}>
                     <Image source={BEANS_ICON} style={styles.beanStatIcon} resizeMode="contain" />
-                    <Text style={styles.hostStatVal}>{Number(host.beans || 0).toLocaleString()}</Text>
+                    <Text style={styles.hostStatVal}>{formatCompactBalance(host.beans || 0)}</Text>
                   </View>
                 </View>
               ))

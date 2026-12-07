@@ -178,7 +178,7 @@ export default function AppStack() {
       <Stack.Screen name="AgencyPolicyRules" component={AgencyPolicyRulesScreen} />
       <Stack.Screen name="ApplyAgencyForm" component={ApplyAgencyFormScreen} />
       <Stack.Screen name="HostCenter" component={HostCenterScreen} options={{ cardStyle: { backgroundColor: '#F4F6F9' } }} />
-      <Stack.Screen name="BDCenter" component={BDCenterScreen} options={{ cardStyle: { backgroundColor: '#0B0F19' } }} />
+      <Stack.Screen name="BDCenter" component={BDCenterScreen} options={{ cardStyle: { backgroundColor: '#F4F6F9' } }} />
       <Stack.Screen name="PowerManage" component={PowerManageScreen} options={{ cardStyle: { backgroundColor: '#070B14' } }} />
       <Stack.Screen name="VoiceRoom" component={VoiceRoom} options={{ cardStyle: { backgroundColor: '#0C0806' } }} />
       <Stack.Screen name="BDDashboard" component={BDDashboard} />

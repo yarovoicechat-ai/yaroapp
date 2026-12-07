@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 import { AuthContext } from '../../context/AuthProvider';
 import { apiUtil } from '../../utils/apiUtil';
+import { formatCompactBalance } from '../../utils/numberUtil';
 
 const { width } = Dimensions.get('window');
 
@@ -270,7 +271,7 @@ export default function DataCenter() {
                   style={styles.overviewCardInner}
                 >
                   <Text style={{ fontSize: 20 }}>🫘</Text>
-                  <Text style={styles.overviewVal}>{totalRoomBeans.toLocaleString()}</Text>
+                  <Text style={styles.overviewVal}>{formatCompactBalance(totalRoomBeans)}</Text>
                   <Text style={styles.overviewLabel}>Beans Collected</Text>
                 </LinearGradient>
               </View>
@@ -331,7 +332,7 @@ export default function DataCenter() {
                     <Text style={styles.sessionStatLabel}>Beans Earned</Text>
                     <View style={styles.sessionStatValRow}>
                       <Text style={{ fontSize: 13, marginRight: 2 }}>🫘</Text>
-                      <Text style={styles.sessionStatValGreen}>+{session.beansReceived.toLocaleString()}</Text>
+                      <Text style={styles.sessionStatValGreen}>+{formatCompactBalance(session.beansReceived)}</Text>
                     </View>
                   </View>
 
@@ -383,7 +384,7 @@ export default function DataCenter() {
                   style={styles.overviewCardInner}
                 >
                   <Text style={{ fontSize: 20 }}>🫘</Text>
-                  <Text style={styles.overviewVal}>{totalVoiceBeans.toLocaleString()}</Text>
+                  <Text style={styles.overviewVal}>{formatCompactBalance(totalVoiceBeans)}</Text>
                   <Text style={styles.overviewLabel}>Beans Earned</Text>
                 </LinearGradient>
               </View>
@@ -410,8 +411,8 @@ export default function DataCenter() {
                   <Text style={styles.callDateText}>{call.date} • {call.duration}</Text>
                 </View>
                 <View style={styles.callEarningsBox}>
-                  <Text style={styles.callBeansText}>+{call.beansEarned.toLocaleString()} 🫘</Text>
-                  <Text style={styles.callGiftsText}>Gift earnings: {Number(call.giftsReceived || 0).toLocaleString()}</Text>
+                  <Text style={styles.callBeansText}>+{formatCompactBalance(call.beansEarned)} 🫘</Text>
+                  <Text style={styles.callGiftsText}>Gift earnings: {formatCompactBalance(call.giftsReceived || 0)}</Text>
                 </View>
               </View>
             ))}
@@ -451,7 +452,7 @@ export default function DataCenter() {
                   style={styles.overviewCardInner}
                 >
                   <Text style={{ fontSize: 20 }}>🫘</Text>
-                  <Text style={styles.overviewVal}>{totalVideoBeans.toLocaleString()}</Text>
+                  <Text style={styles.overviewVal}>{formatCompactBalance(totalVideoBeans)}</Text>
                   <Text style={styles.overviewLabel}>Beans Earned</Text>
                 </LinearGradient>
               </View>
@@ -478,8 +479,8 @@ export default function DataCenter() {
                   <Text style={styles.callDateText}>{call.date} • {call.duration}</Text>
                 </View>
                 <View style={styles.callEarningsBox}>
-                  <Text style={styles.callBeansText}>+{call.beansEarned.toLocaleString()} 🫘</Text>
-                  <Text style={styles.callGiftsText}>Gift earnings: {Number(call.giftsReceived || 0).toLocaleString()}</Text>
+                  <Text style={styles.callBeansText}>+{formatCompactBalance(call.beansEarned)} 🫘</Text>
+                  <Text style={styles.callGiftsText}>Gift earnings: {formatCompactBalance(call.giftsReceived || 0)}</Text>
                 </View>
               </View>
             ))}

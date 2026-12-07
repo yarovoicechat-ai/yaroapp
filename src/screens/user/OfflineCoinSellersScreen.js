@@ -296,7 +296,7 @@ export default function OfflineCoinSellersScreen() {
             <View style={styles.statValRow}>
               <Image source={COIN_ICON} style={styles.coinTinyIcon} resizeMode="contain" />
               <Text style={styles.statCoinsText} numberOfLines={1}>
-                {Number(seller?.availableCoins || 0).toLocaleString()}
+                {formatCompactBalance(seller?.availableCoins || 0)}
               </Text>
             </View>
             <Text style={styles.statLabel}>Coins Available</Text>
@@ -586,7 +586,7 @@ export default function OfflineCoinSellersScreen() {
                   >
                     <Image source={COIN_ICON} style={{ width: 16, height: 16, marginRight: 5 }} resizeMode="contain" />
                     <Text style={[styles.quickPackText, active && styles.quickPackTextActive]}>
-                      {amt.toLocaleString()}
+                      {formatCompactBalance(amt)}
                     </Text>
                   </TouchableOpacity>
                 );

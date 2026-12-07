@@ -37,11 +37,11 @@ export default function FloatingVoiceRoomWidget() {
     })
   ).current;
 
-  // Pulse & Equalizer Animations
+  // Pulse & Equalizer Animations (100% native driver via scaleY)
   const pulseAnim = useRef(new Animated.Value(1)).current;
-  const bar1 = useRef(new Animated.Value(4)).current;
-  const bar2 = useRef(new Animated.Value(10)).current;
-  const bar3 = useRef(new Animated.Value(6)).current;
+  const bar1 = useRef(new Animated.Value(0.35)).current;
+  const bar2 = useRef(new Animated.Value(0.8)).current;
+  const bar3 = useRef(new Animated.Value(0.5)).current;
   const hasMoved = useRef(false);
 
   const handleBubbleTap = () => {
@@ -101,7 +101,7 @@ export default function FloatingVoiceRoomWidget() {
           toValue: { x: targetX, y: targetY },
           friction: 6,
           tension: 40,
-          useNativeDriver: false,
+          useNativeDriver: true,
         }).start();
       },
     })
@@ -126,20 +126,20 @@ export default function FloatingVoiceRoomWidget() {
       );
       pulse.start();
 
-      // Equalizer bars
+      // Equalizer bars using native driver scaleY
       const eq = Animated.loop(
         Animated.parallel([
           Animated.sequence([
-            Animated.timing(bar1, { toValue: 12, duration: 320, useNativeDriver: false }),
-            Animated.timing(bar1, { toValue: 3, duration: 320, useNativeDriver: false }),
+            Animated.timing(bar1, { toValue: 1, duration: 320, useNativeDriver: true }),
+            Animated.timing(bar1, { toValue: 0.25, duration: 320, useNativeDriver: true }),
           ]),
           Animated.sequence([
-            Animated.timing(bar2, { toValue: 5, duration: 260, useNativeDriver: false }),
-            Animated.timing(bar2, { toValue: 15, duration: 260, useNativeDriver: false }),
+            Animated.timing(bar2, { toValue: 0.35, duration: 260, useNativeDriver: true }),
+            Animated.timing(bar2, { toValue: 1.1, duration: 260, useNativeDriver: true }),
           ]),
           Animated.sequence([
-            Animated.timing(bar3, { toValue: 13, duration: 360, useNativeDriver: false }),
-            Animated.timing(bar3, { toValue: 4, duration: 360, useNativeDriver: false }),
+            Animated.timing(bar3, { toValue: 1, duration: 360, useNativeDriver: true }),
+            Animated.timing(bar3, { toValue: 0.3, duration: 360, useNativeDriver: true }),
           ]),
         ])
       );
@@ -203,9 +203,9 @@ export default function FloatingVoiceRoomWidget() {
 
               {/* Live Equalizer indicator in bottom of circle */}
               <View style={styles.equalizerWrap}>
-                <Animated.View style={[styles.eqBar, { height: bar1 }]} />
-                <Animated.View style={[styles.eqBar, { height: bar2 }]} />
-                <Animated.View style={[styles.eqBar, { height: bar3 }]} />
+                <Animated.View style={[styles.eqBar, { height: 12, transform: [{ scaleY: bar1 }] }]} />
+                <Animated.View style={[styles.eqBar, { height: 14, transform: [{ scaleY: bar2 }] }]} />
+                <Animated.View style={[styles.eqBar, { height: 12, transform: [{ scaleY: bar3 }] }]} />
               </View>
             </View>
           </LinearGradient>

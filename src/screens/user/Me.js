@@ -51,10 +51,16 @@ export default function MeScreen() {
   const [logoutLoading, setLogoutLoading] = useState(false);
   const [powerAccess, setPowerAccess] = useState(false);
 
-  const checkPowerManageAccess = useCallback(async () => {
+  const lastFocusSyncRef = React.useRef({ profile: 0, config: 0, powers: 0 });
+
+  const checkPowerManageAccess = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastFocusSyncRef.current.powers < 15000) return;
+    lastFocusSyncRef.current.powers = now;
     try {
       const res = await apiUtil.get('/official-powers/my');
-      setPowerAccess(Boolean(res?.data?.data?.hasAccess));
+      const next = Boolean(res?.data?.data?.hasAccess);
+      setPowerAccess(prev => (prev === next ? prev : next));
     } catch (_err) {
       // fallback to local flags
     }
@@ -87,13 +93,13 @@ export default function MeScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      const now = Date.now();
+      if (now - lastFocusSyncRef.current.profile < 15000) return undefined;
+      lastFocusSyncRef.current.profile = now;
       fetchUserProfile();
+      return undefined;
     }, [fetchUserProfile])
   );
-
-  useEffect(() => {
-    fetchUserProfile();
-  }, [fetchUserProfile]);
 
   const handleCopyId = () => {
     if (displayId) {
@@ -216,16 +222,28 @@ export default function MeScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      const now = Date.now();
+      if (now - lastFocusSyncRef.current.config < 15000) return undefined;
+      lastFocusSyncRef.current.config = now;
       let isMounted = true;
       apiUtil.get('/system-config/public')
         .then(res => {
           if (isMounted && res.data?.data) {
-            setAppConfig({
-              isFamilyEnabled: Boolean(res.data.data.isFamilyEnabled),
-              isCpEnabled: Boolean(res.data.data.isCpEnabled),
-              isInviteEarnEnabled: Boolean(res.data.data.isInviteEarnEnabled),
-              isOfflineCoinEnabled: res.data.data.isOfflineCoinEnabled !== undefined ? Boolean(res.data.data.isOfflineCoinEnabled) : true,
-            });
+            const d = res.data.data;
+            const next = {
+              isFamilyEnabled: Boolean(d.isFamilyEnabled),
+              isCpEnabled: Boolean(d.isCpEnabled),
+              isInviteEarnEnabled: Boolean(d.isInviteEarnEnabled),
+              isOfflineCoinEnabled: d.isOfflineCoinEnabled !== undefined ? Boolean(d.isOfflineCoinEnabled) : true,
+            };
+            setAppConfig(prev =>
+              prev.isFamilyEnabled === next.isFamilyEnabled &&
+              prev.isCpEnabled === next.isCpEnabled &&
+              prev.isInviteEarnEnabled === next.isInviteEarnEnabled &&
+              prev.isOfflineCoinEnabled === next.isOfflineCoinEnabled
+                ? prev
+                : next
+            );
           }
         })
         .catch(() => {});

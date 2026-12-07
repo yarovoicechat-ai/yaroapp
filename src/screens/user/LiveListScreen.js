@@ -99,39 +99,52 @@ export default function LiveListScreen({ navigation }) {
       setRefreshing(false);
     }
   }, [selectedCountry]);
+  const lastBannerFetchRef = React.useRef(0);
+  const lastRoomFocusFetchRef = React.useRef(0);
   useFocusEffect(
     useCallback(() => {
-      fetchRooms();
-      apiUtil
-        .get('/public/banners?placement=home')
-        .then(res => {
-          const payload = res.data?.data;
-          setBanners(Array.isArray(payload) ? payload : payload?.banners || []);
-        })
-        .catch(() => {});
+      const now = Date.now();
+      if (now - lastRoomFocusFetchRef.current >= 10000) {
+        lastRoomFocusFetchRef.current = now;
+        fetchRooms();
+      }
+      if (now - lastBannerFetchRef.current >= 30000) {
+        lastBannerFetchRef.current = now;
+        apiUtil
+          .get('/public/banners?placement=home')
+          .then(res => {
+            const payload = res.data?.data;
+            setBanners(Array.isArray(payload) ? payload : payload?.banners || []);
+          })
+          .catch(() => {});
+      }
       const timer = setInterval(fetchRooms, 15000);
       return () => clearInterval(timer);
     }, [fetchRooms]),
   );
-  const filtered = rooms.filter(
-    room => {
+  const filtered = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const selectedLower = selectedCountry ? selectedCountry.trim().toLowerCase() : '';
+    const list = rooms.filter(room => {
       const matchesCategory =
         category === 'Live' ||
         category === 'New' ||
         room.category === category;
-      const matchesSearch = `${room.title} ${room.host?.name || ''}`
+      const matchesSearch = !query || `${room.title} ${room.host?.name || ''}`
         .toLowerCase()
-        .includes(search.toLowerCase());
+        .includes(query);
       const matchesCountry =
-        !selectedCountry ||
+        !selectedLower ||
         String(room.country || room.host?.country || '')
           .trim()
-          .toLowerCase() === selectedCountry.trim().toLowerCase();
+          .toLowerCase() === selectedLower;
       return matchesCategory && matchesSearch && matchesCountry;
+    });
+    if (category === 'New') {
+      return [...list].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     }
-  );
-  if (category === 'New')
-    filtered.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    return list;
+  }, [rooms, category, search, selectedCountry]);
   // Rows allow a full-width panel-managed banner after the first two live cards.
   const rows = useMemo(() => {
     const list = [];

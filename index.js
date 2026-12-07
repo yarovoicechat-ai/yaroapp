@@ -1,6 +1,13 @@
 import 'react-native-gesture-handler';
+import { enableScreens } from 'react-native-screens';
+enableScreens(true);
 import { AppRegistry, LogBox } from 'react-native';
 LogBox.ignoreAllLogs();
+if (!__DEV__) {
+  console.log = () => {};
+  console.info = () => {};
+  console.debug = () => {};
+}
 import { initializeFirebaseAppCheck } from './src/utils/firebaseAppCheck';
 import messaging from '@react-native-firebase/messaging';
 import notifee from '@notifee/react-native';

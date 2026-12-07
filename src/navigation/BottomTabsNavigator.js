@@ -97,7 +97,7 @@ const getCurvedNotchPath = (barWidth, barHeight, cx) => {
   return p;
 };
 
-const CustomTabBar = ({ state, descriptors, navigation, totalUnread }) => {
+const CustomTabBar = React.memo(({ state, descriptors, navigation, totalUnread }) => {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
 
@@ -251,7 +251,7 @@ const CustomTabBar = ({ state, descriptors, navigation, totalUnread }) => {
       </View>
     </View>
   );
-};
+});
 
 export default function BottomTabsNavigator() {
   const { user } = useContext(AuthContext);
@@ -319,11 +319,17 @@ export default function BottomTabsNavigator() {
     if (currentUserId) fetchUnread(false);
   }, [currentUserId, fetchUnread]);
 
+  const renderTabBar = useCallback(
+    (props) => <CustomTabBar {...props} totalUnread={totalUnread} />,
+    [totalUnread]
+  );
+
   return (
     <View style={{ flex: 1 }}>
       <Tab.Navigator
-        detachInactiveScreens={false}
+        detachInactiveScreens={true}
         screenOptions={{
+          lazy: true,
           freezeOnBlur: true,
           animation: "none",
           headerShown: false,
@@ -337,7 +343,7 @@ export default function BottomTabsNavigator() {
             elevation: 0,
           },
         }}
-        tabBar={(props) => <CustomTabBar {...props} totalUnread={totalUnread} />}
+        tabBar={renderTabBar}
         screenListeners={{
           focus: () => onTabStateChange(),
         }}

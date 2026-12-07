@@ -1,7 +1,7 @@
 import TeamInvitationForm from '../screens/user/TeamInvitationForm';
 import TeamDashboard from '../screens/user/TeamDashboard';
 import React from "react";
-import { createStackNavigator } from "@react-navigation/stack";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import BottomTabsNavigator from "./BottomTabsNavigator";
 
 // user ke baaki screens
@@ -102,14 +102,16 @@ import EventScreen from '../screens/chats/EventScreen';
 import TeamBlackScreen from '../screens/chats/TeamBlackScreen';
 import FriendsScreen from '../screens/chats/FriendsScreen';
 
-const Stack = createStackNavigator();
+const Stack = createNativeStackNavigator();
 
 export default function AppStack() {
   return (
     <Stack.Navigator
       screenOptions={{
         headerShown: false,
-        cardStyle: { backgroundColor: 'transparent' },
+        animation: 'slide_from_right',
+        freezeOnBlur: true,
+        contentStyle: { backgroundColor: '#FFFFFF' },
       }}
     >
       <Stack.Screen name="MainTabs" component={BottomTabsNavigator} />
@@ -164,20 +166,20 @@ export default function AppStack() {
       <Stack.Screen name="GiftsScreen" component={GiftsScreen} />
       <Stack.Screen name="SystemNoticeScreen" component={SystemNoticeScreen} />
       <Stack.Screen name="AgencyDetails" component={AgencyDetails} />
-      <Stack.Screen name="TeamDashboard" component={TeamDashboard} />
+      <Stack.Screen name="TeamDashboard" component={TeamDashboard} options={{ contentStyle: { backgroundColor: '#0B0F19' } }} />
       <Stack.Screen name="TeamInvitationForm" component={TeamInvitationForm} />
       <Stack.Screen name="AgencyDashboard" component={AgencyDashboard} />
       <Stack.Screen name="CoinSeller" component={CoinSellerScreen} />
-      <Stack.Screen name="AgencyCenter" component={AgencyCenterScreen} />
+      <Stack.Screen name="AgencyCenter" component={AgencyCenterScreen} options={{ contentStyle: { backgroundColor: '#0B0F19' } }} />
       <Stack.Screen name="JoinAgency" component={JoinAgencyScreen} />
       <Stack.Screen name="ChangeAgency" component={ChangeAgencyScreen} />
       <Stack.Screen name="BecomeAgency" component={BecomeAgencyScreen} />
       <Stack.Screen name="AgencyPolicyRules" component={AgencyPolicyRulesScreen} />
       <Stack.Screen name="ApplyAgencyForm" component={ApplyAgencyFormScreen} />
-      <Stack.Screen name="HostCenter" component={HostCenterScreen} />
-      <Stack.Screen name="BDCenter" component={BDCenterScreen} />
-      <Stack.Screen name="PowerManage" component={PowerManageScreen} />
-      <Stack.Screen name="VoiceRoom" component={VoiceRoom} />
+      <Stack.Screen name="HostCenter" component={HostCenterScreen} options={{ contentStyle: { backgroundColor: '#0B0F19' } }} />
+      <Stack.Screen name="BDCenter" component={BDCenterScreen} options={{ contentStyle: { backgroundColor: '#0B0F19' } }} />
+      <Stack.Screen name="PowerManage" component={PowerManageScreen} options={{ contentStyle: { backgroundColor: '#070B14' } }} />
+      <Stack.Screen name="VoiceRoom" component={VoiceRoom} options={{ contentStyle: { backgroundColor: '#0C0806' } }} />
       <Stack.Screen name="BDDashboard" component={BDDashboard} />
       <Stack.Screen name="SVIP" component={SVIP} />
       <Stack.Screen name="KingOfKings" component={KingOfKingsScreen} />
@@ -188,10 +190,10 @@ export default function AppStack() {
       <Stack.Screen name="UPIVerify" component={UPIVerify} />
       <Stack.Screen name="LinkAccount" component={LinkAccount} />
       <Stack.Screen name="Search" component={SearchScreen} />
-      <Stack.Screen name="LiveStream" component={LiveStreamScreen} />
+      <Stack.Screen name="LiveStream" component={LiveStreamScreen} options={{ contentStyle: { backgroundColor: '#090D16' } }} />
       <Stack.Screen name="LiveList" component={LiveListScreen} />
       <Stack.Screen name="LiveHistory" component={LiveHistoryScreen} />
-      <Stack.Screen name="ShortsFeed" component={ShortsFeedScreen} />
+      <Stack.Screen name="ShortsFeed" component={ShortsFeedScreen} options={{ contentStyle: { backgroundColor: '#000000' } }} />
       <Stack.Screen name="UploadShort" component={UploadShortScreen} />
       <Stack.Screen name="Store" component={StoreScreen} />
       <Stack.Screen name="Followers" component={FollowersScreen} />

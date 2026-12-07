@@ -417,16 +417,23 @@ export default function PartyScreen() {
       }
     });
     const sock = getSocket?.();
+    let roomListRefreshTimer = null;
     const onRoomListChanged = () => {
-      if (navigation.isFocused?.()) {
-        fetchRooms({ silent: true });
-      }
+      if (!navigation.isFocused?.()) return;
+      if (roomListRefreshTimer) clearTimeout(roomListRefreshTimer);
+      roomListRefreshTimer = setTimeout(() => {
+        roomListRefreshTimer = null;
+        if (navigation.isFocused?.()) {
+          fetchRooms({ silent: true });
+        }
+      }, 600);
     };
     sock?.on?.('room:created', onRoomListChanged);
     sock?.on?.('room:updated', onRoomListChanged);
     sock?.on?.('room:closed', onRoomListChanged);
     sock?.on?.('voiceRoomUpdated', onRoomListChanged);
     return () => {
+      if (roomListRefreshTimer) clearTimeout(roomListRefreshTimer);
       unsubTabPress?.();
       appSub?.remove?.();
       sock?.off?.('room:created', onRoomListChanged);
@@ -981,160 +988,59 @@ export default function PartyScreen() {
     </View>
   );
 
-  const resolveRoomFlag = (item) => {
-    if (typeof item?.flag === 'string' && item.flag.trim()) return item.flag;
-    if (item?.flag && typeof item.flag === 'object') {
-      return item.flag.flag || item.flag.name || '🇮🇳';
-    }
-    if (typeof item?.country === 'object') {
-      return item.country?.flag || item.country?.name || '🇮🇳';
-    }
-    if (typeof item?.country === 'string' && item.country) {
-      const matched = countries.find((c) => c.name.toLowerCase() === item.country.trim().toLowerCase());
-      return matched?.flag || '🇮🇳';
-    }
-    return '🇮🇳';
-  };
+  const handleRoomCardPressRef = useRef(handleRoomCardPress);
+  handleRoomCardPressRef.current = handleRoomCardPress;
+  const onRoomPressStable = useCallback((roomItem) => {
+    handleRoomCardPressRef.current?.(roomItem);
+  }, []);
 
-  const renderGridRoomCard = ({ item }) => (
-    <TouchableOpacity
-      activeOpacity={0.88}
-      style={[
-        styles.cardContainer,
-        {
-          width: layout.cardWidth,
-          height: layout.cardHeight,
-        },
-      ]}
-      onPress={() => handleRoomCardPress(item)}
-    >
-      <Image source={{ uri: item.coverImage }} style={styles.cardCoverImg} resizeMode="cover" fadeDuration={0} />
-
-      {/* Bottom Gradient overlay */}
-      <LinearGradient
-        colors={['transparent', 'rgba(0, 0, 0, 0.35)', 'rgba(0, 0, 0, 0.86)']}
-        style={StyleSheet.absoluteFillObject}
-      />
-
-      {/* Top Left: Online Status Dot */}
-      <View style={styles.onlineDotOverlay}>
-        <View style={styles.greenDotInner} />
-      </View>
-
-      {/* Top Right Official Badge when Official Pinned */}
-      {item.isOfficialPinned ? (
-        <View style={styles.officialCardBadge}>
-          <Text style={styles.officialCardBadgeText}>👑 Official</Text>
-        </View>
-      ) : null}
-
-      {/* Bottom Information Overlay */}
-      <View style={styles.cardBottomOverlay}>
-        <Text style={styles.roomStatusTitle} numberOfLines={1}>
-          {item.title}
-        </Text>
-
-        <View style={styles.cardFooterRow}>
-          <Text style={styles.flagIconText}>
-            {resolveRoomFlag(item)}
-          </Text>
-
-          <View style={styles.listenersGroup}>
-            <Text style={{ fontSize: 11, marginRight: 2 }}>🔥</Text>
-            <Text style={styles.listenerValText}>{item.onlineCount}</Text>
-          </View>
-        </View>
-      </View>
-    </TouchableOpacity>
+  const roomKeyExtractor = useCallback(
+    (item, idx) => getRoomCanonicalKey(item) || String(item?._id || item?.id || idx),
+    []
   );
 
-  const renderListRoomCard = ({ item }) => {
-    const { onlineNum, displayAvatars, showOverflowCountPill } = getListRoomDisplayAvatars(item);
+  const gridColumnWrapperStyle = useMemo(
+    () =>
+      isListMode
+        ? undefined
+        : [
+            styles.gridColumnWrapper,
+            {
+              paddingHorizontal: layout.horizontalPad,
+              justifyContent: layout.gridColumns > 2 ? 'flex-start' : 'space-between',
+              gap: layout.gridColumns > 2 ? layout.gridGap : 0,
+            },
+          ],
+    [isListMode, layout.horizontalPad, layout.gridColumns, layout.gridGap]
+  );
 
-    return (
-      <TouchableOpacity
-        activeOpacity={0.88}
-        style={[
-          styles.listCardContainer,
-          { marginHorizontal: layout.horizontalPad },
-        ]}
-        onPress={() => handleRoomCardPress(item)}
-      >
-        <Image
-          source={{ uri: item.coverImage || item.hostAvatar }}
-          style={[
-            styles.listCardCover,
-            { width: layout.listCoverSize, height: layout.listCoverSize },
-          ]}
-          resizeMode="cover"
-          fadeDuration={0}
+  const listContentContainerStyle = useMemo(
+    () => [
+      styles.listContentContainer,
+      { paddingBottom: bottomTabBarPadding + 24 },
+    ],
+    [bottomTabBarPadding]
+  );
+
+  const renderRoomItem = useCallback(
+    ({ item }) =>
+      isListMode ? (
+        <PartyListRoomCard
+          item={item}
+          horizontalPad={layout.horizontalPad}
+          coverSize={layout.listCoverSize}
+          onPress={onRoomPressStable}
         />
-
-        <View style={[styles.listCardMiddle, { minHeight: layout.listCoverSize - 4 }]}>
-          <View style={styles.listCardTopBlock}>
-            <View style={styles.listCardTitleRow}>
-              <Text style={styles.listCardFlag}>{resolveRoomFlag(item)}</Text>
-              <Text style={styles.listCardTitle} numberOfLines={1}>
-                {item.title}
-              </Text>
-            </View>
-
-            {item.isOfficialPinned ? (
-              <View style={styles.listOfficialTagPill}>
-                <Text style={styles.listOfficialTagText}>👑 Official</Text>
-              </View>
-            ) : null}
-          </View>
-
-          <View style={styles.listCardAvatarsRow}>
-            {displayAvatars.length > 0 ? (
-              <>
-                {displayAvatars.map((avatarUrl, idx) => (
-                  <Image
-                    key={`${getRoomCanonicalKey(item)}-av-${idx}`}
-                    source={{ uri: avatarUrl }}
-                    style={styles.listParticipantAvatar}
-                    resizeMode="cover"
-                    fadeDuration={0}
-                  />
-                ))}
-                {showOverflowCountPill ? (
-                  <View style={styles.listAvatarOverflowCircle}>
-                    <Text style={styles.listAvatarOverflowText}>{onlineNum}</Text>
-                  </View>
-                ) : null}
-              </>
-            ) : (
-              <Text style={styles.listEmptyRoomHint}>No active users</Text>
-            )}
-          </View>
-        </View>
-
-        <View style={[styles.listCardRightCol, { minHeight: layout.listCoverSize - 4 }]}>
-          {item.isOfficialPinned ? (
-            <View style={styles.listRightCrownBadge}>
-              <MaterialCommunityIcons name="crown" size={15} color="#F59E0B" />
-            </View>
-          ) : item.isLocked ? (
-            <View style={styles.listRightLockBadge}>
-              <Icon name="lock-closed" size={13} color="#7C3AED" />
-            </View>
-          ) : (
-            <View />
-          )}
-
-          <View style={styles.listEqualizerGroup}>
-            <View style={styles.equalizerBars}>
-              <View style={[styles.equalizerBar, onlineNum <= 0 && styles.equalizerBarMuted, { height: 7 }]} />
-              <View style={[styles.equalizerBar, onlineNum <= 0 && styles.equalizerBarMuted, { height: 12 }]} />
-              <View style={[styles.equalizerBar, onlineNum <= 0 && styles.equalizerBarMuted, { height: 9 }]} />
-            </View>
-            <Text style={styles.listOnlineCountText}>{onlineNum}</Text>
-          </View>
-        </View>
-      </TouchableOpacity>
-    );
-  };
+      ) : (
+        <PartyGridRoomCard
+          item={item}
+          width={layout.cardWidth}
+          height={layout.cardHeight}
+          onPress={onRoomPressStable}
+        />
+      ),
+    [isListMode, layout.horizontalPad, layout.listCoverSize, layout.cardWidth, layout.cardHeight, onRoomPressStable]
+  );
 
   const renderEmptyRoomsState = () => (
     <View style={[styles.emptyStateCard, { marginHorizontal: layout.horizontalPad }]}>
@@ -1218,24 +1124,14 @@ export default function PartyScreen() {
           <FlatList
             key={isListMode ? 'party-rooms-flatlist' : `party-rooms-grid-${layout.gridColumns}`}
             data={visibleRooms}
-            keyExtractor={(item, idx) => getRoomCanonicalKey(item) || String(item?._id || item?.id || idx)}
+            keyExtractor={roomKeyExtractor}
             numColumns={isListMode ? 1 : layout.gridColumns}
-            columnWrapperStyle={
-              isListMode
-                ? undefined
-                : [
-                    styles.gridColumnWrapper,
-                    {
-                      paddingHorizontal: layout.horizontalPad,
-                      justifyContent: layout.gridColumns > 2 ? 'flex-start' : 'space-between',
-                      gap: layout.gridColumns > 2 ? layout.gridGap : 0,
-                    },
-                  ]
-            }
-            renderItem={({ item }) => (isListMode ? renderListRoomCard({ item }) : renderGridRoomCard({ item }))}
-            initialNumToRender={8}
-            maxToRenderPerBatch={8}
-            windowSize={7}
+            columnWrapperStyle={gridColumnWrapperStyle}
+            renderItem={renderRoomItem}
+            initialNumToRender={6}
+            maxToRenderPerBatch={6}
+            windowSize={5}
+            updateCellsBatchingPeriod={40}
             removeClippedSubviews={Platform.OS === 'android'}
             showsVerticalScrollIndicator={false}
             overScrollMode="always"
@@ -1247,10 +1143,7 @@ export default function PartyScreen() {
                 tintColor="#FFFFFF"
               />
             }
-            contentContainerStyle={[
-              styles.listContentContainer,
-              { paddingBottom: bottomTabBarPadding + 24 },
-            ]}
+            contentContainerStyle={listContentContainerStyle}
             ListEmptyComponent={renderEmptyRoomsState}
           />
         )}
@@ -1449,6 +1342,163 @@ export default function PartyScreen() {
     </ScreenBackgroundView>
   );
 }
+
+const resolveRoomFlag = (item) => {
+  if (typeof item?.flag === 'string' && item.flag.trim()) return item.flag;
+  if (item?.flag && typeof item.flag === 'object') {
+    return item.flag.flag || item.flag.name || '🇮🇳';
+  }
+  if (typeof item?.country === 'object') {
+    return item.country?.flag || item.country?.name || '🇮🇳';
+  }
+  if (typeof item?.country === 'string' && item.country) {
+    const matched = countries.find((c) => c.name.toLowerCase() === item.country.trim().toLowerCase());
+    return matched?.flag || '🇮🇳';
+  }
+  return '🇮🇳';
+};
+
+const PartyGridRoomCard = React.memo(function PartyGridRoomCard({ item, width, height, onPress }) {
+  return (
+    <TouchableOpacity
+      activeOpacity={0.88}
+      style={[
+        styles.cardContainer,
+        {
+          width,
+          height,
+        },
+      ]}
+      onPress={() => onPress(item)}
+    >
+      <Image source={{ uri: item.coverImage }} style={styles.cardCoverImg} resizeMode="cover" fadeDuration={0} />
+
+      {/* Bottom Gradient overlay */}
+      <LinearGradient
+        colors={['transparent', 'rgba(0, 0, 0, 0.35)', 'rgba(0, 0, 0, 0.86)']}
+        style={StyleSheet.absoluteFillObject}
+      />
+
+      {/* Top Left: Online Status Dot */}
+      <View style={styles.onlineDotOverlay}>
+        <View style={styles.greenDotInner} />
+      </View>
+
+      {/* Top Right Official Badge when Official Pinned */}
+      {item.isOfficialPinned ? (
+        <View style={styles.officialCardBadge}>
+          <Text style={styles.officialCardBadgeText}>👑 Official</Text>
+        </View>
+      ) : null}
+
+      {/* Bottom Information Overlay */}
+      <View style={styles.cardBottomOverlay}>
+        <Text style={styles.roomStatusTitle} numberOfLines={1}>
+          {item.title}
+        </Text>
+
+        <View style={styles.cardFooterRow}>
+          <Text style={styles.flagIconText}>
+            {resolveRoomFlag(item)}
+          </Text>
+
+          <View style={styles.listenersGroup}>
+            <Text style={{ fontSize: 11, marginRight: 2 }}>🔥</Text>
+            <Text style={styles.listenerValText}>{item.onlineCount}</Text>
+          </View>
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+});
+
+const PartyListRoomCard = React.memo(function PartyListRoomCard({ item, horizontalPad, coverSize, onPress }) {
+  const { onlineNum, displayAvatars, showOverflowCountPill } = getListRoomDisplayAvatars(item);
+
+  return (
+    <TouchableOpacity
+      activeOpacity={0.88}
+      style={[
+        styles.listCardContainer,
+        { marginHorizontal: horizontalPad },
+      ]}
+      onPress={() => onPress(item)}
+    >
+      <Image
+        source={{ uri: item.coverImage || item.hostAvatar }}
+        style={[
+          styles.listCardCover,
+          { width: coverSize, height: coverSize },
+        ]}
+        resizeMode="cover"
+        fadeDuration={0}
+      />
+
+      <View style={[styles.listCardMiddle, { minHeight: coverSize - 4 }]}>
+        <View style={styles.listCardTopBlock}>
+          <View style={styles.listCardTitleRow}>
+            <Text style={styles.listCardFlag}>{resolveRoomFlag(item)}</Text>
+            <Text style={styles.listCardTitle} numberOfLines={1}>
+              {item.title}
+            </Text>
+          </View>
+
+          {item.isOfficialPinned ? (
+            <View style={styles.listOfficialTagPill}>
+              <Text style={styles.listOfficialTagText}>👑 Official</Text>
+            </View>
+          ) : null}
+        </View>
+
+        <View style={styles.listCardAvatarsRow}>
+          {displayAvatars.length > 0 ? (
+            <>
+              {displayAvatars.map((avatarUrl, idx) => (
+                <Image
+                  key={`${getRoomCanonicalKey(item)}-av-${idx}`}
+                  source={{ uri: avatarUrl }}
+                  style={styles.listParticipantAvatar}
+                  resizeMode="cover"
+                  fadeDuration={0}
+                />
+              ))}
+              {showOverflowCountPill ? (
+                <View style={styles.listAvatarOverflowCircle}>
+                  <Text style={styles.listAvatarOverflowText}>{onlineNum}</Text>
+                </View>
+              ) : null}
+            </>
+          ) : (
+            <Text style={styles.listEmptyRoomHint}>No active users</Text>
+          )}
+        </View>
+      </View>
+
+      <View style={[styles.listCardRightCol, { minHeight: coverSize - 4 }]}>
+        {item.isOfficialPinned ? (
+          <View style={styles.listRightCrownBadge}>
+            <MaterialCommunityIcons name="crown" size={15} color="#F59E0B" />
+          </View>
+        ) : item.isLocked ? (
+          <View style={styles.listRightLockBadge}>
+            <Icon name="lock-closed" size={13} color="#7C3AED" />
+          </View>
+        ) : (
+          <View />
+        )}
+
+        <View style={styles.listEqualizerGroup}>
+          <View style={styles.equalizerBars}>
+            <View style={[styles.equalizerBar, onlineNum <= 0 && styles.equalizerBarMuted, { height: 7 }]} />
+            <View style={[styles.equalizerBar, onlineNum <= 0 && styles.equalizerBarMuted, { height: 12 }]} />
+            <View style={[styles.equalizerBar, onlineNum <= 0 && styles.equalizerBarMuted, { height: 9 }]} />
+          </View>
+          <Text style={styles.listOnlineCountText}>{onlineNum}</Text>
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+});
 
 const styles = StyleSheet.create({
   screenRoot: {

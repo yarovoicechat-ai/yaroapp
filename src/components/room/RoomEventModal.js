@@ -32,6 +32,7 @@ import { apiUtil } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
 import { uploadToCloudinary } from '../../utils/cloudinaryUtil';
 import { getUserAvatar } from '../../utils/avatarUtil';
+import YaroCoinIcon from '../YaroCoinIcon';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CROP_BOX_WIDTH = SCREEN_WIDTH;
@@ -1468,9 +1469,10 @@ export default function RoomEventModal({
                           )}
 
                           {Number(ev.totalCoinsSent || 0) > 0 ? (
-                            <View style={styles.cardCoinsSentPill}>
+                            <View style={[styles.cardCoinsSentPill, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                              <YaroCoinIcon size={13} />
                               <Text style={styles.cardCoinsSentText}>
-                                🪙 {Number(ev.totalCoinsSent).toLocaleString()}
+                                {Number(ev.totalCoinsSent).toLocaleString()}
                               </Text>
                             </View>
                           ) : null}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext, useCallback } from 'react';
+import React, { useState, useContext, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -11,35 +11,70 @@ import {
   Image,
   Modal,
   Alert,
-  Linking,
+  Clipboard,
+  RefreshControl,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
-import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { AuthContext } from '../../context/AuthProvider';
 import { apiUtil } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
+import {
+  COMMISSION_STEPS,
+  GIFT_BONUS_STEPS,
+  DEFAULT_AGENCY_AVATAR,
+  CircularRateRing,
+  SelectDateModal,
+  RateTierModal,
+  GreenIncomeBannerCard,
+  formatCompactBeans,
+  getMonthMetadata,
+} from '../../components/agency/AgencyCenterShared';
+import {
+  EditAgencyNameModal,
+  InviteNewHostsModal,
+  MyAgencyIncomeModal,
+  InviteAgencyIncomeModal,
+  AgencyListSheetModal,
+} from '../../components/agency/AgencyCenterViews';
 
 export default function AgencyCenterScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const topSafeInset = getAppTopSafeInset(insets.top);
   const bottomSafePadding = getStackScreenBottomPadding(insets.bottom);
-  const { user } = useContext(AuthContext);
+  const { user, setUser } = useContext(AuthContext);
+
+  const now = useMemo(() => new Date(), []);
+  const [selectedYear, setSelectedYear] = useState(now.getFullYear());
+  const [selectedMonth, setSelectedMonth] = useState(now.getMonth() + 1);
+  const [dateModalVisible, setDateModalVisible] = useState(false);
 
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [agencyData, setAgencyData] = useState(null);
-  const [activeTab, setActiveTab] = useState('hosts'); // 'hosts' | 'pending' | 'targets'
+
+  // Sub-modals & views
+  const [editNameVisible, setEditNameVisible] = useState(false);
+  const [savingName, setSavingName] = useState(false);
+  const [rateModalVariant, setRateModalVariant] = useState(null); // null | 'commission' | 'giftBonus'
+  const [incomeModalMode, setIncomeModalMode] = useState(null); // null | 'myAgency' | 'inviteAgency'
+  const [listSheetMode, setListSheetMode] = useState(null); // null | 'hosts' | 'invitedAgencies' | 'applications'
 
   // Invite Host modal state
-  const [inviteModalVisible, setInviteModalVisible] = useState(false);
+  const [inviteHostVisible, setInviteHostVisible] = useState(false);
   const [targetHostId, setTargetHostId] = useState('');
   const [targetHostCode, setTargetHostCode] = useState('');
-  const [inviting, setInviting] = useState(false);
+  const [invitingHost, setInvitingHost] = useState(false);
+
+  // Invite Agency modal state
+  const [inviteAgencyVisible, setInviteAgencyVisible] = useState(false);
+  const [inviteAgencyUserId, setInviteAgencyUserId] = useState('');
+  const [invitingAgency, setInvitingAgency] = useState(false);
 
   // Approval action state
   const [processingId, setProcessingId] = useState(null);
@@ -51,16 +86,16 @@ export default function AgencyCenterScreen() {
     }, [])
   );
 
-  const fetchAgencyCenter = async () => {
+  const fetchAgencyCenter = async (isRefresh = false) => {
     try {
-      setLoading(true);
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
       const res = await apiUtil.get('/agency/center');
       if (res.data?.success && res.data.data) {
         setAgencyData(res.data.data);
       }
     } catch (err) {
-      console.warn("Failed to load agency center:", err?.message);
-      // Fallback
+      console.warn('Failed to load agency center:', err?.message);
       setAgencyData({
         agency: {
           name: user?.agencyName || `${user?.name || 'Creator'}'s Agency`,
@@ -68,90 +103,155 @@ export default function AgencyCenterScreen() {
           logo: user?.agencyLogo || user?.image || '',
           ownerId: user?.userId,
           ownerName: user?.name,
-          commissionRate: 15,
+          commissionRate: 4,
+          giftBonusRate: 0,
+          balance: 0,
           totalHosts: 0,
           totalBeans: 0,
-          commissionTiers: [
-            { target: 100000, percent: 10 },
-            { target: 500000, percent: 15 },
-            { target: 1000000, percent: 20 },
-            { target: 3000000, percent: 25 },
-            { target: 5000000, percent: 30 }
-          ],
-          currentTier: { target: 500000, percent: 15 }
         },
         hosts: [],
-        pendingApplications: []
+        pendingApplications: [],
+        sentInvitations: [],
+        invitedAgencies: [],
       });
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
-  const handleSendInvite = async () => {
+  const handleCopyOwnerId = () => {
+    const idVal = String(agency.ownerId || user?.userId || '');
+    if (!idVal) return;
+    Clipboard?.setString?.(idVal);
+    AlertService.showSuccess('Copied', `ID ${idVal} copied to clipboard.`);
+  };
+
+  const handleSaveAgencyName = async (nextName) => {
+    if (!nextName) return;
+    try {
+      setSavingName(true);
+      const res = await apiUtil.patch('/agency/name', { name: nextName });
+      if (res.data?.success) {
+        setAgencyData((prev) =>
+          prev
+            ? {
+                ...prev,
+                agency: { ...prev.agency, name: res.data?.data?.name || nextName },
+              }
+            : prev
+        );
+        if (typeof setUser === 'function') {
+          setUser((u) => (u ? { ...u, agencyName: nextName } : u));
+        }
+        AlertService.showSuccess('Updated', 'Agency name updated successfully.');
+        setEditNameVisible(false);
+      } else {
+        AlertService.showError('Update Failed', res.data?.message || 'Unable to rename agency.');
+      }
+    } catch (err) {
+      AlertService.showError('Error', err?.response?.data?.message || err?.message || 'Unable to rename agency.');
+    } finally {
+      setSavingName(false);
+    }
+  };
+
+  const handleSendInviteHost = async () => {
     const trimmedId = targetHostId.trim();
     if (!trimmedId) {
-      AlertService.showError("Required", "Please enter the user ID number to invite.");
+      AlertService.showError('Required', 'Please enter User ID.');
       return;
     }
 
     try {
-      setInviting(true);
+      setInvitingHost(true);
       const res = await apiUtil.post('/agency/invite-host', {
         hostUserId: trimmedId,
         ...(targetHostCode.trim() ? { hostCode: targetHostCode.trim() } : {}),
       });
 
       if (res.data?.success) {
-        AlertService.showSuccess("Invitation Sent", res.data?.message || "Host invitation sent successfully.");
-        setInviteModalVisible(false);
+        AlertService.showSuccess('Invitation Sent', res.data?.message || 'Host invitation sent successfully.');
+        setInviteHostVisible(false);
         setTargetHostId('');
         setTargetHostCode('');
-        fetchAgencyCenter();
+        fetchAgencyCenter(true);
+      } else if (
+        res.data?.code === 'ALREADY_HOST' ||
+        res.data?.message?.toLowerCase().includes('already host')
+      ) {
+        AlertService.showError('Already Host', 'This user is already an Official Host.');
       } else {
-        if (res.data?.code === 'ALREADY_HOST' || res.data?.message?.toLowerCase().includes('already host')) {
-          AlertService.showError("Already Host", "This user is already an Official Host.");
-        } else {
-          AlertService.showError("Invite Failed", res.data?.message || "Failed to invite host.");
-        }
+        AlertService.showError('Invite Failed', res.data?.message || 'Failed to invite host.');
       }
     } catch (err) {
-      const msg = err?.response?.data?.message || err?.message || "";
+      const msg = err?.response?.data?.message || err?.message || '';
       if (msg.toLowerCase().includes('already host') || err?.response?.data?.code === 'ALREADY_HOST') {
-        AlertService.showError("Already Host", "This user is already an Official Host.");
+        AlertService.showError('Already Host', 'This user is already an Official Host.');
       } else {
-        AlertService.showError("Invite Error", msg || "User not found or unable to send invitation.");
+        AlertService.showError('Invite Error', msg || 'User not found or unable to send invitation.');
       }
     } finally {
-      setInviting(false);
+      setInvitingHost(false);
+    }
+  };
+
+  const handleSendInviteAgency = async () => {
+    const trimmedId = inviteAgencyUserId.trim();
+    if (!trimmedId) {
+      AlertService.showError('Required', 'Please enter User ID.');
+      return;
+    }
+    try {
+      setInvitingAgency(true);
+      const res = await apiUtil.post('/team/invitations', {
+        recipientUserId: trimmedId,
+        role: 'agency',
+        requestKey: `agency-invite-${trimmedId}-${Date.now()}`,
+      });
+      if (res.data?.success) {
+        AlertService.showSuccess('Invitation Sent', `Agency invitation sent to ID ${trimmedId}.`);
+        setInviteAgencyVisible(false);
+        setInviteAgencyUserId('');
+        fetchAgencyCenter(true);
+      } else {
+        AlertService.showError('Failed', res.data?.message || 'Unable to send agency invitation.');
+      }
+    } catch (err) {
+      AlertService.showError(
+        'Invite Notice',
+        err?.response?.data?.message || err?.message || 'Unable to invite agency.'
+      );
+    } finally {
+      setInvitingAgency(false);
     }
   };
 
   const handleApproveHost = async (invitationId, hostName) => {
     Alert.alert(
-      "Approve Official Host",
-      `Are you sure you want to approve ${hostName} as an Official Host of your agency?`,
+      'Approve Official Host',
+      `Approve ${hostName || 'this applicant'} as an Official Host?`,
       [
-        { text: "Cancel", style: "cancel" },
+        { text: 'Cancel', style: 'cancel' },
         {
-          text: "Approve",
+          text: 'Approve',
           onPress: async () => {
             try {
               setProcessingId(invitationId);
               const res = await apiUtil.post(`/agency/invitations/${invitationId}/approve`);
               if (res.data?.success) {
-                AlertService.showSuccess("Host Approved", `${hostName} is now an Official Host!`);
-                fetchAgencyCenter();
+                AlertService.showSuccess('Host Approved', `${hostName || 'Host'} is now an Official Host!`);
+                fetchAgencyCenter(true);
               } else {
-                AlertService.showError("Approval Failed", res.data?.message || "Unable to approve host.");
+                AlertService.showError('Approval Failed', res.data?.message || 'Unable to approve host.');
               }
             } catch (err) {
-              AlertService.showError("Approval Error", err?.response?.data?.message || err?.message || "Failed to approve host.");
+              AlertService.showError('Approval Error', err?.response?.data?.message || err?.message || 'Failed to approve host.');
             } finally {
               setProcessingId(null);
             }
-          }
-        }
+          },
+        },
       ]
     );
   };
@@ -161,350 +261,429 @@ export default function AgencyCenterScreen() {
       setProcessingId(invitationId);
       const res = await apiUtil.post(`/agency/invitations/${invitationId}/reject`);
       if (res.data?.success) {
-        AlertService.showSuccess("Application Rejected", "Host application rejected.");
-        fetchAgencyCenter();
+        AlertService.showSuccess('Application Rejected', 'Host application rejected.');
+        fetchAgencyCenter(true);
       }
     } catch (err) {
-      AlertService.showError("Error", err?.response?.data?.message || "Failed to reject.");
+      AlertService.showError('Error', err?.response?.data?.message || 'Failed to reject.');
     } finally {
       setProcessingId(null);
     }
   };
 
+  const monthMeta = useMemo(
+    () => getMonthMetadata(selectedYear, selectedMonth),
+    [selectedYear, selectedMonth]
+  );
+
   const agency = agencyData?.agency || {};
   const hosts = agencyData?.hosts || [];
   const pendingApplications = agencyData?.pendingApplications || [];
-  const tiers = agency?.commissionTiers || [];
+  const sentInvitations = agencyData?.sentInvitations || [];
+  const invitedAgencies = agencyData?.invitedAgencies || [];
+
+  const totalVolume = Number(agency?.totalBeans || 0);
+  const myAgencyIncome = Number(agency?.balance || 0) + totalVolume;
+  const inviteAgencyIncome = invitedAgencies.reduce((sum, ag) => sum + Number(ag.balance || 0), 0);
+  const totalCombinedIncome = myAgencyIncome + inviteAgencyIncome;
+
+  // Commission Step Calculation (4%..20%)
+  let activeCommIdx = 0;
+  COMMISSION_STEPS.forEach((step, idx) => {
+    if (totalVolume >= step.threshold) activeCommIdx = idx;
+  });
+  const displayCommissionRate = COMMISSION_STEPS[activeCommIdx].percent;
+  const nextCommStep = COMMISSION_STEPS[Math.min(activeCommIdx + 1, COMMISSION_STEPS.length - 1)];
+  const toNextCommText = `${formatCompactBeans(Math.max(0, nextCommStep.threshold - totalVolume))} to`;
+
+  // Gift Bonus Step Calculation (0%..15%)
+  let activeBonusIdx = 0;
+  GIFT_BONUS_STEPS.forEach((step, idx) => {
+    if (totalVolume >= step.threshold) activeBonusIdx = idx;
+  });
+  const displayGiftBonusRate = GIFT_BONUS_STEPS[activeBonusIdx].percent;
+  const nextBonusStep = GIFT_BONUS_STEPS[Math.min(activeBonusIdx + 1, GIFT_BONUS_STEPS.length - 1)];
+  const toNextBonusText = `${formatCompactBeans(Math.max(0, nextBonusStep.threshold - totalVolume))} to`;
+
+  const combinedMaxRate = Math.min(94.5, 70 + displayCommissionRate + displayGiftBonusRate).toFixed(1);
 
   return (
-    <View style={[styles.container, { paddingTop: topSafeInset }]}>
-      <StatusBar barStyle="light-content" backgroundColor="#0B0F19" />
-
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
-          <Icon name="arrow-back" size={24} color="#FFF" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Agency Center</Text>
-        <TouchableOpacity onPress={() => setInviteModalVisible(true)} style={styles.headerActionBtn}>
-          <MaterialCommunityIcons name="account-plus" size={22} color="#F59E0B" />
-        </TouchableOpacity>
-      </View>
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" translucent backgroundColor="transparent" />
 
       <ScrollView
-        contentContainerStyle={[styles.scrollArea, { paddingBottom: bottomSafePadding + 30 }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => fetchAgencyCenter(true)}
+            tintColor="#059669"
+          />
+        }
+        contentContainerStyle={{ paddingBottom: bottomSafePadding + 28 }}
       >
-        {/* Top Section: Agency Details Card */}
+        {/* Mint Top Gradient Header & Agency Owner Identity */}
         <LinearGradient
-          colors={['#1F1D36', '#3B185F', '#511281']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.agencyTopCard}
+          colors={['#C6F3D4', '#E5F9EC', '#F4F6F9']}
+          start={{ x: 0.2, y: 0 }}
+          end={{ x: 0.8, y: 1 }}
+          style={[styles.topMintBg, { paddingTop: topSafeInset }]}
         >
-          <View style={styles.agencyInfoRow}>
+          <View style={styles.headerRow}>
+            <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+              <Icon name="chevron-back" size={24} color="#0F172A" />
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>Agency Center</Text>
+            <View style={{ width: 40 }} />
+          </View>
+
+          <View style={styles.ownerRow}>
             <Image
-              source={{ uri: agency.logo || user?.image || 'https://api.yaroapp.in/uploads/avatars/female_default.webp' }}
-              style={styles.agencyLogo}
+              source={
+                agency?.ownerImage || agency?.logo || user?.image
+                  ? { uri: agency?.ownerImage || agency?.logo || user?.image }
+                  : DEFAULT_AGENCY_AVATAR
+              }
+              style={styles.ownerAvatar}
             />
-            <View style={styles.agencyDetailsCol}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text style={styles.agencyName} numberOfLines={1}>{agency.name || 'Official Agency'}</Text>
-                <MaterialIcons name="verified" size={18} color="#F59E0B" style={{ marginLeft: 6 }} />
-              </View>
-              <View style={styles.agencyCodePill}>
-                <Text style={styles.agencyCodeText}>Agency ID: {agency.code || 'AGY-108'}</Text>
-              </View>
-              <Text style={styles.ownerText}>Owner: {agency.ownerName || user?.name} (ID: {agency.ownerId || user?.userId})</Text>
-            </View>
-          </View>
-
-          {/* Quick Metrics */}
-          <View style={styles.metricsRow}>
-            <View style={styles.metricItem}>
-              <Text style={styles.metricVal}>{hosts.length}</Text>
-              <Text style={styles.metricLabel}>Active Hosts</Text>
-            </View>
-            <View style={styles.metricDivider} />
-            <View style={styles.metricItem}>
-              <Text style={styles.metricVal}>{agency.commissionRate || 15}%</Text>
-              <Text style={styles.metricLabel}>Commission</Text>
-            </View>
-            <View style={styles.metricDivider} />
-            <View style={styles.metricItem}>
-              <Text style={styles.metricVal}>{(agency.totalBeans || 0).toLocaleString()}</Text>
-              <Text style={styles.metricLabel}>Total Beans</Text>
-            </View>
-          </View>
-
-          {/* Invite Host Banner Button */}
-          <TouchableOpacity
-            style={styles.inviteHostBannerBtn}
-            onPress={() => setInviteModalVisible(true)}
-            activeOpacity={0.85}
-          >
-            <MaterialCommunityIcons name="account-plus-outline" size={20} color="#FFF" style={{ marginRight: 8 }} />
-            <Text style={styles.inviteHostBannerText}>Invite Host to Agency</Text>
-          </TouchableOpacity>
-        </LinearGradient>
-
-        {/* Tab Selector */}
-        <View style={styles.tabsRow}>
-          <TouchableOpacity
-            style={[styles.tabBtn, activeTab === 'hosts' && styles.tabBtnActive]}
-            onPress={() => setActiveTab('hosts')}
-          >
-            <Text style={[styles.tabText, activeTab === 'hosts' && styles.tabTextActive]}>
-              Hosts ({hosts.length})
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.tabBtn, activeTab === 'pending' && styles.tabBtnActive]}
-            onPress={() => setActiveTab('pending')}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={[styles.tabText, activeTab === 'pending' && styles.tabTextActive]}>
-                Pending Approvals
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.ownerName} numberOfLines={1}>
+                {agency?.ownerName || user?.name || 'Agency Owner'}
               </Text>
-              {pendingApplications.length > 0 && (
-                <View style={styles.badgeCount}>
-                  <Text style={styles.badgeCountText}>{pendingApplications.length}</Text>
-                </View>
-              )}
-            </View>
-          </TouchableOpacity>
+              <View style={styles.ownerMetaRow}>
+                <TouchableOpacity style={styles.inlineCopyTap} onPress={handleCopyOwnerId}>
+                  <Text style={styles.ownerMetaText}>
+                    ID: {agency?.ownerId || user?.userId || '--'}
+                  </Text>
+                  <Icon name="copy-outline" size={12} color="#64748B" style={{ marginLeft: 4 }} />
+                </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.tabBtn, activeTab === 'targets' && styles.tabBtnActive]}
-            onPress={() => setActiveTab('targets')}
-          >
-            <Text style={[styles.tabText, activeTab === 'targets' && styles.tabTextActive]}>
-              Target & Commission
-            </Text>
-          </TouchableOpacity>
-        </View>
+                <Text style={styles.metaBullet}> • </Text>
 
-        {/* Tab 1: Official Hosts List */}
-        {activeTab === 'hosts' && (
-          <View style={styles.card}>
-            <View style={styles.cardHeaderRow}>
-              <Text style={styles.cardTitle}>Official Agency Hosts</Text>
-              <TouchableOpacity onPress={() => setInviteModalVisible(true)}>
-                <Text style={styles.addHostText}>+ Invite Host</Text>
-              </TouchableOpacity>
-            </View>
-
-            {hosts.length === 0 ? (
-              <View style={styles.emptyWrap}>
-                <MaterialCommunityIcons name="account-group-outline" size={48} color="#64748B" />
-                <Text style={styles.emptyTitle}>No Hosts Yet</Text>
-                <Text style={styles.emptySub}>Invite creators using their User ID to join your official hosting team.</Text>
                 <TouchableOpacity
-                  style={styles.emptyActionBtn}
-                  onPress={() => setInviteModalVisible(true)}
+                  style={styles.inlineAgencyEditTap}
+                  onPress={() => setEditNameVisible(true)}
                 >
-                  <Text style={styles.emptyActionText}>Invite First Host</Text>
+                  <Text style={styles.ownerMetaText} numberOfLines={1}>
+                    Agency name:{agency?.name || 'Official Agency'}
+                  </Text>
+                  <Icon name="pencil" size={12} color="#475569" style={{ marginLeft: 4 }} />
                 </TouchableOpacity>
               </View>
-            ) : (
-              hosts.map((host, idx) => (
-                <View key={host._id || idx} style={styles.hostRow}>
-                  <Image
-                    source={{ uri: host.image || 'https://api.yaroapp.in/uploads/avatars/female_default.webp' }}
-                    style={styles.hostAvatar}
-                  />
-                  <View style={styles.hostInfo}>
-                    <Text style={styles.hostName} numberOfLines={1}>{host.name}</Text>
-                    <Text style={styles.hostSub}>User ID: {host.userId} | Level: {host.level || 1}</Text>
-                    <Text style={styles.hostBeans}>Beans: {(host.beans || 0).toLocaleString()} 🫘</Text>
-                  </View>
-                  <View style={styles.officialBadge}>
-                    <Text style={styles.officialBadgeText}>Official</Text>
-                  </View>
-                </View>
-              ))
-            )}
-          </View>
-        )}
-
-        {/* Tab 2: Pending Applications */}
-        {activeTab === 'pending' && (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Pending Host Applications</Text>
-            <Text style={styles.cardSubtitle}>Review and approve hosts who submitted application forms</Text>
-
-            {pendingApplications.length === 0 ? (
-              <View style={styles.emptyWrap}>
-                <MaterialCommunityIcons name="check-decagram-outline" size={48} color="#10B981" />
-                <Text style={styles.emptyTitle}>All Clear!</Text>
-                <Text style={styles.emptySub}>No pending host approvals waiting right now.</Text>
-              </View>
-            ) : (
-              pendingApplications.map((app, idx) => (
-                <View key={app._id || idx} style={styles.pendingCard}>
-                  <View style={styles.pendingHeader}>
-                    <Image
-                      source={{ uri: app.hostObjectId?.image || 'https://api.yaroapp.in/uploads/avatars/female_default.webp' }}
-                      style={styles.pendingAvatar}
-                    />
-                    <View style={styles.pendingInfo}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <Text style={styles.pendingName}>{app.fullName || app.hostObjectId?.name || 'Applicant'}</Text>
-                        {app.requestType && app.requestType !== 'join' ? (
-                          <View style={{ backgroundColor: 'rgba(245,158,11,0.2)', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
-                            <Text style={{ color: '#FBBF24', fontSize: 10, fontWeight: '800' }}>
-                              {app.requestType === 'become_agency' ? 'BECOME AGENCY' : 'CHANGE AGENCY'}
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
-                      <Text style={styles.pendingSub}>User ID: {app.hostUserId}</Text>
-                      <Text style={styles.pendingPhone}>WhatsApp: {app.whatsappNumber || 'N/A'}</Text>
-                      {Array.isArray(app.hostCategories) && app.hostCategories.length > 0 ? (
-                        <Text style={{ color: '#A5B4FC', fontSize: 11.5, marginTop: 2, fontWeight: '600' }}>
-                          Category: {app.hostCategories.map((c) => (c === 'room' ? 'Group Voice Room' : c === 'live' ? 'Live Host' : c)).join(' + ')}
-                        </Text>
-                      ) : null}
-                      {app.verificationVideoUrl ? (
-                        <TouchableOpacity
-                          style={{ marginTop: 6, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(219,39,119,0.22)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}
-                          onPress={() => Linking.openURL(app.verificationVideoUrl).catch(() => AlertService.show('Video', app.verificationVideoUrl, 'info'))}
-                        >
-                          <Icon name="videocam" size={14} color="#F472B6" />
-                          <Text style={{ color: '#F9A8D4', fontSize: 11.5, fontWeight: '700' }}>Watch Verification Video</Text>
-                        </TouchableOpacity>
-                      ) : null}
-                    </View>
-                  </View>
-
-                  <View style={styles.pendingActionsRow}>
-                    <TouchableOpacity
-                      style={styles.rejectBtn}
-                      onPress={() => handleRejectHost(app._id)}
-                      disabled={processingId === app._id}
-                    >
-                      <Text style={styles.rejectBtnText}>Reject</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.approveBtn}
-                      onPress={() => handleApproveHost(app._id, app.fullName || app.hostObjectId?.name)}
-                      disabled={processingId === app._id}
-                    >
-                      {processingId === app._id ? (
-                        <ActivityIndicator size="small" color="#FFF" />
-                      ) : (
-                        <Text style={styles.approveBtnText}>Approve Host</Text>
-                      )}
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ))
-            )}
-          </View>
-        )}
-
-        {/* Tab 3: Target & % Commission Ladder */}
-        {activeTab === 'targets' && (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Commission & Monthly Targets</Text>
-            <Text style={styles.cardSubtitle}>Agency commission increases based on total beans achieved by your hosts</Text>
-
-            <View style={styles.targetTable}>
-              <View style={styles.tableHeader}>
-                <Text style={[styles.tableColHeader, { flex: 1.5 }]}>Monthly Target</Text>
-                <Text style={[styles.tableColHeader, { flex: 1, textAlign: 'center' }]}>Commission %</Text>
-                <Text style={[styles.tableColHeader, { flex: 1, textAlign: 'right' }]}>Status</Text>
-              </View>
-
-              {tiers.map((tier, idx) => {
-                const totalAchieved = agency.totalBeans || 0;
-                const isReached = totalAchieved >= tier.target;
-
-                return (
-                  <View
-                    key={idx}
-                    style={[
-                      styles.tableRow,
-                      isReached && styles.tableRowAchieved
-                    ]}
-                  >
-                    <View style={{ flex: 1.5, flexDirection: 'row', alignItems: 'center' }}>
-                      <Text style={{ fontSize: 16, marginRight: 6 }}>🫘</Text>
-                      <Text style={styles.tierTargetText}>{tier.target.toLocaleString()}</Text>
-                    </View>
-                    <Text style={[styles.tierPercentText, { flex: 1, textAlign: 'center' }]}>
-                      {tier.percent}%
-                    </Text>
-                    <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                      <View style={[styles.tierStatusBadge, isReached ? styles.badgeSuccess : styles.badgePending]}>
-                        <Text style={[styles.tierStatusText, isReached ? { color: '#10B981' } : { color: '#94A3B8' }]}>
-                          {isReached ? 'Active' : 'Locked'}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                );
-              })}
             </View>
           </View>
-        )}
+        </LinearGradient>
+
+        <View style={styles.bodyContent}>
+          {/* My Commission Rate Card */}
+          <View style={styles.whiteCard}>
+            <TouchableOpacity
+              style={styles.rateCardHeader}
+              onPress={() =>
+                AlertService.show(
+                  'My Commission Rate',
+                  'Your effective agency rate includes base host share plus your active Commission Rate and Gift Bonus tiers (up to Max 94.5%).',
+                  'info'
+                )
+              }
+              activeOpacity={0.75}
+            >
+              <Text style={styles.rateCardTitle}>
+                My Commission Rate:{combinedMaxRate}%
+              </Text>
+              <Icon name="help-circle-outline" size={15} color="#64748B" style={{ marginHorizontal: 4 }} />
+              <Text style={styles.rateCardMax}>(Max 94.5%)</Text>
+            </TouchableOpacity>
+
+            <View style={styles.ringCardsRow}>
+              <TouchableOpacity
+                style={styles.ringSubCard}
+                onPress={() => setRateModalVariant('commission')}
+                activeOpacity={0.8}
+              >
+                <CircularRateRing
+                  percent={displayCommissionRate}
+                  maxPercent={20}
+                  color="#10B981"
+                  trackColor="#D1FAE5"
+                />
+                <View style={styles.ringTextCol}>
+                  <View style={styles.maxGreenBadge}>
+                    <Text style={styles.maxGreenBadgeText}>Max 20%</Text>
+                  </View>
+                  <Text style={styles.ringAmountText}>{toNextCommText}</Text>
+                  <Text style={styles.ringSubText}>Next Level ({nextCommStep.percent}%)</Text>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.ringSubCard}
+                onPress={() => setRateModalVariant('giftBonus')}
+                activeOpacity={0.8}
+              >
+                <CircularRateRing
+                  percent={displayGiftBonusRate}
+                  maxPercent={15}
+                  color="#3B82F6"
+                  trackColor="#DBEAFE"
+                />
+                <View style={styles.ringTextCol}>
+                  <View style={styles.maxBlueBadge}>
+                    <Text style={styles.maxBlueBadgeText}>Max 15%</Text>
+                  </View>
+                  <Text style={styles.ringAmountText}>{toNextBonusText}</Text>
+                  <Text style={styles.ringSubText}>Next Level ({nextBonusStep.percent}%)</Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Total Income Green Banner */}
+          <GreenIncomeBannerCard
+            totalIncome={totalCombinedIncome}
+            dateRangeLabel={monthMeta.rangeLabel}
+            onPressDateRange={() => setDateModalVisible(true)}
+          >
+            <TouchableOpacity
+              style={styles.incomeStackedRow}
+              onPress={() => setIncomeModalMode('myAgency')}
+              activeOpacity={0.8}
+            >
+              <View style={styles.incomeStackedLeft}>
+                <MaterialCommunityIcons name="database" size={26} color="#A7F3D0" />
+                <View style={{ marginLeft: 12 }}>
+                  <Text style={styles.incomeStackedLabel}>My Agency Income</Text>
+                  <Text style={styles.incomeStackedVal}>{myAgencyIncome.toLocaleString()}</Text>
+                </View>
+              </View>
+              <View style={styles.translucentArrowCircle}>
+                <Icon name="arrow-forward" size={14} color="#D1FAE5" />
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.incomeStackedRow, { marginTop: 10 }]}
+              onPress={() => setIncomeModalMode('inviteAgency')}
+              activeOpacity={0.8}
+            >
+              <View style={styles.incomeStackedLeft}>
+                <MaterialCommunityIcons name="hand-coin-outline" size={26} color="#A7F3D0" />
+                <View style={{ marginLeft: 12 }}>
+                  <Text style={styles.incomeStackedLabel}>Invite Agency Income</Text>
+                  <Text style={styles.incomeStackedVal}>{inviteAgencyIncome.toLocaleString()}</Text>
+                </View>
+              </View>
+              <View style={styles.translucentArrowCircle}>
+                <Icon name="arrow-forward" size={14} color="#D1FAE5" />
+              </View>
+            </TouchableOpacity>
+          </GreenIncomeBannerCard>
+
+          {/* Invitation Section */}
+          <Text style={styles.sectionTitle}>Invitation</Text>
+
+          <View style={styles.invitationGrid}>
+            <LinearGradient
+              colors={['#FFF1F6', '#FFFFFF']}
+              style={styles.inviteStatCard}
+            >
+              <Text style={styles.inviteStatLabel}>Number of Hosts</Text>
+              <Text style={styles.inviteStatCount}>{hosts.length}</Text>
+              <TouchableOpacity
+                style={styles.pinkSoftBtn}
+                onPress={() => setInviteHostVisible(true)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.pinkSoftBtnText}>Invite Host</Text>
+              </TouchableOpacity>
+            </LinearGradient>
+
+            <LinearGradient
+              colors={['#EFF6FF', '#FFFFFF']}
+              style={styles.inviteStatCard}
+            >
+              <Text style={styles.inviteStatLabel}>Number of Invite Agency</Text>
+              <Text style={styles.inviteStatCount}>{invitedAgencies.length}</Text>
+              <TouchableOpacity
+                style={styles.blueSoftBtn}
+                onPress={() => setInviteAgencyVisible(true)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.blueSoftBtnText}>Invite Agency</Text>
+              </TouchableOpacity>
+            </LinearGradient>
+          </View>
+
+          {/* Bottom Menu Items */}
+          {loading ? (
+            <ActivityIndicator size="small" color="#059669" style={{ marginVertical: 14 }} />
+          ) : (
+            <View style={{ gap: 10, marginTop: 12 }}>
+              <TouchableOpacity
+                style={styles.menuRowCard}
+                onPress={() => setListSheetMode('hosts')}
+                activeOpacity={0.75}
+              >
+                <View style={styles.menuRowLeft}>
+                  <MaterialCommunityIcons name="microphone-outline" size={20} color="#334155" />
+                  <Text style={styles.menuRowTitle}>Host List</Text>
+                </View>
+                <View style={styles.menuArrowCircle}>
+                  <Icon name="arrow-forward" size={14} color="#475569" />
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.menuRowCard}
+                onPress={() => setListSheetMode('invitedAgencies')}
+                activeOpacity={0.75}
+              >
+                <View style={styles.menuRowLeft}>
+                  <MaterialCommunityIcons name="account-network-outline" size={20} color="#334155" />
+                  <Text style={styles.menuRowTitle}>Invite Agency List</Text>
+                </View>
+                <View style={styles.menuArrowCircle}>
+                  <Icon name="arrow-forward" size={14} color="#475569" />
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.menuRowCard}
+                onPress={() => setListSheetMode('applications')}
+                activeOpacity={0.75}
+              >
+                <View style={styles.menuRowLeft}>
+                  <MaterialCommunityIcons name="file-document-edit-outline" size={20} color="#334155" />
+                  <Text style={styles.menuRowTitle}>Host Application</Text>
+                  {pendingApplications.length > 0 && (
+                    <View style={styles.pendingPill}>
+                      <Text style={styles.pendingPillText}>{pendingApplications.length}</Text>
+                    </View>
+                  )}
+                </View>
+                <View style={styles.menuArrowCircle}>
+                  <Icon name="arrow-forward" size={14} color="#475569" />
+                </View>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
       </ScrollView>
 
-      {/* Invite Host Modal */}
-      <Modal visible={inviteModalVisible} transparent animationType="fade">
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalBox}>
-            <View style={styles.modalHeaderRow}>
-              <Text style={styles.modalTitle}>Invite Host to Agency</Text>
-              <TouchableOpacity onPress={() => setInviteModalVisible(false)}>
-                <Icon name="close" size={24} color="#94A3B8" />
+      {/* Modals & Sub-screens */}
+      <SelectDateModal
+        visible={dateModalVisible}
+        year={selectedYear}
+        month={selectedMonth}
+        onClose={() => setDateModalVisible(false)}
+        onConfirm={(y, m) => {
+          setSelectedYear(y);
+          setSelectedMonth(m);
+          setDateModalVisible(false);
+        }}
+      />
+
+      <RateTierModal
+        visible={rateModalVariant !== null}
+        variant={rateModalVariant || 'commission'}
+        currentPercent={rateModalVariant === 'giftBonus' ? displayGiftBonusRate : displayCommissionRate}
+        currentVolume={totalVolume}
+        onClose={() => setRateModalVariant(null)}
+      />
+
+      <EditAgencyNameModal
+        visible={editNameVisible}
+        initialName={agency?.name || ''}
+        saving={savingName}
+        onClose={() => setEditNameVisible(false)}
+        onSubmit={handleSaveAgencyName}
+      />
+
+      <InviteNewHostsModal
+        visible={inviteHostVisible}
+        targetHostId={targetHostId}
+        setTargetHostId={setTargetHostId}
+        targetHostCode={targetHostCode}
+        setTargetHostCode={setTargetHostCode}
+        inviting={invitingHost}
+        sentInvitations={sentInvitations}
+        agencyCode={agency?.code || ''}
+        agencyName={agency?.name || ''}
+        onClose={() => setInviteHostVisible(false)}
+        onSendInvite={handleSendInviteHost}
+      />
+
+      <MyAgencyIncomeModal
+        visible={incomeModalMode === 'myAgency'}
+        agency={agency}
+        hosts={hosts}
+        user={user}
+        monthLabel={monthMeta.yearMonthLabel}
+        onOpenDatePicker={() => setDateModalVisible(true)}
+        onClose={() => setIncomeModalMode(null)}
+      />
+
+      <InviteAgencyIncomeModal
+        visible={incomeModalMode === 'inviteAgency'}
+        invitedAgencies={invitedAgencies}
+        monthLabel={monthMeta.yearMonthLabel}
+        onOpenDatePicker={() => setDateModalVisible(true)}
+        onClose={() => setIncomeModalMode(null)}
+      />
+
+      <AgencyListSheetModal
+        visible={listSheetMode !== null}
+        mode={listSheetMode || 'hosts'}
+        hosts={hosts}
+        invitedAgencies={invitedAgencies}
+        pendingApplications={pendingApplications}
+        processingId={processingId}
+        onApproveHost={handleApproveHost}
+        onRejectHost={handleRejectHost}
+        onOpenInviteHost={() => {
+          setListSheetMode(null);
+          setInviteHostVisible(true);
+        }}
+        onClose={() => setListSheetMode(null)}
+      />
+
+      {/* Invite Agency Quick Modal */}
+      <Modal
+        visible={inviteAgencyVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setInviteAgencyVisible(false)}
+      >
+        <View style={styles.centerOverlay}>
+          <View style={styles.inviteAgencyBox}>
+            <View style={styles.inviteAgencyHeader}>
+              <Text style={styles.inviteAgencyTitle}>Invite New Agency</Text>
+              <TouchableOpacity onPress={() => setInviteAgencyVisible(false)}>
+                <Icon name="close" size={22} color="#64748B" />
               </TouchableOpacity>
             </View>
-            <Text style={styles.modalSub}>
-              Enter the user's ID number and Host Code (from their Join Agency page). They will receive your invitation right away.
+            <Text style={styles.inviteAgencySub}>
+              Enter the User ID of the partner you want to invite as a Sub-Agency.
             </Text>
-
             <TextInput
-              style={styles.modalInput}
-              placeholder="Enter User ID (e.g. 530015240)"
+              style={styles.inviteAgencyInput}
+              placeholder="Please Enter User ID"
               placeholderTextColor="#94A3B8"
-              value={targetHostId}
-              onChangeText={setTargetHostId}
               keyboardType="number-pad"
+              value={inviteAgencyUserId}
+              onChangeText={setInviteAgencyUserId}
             />
-
-            <TextInput
-              style={[styles.modalInput, { marginTop: 10 }]}
-              placeholder="Enter Host Code (Optional, e.g. yPGKDI)"
-              placeholderTextColor="#94A3B8"
-              value={targetHostCode}
-              onChangeText={setTargetHostCode}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-
-            <View style={styles.modalActionsRow}>
-              <TouchableOpacity
-                style={styles.modalCancelBtn}
-                onPress={() => setInviteModalVisible(false)}
-              >
-                <Text style={styles.modalCancelText}>Cancel</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.modalSubmitBtn, (!targetHostId.trim() || inviting) && { opacity: 0.6 }]}
-                onPress={handleSendInvite}
-                disabled={!targetHostId.trim() || inviting}
-              >
-                {inviting ? (
-                  <ActivityIndicator size="small" color="#FFF" />
-                ) : (
-                  <Text style={styles.modalSubmitText}>Send Invite</Text>
-                )}
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              style={[styles.inviteAgencySubmitBtn, (!inviteAgencyUserId.trim() || invitingAgency) && { opacity: 0.6 }]}
+              onPress={handleSendInviteAgency}
+              disabled={!inviteAgencyUserId.trim() || invitingAgency}
+            >
+              {invitingAgency ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={styles.inviteAgencySubmitText}>Send Agency Invite</Text>
+              )}
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -515,456 +694,323 @@ export default function AgencyCenterScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0B0F19',
+    backgroundColor: '#F4F6F9',
   },
-  header: {
-    height: 52,
+  topMintBg: {
+    paddingBottom: 14,
+  },
+  headerRow: {
+    height: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1E293B',
+    paddingHorizontal: 12,
   },
   backBtn: {
     width: 40,
     height: 40,
     justifyContent: 'center',
+    alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: '#FFF',
-  },
-  headerActionBtn: {
-    width: 40,
-    height: 40,
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-  },
-  scrollArea: {
-    padding: 16,
-  },
-  agencyTopCard: {
-    borderRadius: 20,
-    padding: 18,
-    marginBottom: 20,
-    elevation: 8,
-  },
-  agencyInfoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  agencyLogo: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    borderWidth: 2,
-    borderColor: '#F59E0B',
-    backgroundColor: '#1E293B',
-  },
-  agencyDetailsCol: {
-    flex: 1,
-    marginLeft: 14,
-  },
-  agencyName: {
     fontSize: 17,
-    fontWeight: 'bold',
-    color: '#FFF',
-  },
-  agencyCodePill: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(245, 158, 11, 0.2)',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-    marginTop: 4,
-  },
-  agencyCodeText: {
-    fontSize: 11,
-    fontWeight: 'bold',
-    color: '#F59E0B',
-  },
-  ownerText: {
-    fontSize: 11,
-    color: '#CBD5E1',
-    marginTop: 4,
-  },
-  metricsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.3)',
-    borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    marginBottom: 14,
-  },
-  metricItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  metricVal: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FFF',
-  },
-  metricLabel: {
-    fontSize: 10,
-    color: '#94A3B8',
-    marginTop: 2,
-  },
-  metricDivider: {
-    width: 1,
-    height: 24,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-  },
-  inviteHostBannerBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F59E0B',
-    borderRadius: 12,
-    height: 44,
-  },
-  inviteHostBannerText: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#000',
-  },
-  tabsRow: {
-    flexDirection: 'row',
-    backgroundColor: '#1E293B',
-    borderRadius: 14,
-    padding: 4,
-    marginBottom: 16,
-  },
-  tabBtn: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: 10,
-  },
-  tabBtnActive: {
-    backgroundColor: '#0F172A',
-  },
-  tabText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#94A3B8',
-  },
-  tabTextActive: {
-    color: '#F59E0B',
-  },
-  badgeCount: {
-    backgroundColor: '#EF4444',
-    borderRadius: 8,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    marginLeft: 4,
-  },
-  badgeCountText: {
-    fontSize: 10,
-    fontWeight: 'bold',
-    color: '#FFF',
-  },
-  card: {
-    backgroundColor: '#131B2E',
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#1E293B',
-  },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FFF',
-  },
-  cardSubtitle: {
-    fontSize: 12,
-    color: '#94A3B8',
-    marginTop: 2,
-    marginBottom: 14,
-  },
-  addHostText: {
-    fontSize: 13,
-    fontWeight: 'bold',
-    color: '#F59E0B',
-  },
-  hostRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1E293B',
-  },
-  hostAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#334155',
-  },
-  hostInfo: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  hostName: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#FFF',
-  },
-  hostSub: {
-    fontSize: 11,
-    color: '#94A3B8',
-    marginTop: 2,
-  },
-  hostBeans: {
-    fontSize: 11,
-    color: '#F59E0B',
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  officialBadge: {
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
-    borderWidth: 1,
-    borderColor: '#10B981',
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  officialBadgeText: {
-    fontSize: 11,
     fontWeight: '700',
-    color: '#10B981',
+    color: '#0F172A',
   },
-  emptyWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 36,
-  },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: 'bold',
-    color: '#FFF',
-    marginTop: 8,
-  },
-  emptySub: {
-    fontSize: 12,
-    color: '#94A3B8',
-    textAlign: 'center',
-    marginTop: 4,
-    maxWidth: 240,
-  },
-  emptyActionBtn: {
-    marginTop: 14,
-    backgroundColor: '#F59E0B',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  emptyActionText: {
-    fontSize: 13,
-    fontWeight: 'bold',
-    color: '#000',
-  },
-  pendingCard: {
-    backgroundColor: '#1E293B',
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 12,
-  },
-  pendingHeader: {
+  ownerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 12,
+    paddingHorizontal: 16,
+    marginTop: 6,
   },
-  pendingAvatar: {
+  ownerAvatar: {
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: '#334155',
+    backgroundColor: '#E2E8F0',
   },
-  pendingInfo: {
-    flex: 1,
-    marginLeft: 12,
+  ownerName: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
   },
-  pendingName: {
-    fontSize: 15,
-    fontWeight: 'bold',
-    color: '#FFF',
+  ownerMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    marginTop: 3,
   },
-  pendingSub: {
+  inlineCopyTap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  inlineAgencyEditTap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    maxWidth: 165,
+  },
+  ownerMetaText: {
+    fontSize: 12,
+    color: '#475569',
+    fontWeight: '500',
+  },
+  metaBullet: {
     fontSize: 12,
     color: '#94A3B8',
-    marginTop: 2,
   },
-  pendingPhone: {
-    fontSize: 12,
-    color: '#10B981',
-    fontWeight: '600',
-    marginTop: 2,
+  bodyContent: {
+    paddingHorizontal: 14,
   },
-  pendingActionsRow: {
+  whiteCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 12,
+  },
+  rateCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  rateCardTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  rateCardMax: {
+    fontSize: 13.5,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  ringCardsRow: {
     flexDirection: 'row',
     gap: 10,
   },
-  rejectBtn: {
+  ringSubCard: {
     flex: 1,
-    height: 40,
-    backgroundColor: 'rgba(239, 68, 68, 0.15)',
-    borderWidth: 1,
-    borderColor: '#EF4444',
-    borderRadius: 10,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rejectBtnText: {
-    fontSize: 13,
-    fontWeight: 'bold',
-    color: '#EF4444',
-  },
-  approveBtn: {
-    flex: 1.5,
-    height: 40,
-    backgroundColor: '#10B981',
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  approveBtnText: {
-    fontSize: 13,
-    fontWeight: 'bold',
-    color: '#FFF',
-  },
-  targetTable: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#F8FAFC',
     borderRadius: 12,
-    overflow: 'hidden',
+    padding: 10,
+    gap: 8,
   },
-  tableHeader: {
-    flexDirection: 'row',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    backgroundColor: '#1E293B',
-  },
-  tableColHeader: {
-    fontSize: 11,
-    fontWeight: 'bold',
-    color: '#94A3B8',
-    textTransform: 'uppercase',
-  },
-  tableRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1E293B',
-  },
-  tableRowAchieved: {
-    backgroundColor: 'rgba(16, 185, 129, 0.08)',
-  },
-  tierTargetText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#FFF',
-  },
-  tierPercentText: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#F59E0B',
-  },
-  tierStatusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  badgeSuccess: {
-    backgroundColor: 'rgba(16, 185, 129, 0.2)',
-  },
-  badgePending: {
-    backgroundColor: 'rgba(148, 163, 184, 0.15)',
-  },
-  tierStatusText: {
-    fontSize: 11,
-    fontWeight: 'bold',
-  },
-  modalOverlay: {
+  ringTextCol: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.75)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
   },
-  modalBox: {
-    width: '100%',
-    backgroundColor: '#1E293B',
-    borderRadius: 18,
-    padding: 20,
+  maxGreenBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    marginBottom: 3,
   },
-  modalHeaderRow: {
+  maxGreenBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#15803D',
+  },
+  maxBlueBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#DBEAFE',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+    marginBottom: 3,
+  },
+  maxBlueBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#1D4ED8',
+  },
+  ringAmountText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  ringSubText: {
+    fontSize: 10,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  incomeStackedRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  incomeStackedLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  incomeStackedLabel: {
+    fontSize: 12.5,
+    color: '#DCFCE7',
+    fontWeight: '500',
+  },
+  incomeStackedVal: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#FEF9C3',
+    marginTop: 2,
+  },
+  translucentArrowCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginTop: 18,
+    marginBottom: 10,
+  },
+  invitationGrid: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  inviteStatCard: {
+    flex: 1,
+    borderRadius: 14,
+    padding: 12,
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  inviteStatLabel: {
+    fontSize: 12,
+    color: '#334155',
+    fontWeight: '500',
+    textAlign: 'center',
+  },
+  inviteStatCount: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#0F172A',
+    marginVertical: 10,
+  },
+  pinkSoftBtn: {
+    width: '100%',
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#FCE7F3',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pinkSoftBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#DB2777',
+  },
+  blueSoftBtn: {
+    width: '100%',
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#DBEAFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  blueSoftBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0284C7',
+  },
+  menuRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+  menuRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  menuRowTitle: {
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  pendingPill: {
+    backgroundColor: '#EF4444',
+    borderRadius: 999,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pendingPillText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  menuArrowCircle: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  centerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    padding: 22,
+  },
+  inviteAgencyBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 18,
+  },
+  inviteAgencyHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 8,
   },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#FFF',
+  inviteAgencyTitle: {
+    fontSize: 16.5,
+    fontWeight: '800',
+    color: '#0F172A',
   },
-  modalSub: {
-    fontSize: 12,
-    color: '#94A3B8',
-    lineHeight: 18,
-    marginBottom: 16,
+  inviteAgencySub: {
+    fontSize: 13,
+    color: '#64748B',
+    marginBottom: 14,
   },
-  modalInput: {
-    height: 48,
-    backgroundColor: '#0F172A',
+  inviteAgencyInput: {
+    height: 46,
+    backgroundColor: '#F3F4F6',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    fontSize: 14.5,
+    color: '#0F172A',
+    marginBottom: 14,
+  },
+  inviteAgencySubmitBtn: {
+    height: 46,
+    backgroundColor: '#0284C7',
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#334155',
-    paddingHorizontal: 14,
-    fontSize: 15,
-    color: '#FFF',
-    marginBottom: 18,
-  },
-  modalActionsRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  modalCancelBtn: {
-    flex: 1,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: '#334155',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  modalCancelText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#CBD5E1',
-  },
-  modalSubmitBtn: {
-    flex: 1.5,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: '#F59E0B',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalSubmitText: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#000',
+  inviteAgencySubmitText: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
+    fontWeight: '700',
   },
 });

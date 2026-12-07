@@ -97,7 +97,7 @@ const getCurvedNotchPath = (barWidth, barHeight, cx) => {
   return p;
 };
 
-const CustomTabBar = React.memo(({ state, descriptors, navigation, totalUnread }) => {
+const CustomTabBar = ({ state, descriptors, navigation, totalUnread }) => {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
 
@@ -154,7 +154,7 @@ const CustomTabBar = React.memo(({ state, descriptors, navigation, totalUnread }
       pointerEvents="box-none"
     >
       {/* Background SVG shape with dynamic scooped notch following the active tab */}
-      <View style={styles.svgBackgroundWrapper}>
+      <View style={styles.svgBackgroundWrapper} pointerEvents="none">
         <Svg width={barWidth} height={BAR_HEIGHT}>
           <Path
             d={svgPath}
@@ -251,7 +251,7 @@ const CustomTabBar = React.memo(({ state, descriptors, navigation, totalUnread }
       </View>
     </View>
   );
-});
+};
 
 export default function BottomTabsNavigator() {
   const { user } = useContext(AuthContext);
@@ -327,10 +327,10 @@ export default function BottomTabsNavigator() {
   return (
     <View style={{ flex: 1 }}>
       <Tab.Navigator
-        detachInactiveScreens={true}
+        detachInactiveScreens={false}
         screenOptions={{
           lazy: true,
-          freezeOnBlur: true,
+          freezeOnBlur: false,
           animation: "none",
           headerShown: false,
           tabBarStyle: {
@@ -376,12 +376,13 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.14,
     shadowRadius: 14,
-    elevation: 10,
+    elevation: 6,
   },
   floatingCircleWrapper: {
     position: "absolute",
     top: -15,
     zIndex: 10,
+    elevation: 12,
     width: CIRCLE_SIZE,
     height: CIRCLE_SIZE,
   },
@@ -403,6 +404,7 @@ const styles = StyleSheet.create({
     width: "100%",
     height: BAR_HEIGHT,
     zIndex: 2,
+    elevation: 8,
   },
   tabItem: {
     height: BAR_HEIGHT,

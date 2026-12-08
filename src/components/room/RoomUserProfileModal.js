@@ -62,6 +62,7 @@ export default function RoomUserProfileModal({
   isHostOrAdmin = false,
   isRoomOwner = false,
   isGlobalRoomManager = false,
+  canAssignRoomAdmin = false,
   roomOwnerId,
   admins = [],
   seats = [],
@@ -227,8 +228,15 @@ export default function RoomUserProfileModal({
     authUser?.officialPowers?.canMuteAnyUser ||
     isGlobalRoomManager
   );
+  const hasOfficialAssignAdminPower = Boolean(
+    isRoomOwner ||
+    isGlobalRoomManager ||
+    canAssignRoomAdmin ||
+    authUser?.officialPowers?.isFullPower ||
+    (authUser?.officialPowers?.roomScope !== 'selected' && authUser?.officialPowers?.canAssignRoomAdmin)
+  );
   // canModerate is true when current user is room owner, host, or admin, and NOT viewing themselves
-  const canModerate = !isSelf && (isRoomOwner || isHostOrAdmin || isGlobalRoomManager || hasOfficialBanUserPower);
+  const canModerate = !isSelf && (isRoomOwner || isHostOrAdmin || isGlobalRoomManager || hasOfficialBanUserPower || hasOfficialAssignAdminPower);
 
   return (
     <Modal
@@ -802,8 +810,8 @@ export default function RoomUserProfileModal({
                       <Text style={styles.moderationLabel}>Fan Club</Text>
                     </TouchableOpacity>
 
-                    {/* Admin Toggle - Room Owner Only */}
-                    {isRoomOwner && (
+                    {/* Admin Toggle - Room Owner or Official Room Admin Appoint Power */}
+                    {(hasOfficialAssignAdminPower && !isTargetOwner) && (
                       <TouchableOpacity
                         style={styles.moderationItem}
                         onPress={() => onToggleAdmin && onToggleAdmin(user)}

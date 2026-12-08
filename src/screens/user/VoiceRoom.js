@@ -802,6 +802,13 @@ export default function VoiceRoomScreen() {
     (isPowerScopedToThisRoom && (user?.officialPowers?.canBypassRoomLock || user?.officialPowers?.canGhostEntry))
   );
 
+  const canAssignRoomAdminForThisRoom = Boolean(
+    isRoomOwner ||
+    isContextOwnerMatch ||
+    isEffectiveGlobalRoomManager ||
+    (isPowerScopedToThisRoom && user?.officialPowers?.canAssignRoomAdmin)
+  );
+
   const isCurrentUserAdmin = Boolean(
     isRoomOwner ||
     isEffectiveGlobalRoomManager ||
@@ -3532,7 +3539,7 @@ export default function VoiceRoomScreen() {
         visible={adminListModalVisible}
         onClose={() => setAdminListModalVisible(false)}
         roomId={room?.id || room?.roomId || route?.params?.roomId}
-        canManageAdmin={Boolean(isRoomOwner || isContextOwnerMatch || isEffectiveGlobalRoomManager)}
+        canManageAdmin={canAssignRoomAdminForThisRoom}
       />
 
       {/* MODAL: ROOM LOCK (MATCHING media_1792690965383.png & media_1792690977464.png & media_1792691000624.png) */}
@@ -3772,6 +3779,7 @@ export default function VoiceRoomScreen() {
         isHostOrAdmin={isCurrentUserAdmin}
         isRoomOwner={isRoomOwner}
         isGlobalRoomManager={isEffectiveGlobalRoomManager}
+        canAssignRoomAdmin={canAssignRoomAdminForThisRoom}
         roomOwnerId={room.hostId || room.creatorId || room.ownerId || (isContextOwnerMatch ? user?.userId : null)}
         admins={admins}
         seats={seats}

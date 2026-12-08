@@ -474,6 +474,7 @@ export default function PowerManageScreen() {
     if (powers.canBanUser) tags.push('ID Ban');
     if (powers.canBanDevice) tags.push('Device Ban');
     if (powers.canManageAdmins) tags.push('Create Admin');
+    if (powers.canAssignRoomAdmin) tags.push('Appoint Room Admins');
     if (powers.hasRoomImmunity) tags.push('100% Moderation Immunity');
     return tags;
   }, [powers]);

@@ -72,7 +72,7 @@ test('AgencyCenterShared helper utilities compute expected commission ranges and
   expect(formatCompactBeans(0)).toBe('0');
   expect(formatCompactBeans(100000)).toBe('100K');
   expect(formatCompactBeans(2000000)).toBe('2M');
-  expect(COMMISSION_STEPS.map((s) => s.percent)).toEqual([4, 8, 12, 16, 20]);
+  expect(COMMISSION_STEPS.map((s) => s.percent)).toEqual([2, 4, 6, 8, 10, 12]);
   expect(GIFT_BONUS_STEPS.map((s) => s.percent)).toEqual([0, 5, 10, 15]);
 
   const meta = getMonthMetadata(2026, 12);
@@ -138,7 +138,7 @@ test('HostCenterScreen renders reference sections: Total Income, Gift Income, Lu
   });
 });
 
-test('AgencyCenterScreen renders Commission Rate, Gift Bonus Rate, Total Income, and Invitation controls', async () => {
+test('AgencyCenterScreen renders Current Commission Rate (2%-12%), My Agency Income, Host controls, and omits Gift Bonus & Agency Invite', async () => {
   apiUtil.get.mockResolvedValue({
     data: {
       success: true,
@@ -172,15 +172,16 @@ test('AgencyCenterScreen renders Commission Rate, Gift Bonus Rate, Total Income,
 
   const text = collectText(tree);
   expect(text).toContain('Agency Center');
-  expect(text).toContain('My Commission Rate:');
-  expect(text).toContain('Max 94.5%');
+  expect(text).toContain('Current Commission Rate:');
+  expect(text).toContain('Max 12%');
   expect(text).toContain('My Agency Income');
-  expect(text).toContain('Invite Agency Income');
+  expect(text).not.toContain('Invite Agency Income');
+  expect(text).not.toContain('Gift Bonus Rate');
   expect(text).toContain('Number of Hosts');
   expect(text).toContain('Invite Host');
-  expect(text).toContain('Invite Agency');
+  expect(text).not.toContain('Invite Agency');
   expect(text).toContain('Host List');
-  expect(text).toContain('Invite Agency List');
+  expect(text).not.toContain('Invite Agency List');
   expect(text).toContain('Host Application');
   await act(async () => {
     tree.unmount();

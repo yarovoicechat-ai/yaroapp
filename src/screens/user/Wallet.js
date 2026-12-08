@@ -429,10 +429,6 @@ const Wallet = ({ route } = {}) => {
       <TouchableOpacity
         style={styles.tabButton}
         onPress={() => {
-          if (tabKey === 'OfflineCoin') {
-            navigation.navigate('OfflineCoinSellers');
-            return;
-          }
           setActiveTab(tabKey);
         }}
         activeOpacity={0.8}
@@ -560,34 +556,6 @@ const Wallet = ({ route } = {}) => {
             </View>
 
             {/* Choose diamond pack section */}
-            {isOfflineCoinEnabled ? (
-              <TouchableOpacity
-                activeOpacity={0.88}
-                onPress={() => navigation.navigate('OfflineCoinSellers')}
-                style={styles.offlineBannerShortcut}
-              >
-                <LinearGradient
-                  colors={['#6D28D9', '#7C3AED']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.offlineBannerShortcutGrad}
-                >
-                  <View style={styles.offlineBannerShortcutLeft}>
-                    <View style={styles.offlineBannerIconCircle}>
-                      <Ionicons name="storefront" size={18} color="#FDE047" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.offlineBannerTitle}>Offline Coin Sellers</Text>
-                      <Text style={styles.offlineBannerSub} numberOfLines={1}>
-                        Chat with verified sellers for fast coin top-up
-                      </Text>
-                    </View>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color="#FFFFFF" />
-                </LinearGradient>
-              </TouchableOpacity>
-            ) : null}
-
             <View style={styles.gridTitleContainer}>
               <Image source={diamondIcon} style={{ width: 18, height: 18, marginRight: 6 }} resizeMode="contain" />
               <Text style={styles.gridTitle}>Choose a Coin Pack</Text>

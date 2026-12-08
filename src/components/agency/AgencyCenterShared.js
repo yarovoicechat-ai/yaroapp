@@ -18,11 +18,12 @@ export const BEANS_ICON = require('../../assets/icons/beans.png');
 export const DEFAULT_AGENCY_AVATAR = require('../../assets/avatars/female_default.webp');
 
 export const COMMISSION_STEPS = [
-  { percent: 4, threshold: 0, label: '0' },
-  { percent: 8, threshold: 2000000, label: '2M' },
-  { percent: 12, threshold: 10000000, label: '10M' },
-  { percent: 16, threshold: 50000000, label: '50M' },
-  { percent: 20, threshold: 150000000, label: '150M' },
+  { percent: 2, threshold: 0, label: '0' },
+  { percent: 4, threshold: 5000000, label: '5M' },
+  { percent: 6, threshold: 10000000, label: '10M' },
+  { percent: 8, threshold: 50000000, label: '50M' },
+  { percent: 10, threshold: 100000000, label: '100M' },
+  { percent: 12, threshold: 300000000, label: '300M' },
 ];
 
 export const GIFT_BONUS_STEPS = [
@@ -68,8 +69,8 @@ export const getMonthMetadata = (year, month) => {
 };
 
 export const CircularRateRing = ({
-  percent = 4,
-  maxPercent = 20,
+  percent = 2,
+  maxPercent = 12,
   color = '#10B981',
   trackColor = '#E2E8F0',
   size = 48,
@@ -224,7 +225,7 @@ export const RateTierModal = ({
       activeIndex = idx;
     }
   });
-  const displayPercent = steps[activeIndex]?.percent ?? currentPercent ?? (isCommission ? 4 : 0);
+  const displayPercent = steps[activeIndex]?.percent ?? currentPercent ?? (isCommission ? 2 : 0);
   const nextStep = steps[Math.min(activeIndex + 1, steps.length - 1)];
   const remaining = Math.max(0, nextStep.threshold - Number(currentVolume || 0));
 
@@ -536,7 +537,7 @@ const styles = StyleSheet.create({
     marginRight: 3,
   },
   stepThresholdLabel: {
-    fontSize: 10.5,
+    fontSize: 10,
     color: '#334155',
     fontWeight: '600',
   },

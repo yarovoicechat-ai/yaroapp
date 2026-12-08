@@ -26,7 +26,6 @@ import { formatCompactBalance } from '../../utils/numberUtil';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 import {
   COMMISSION_STEPS,
-  GIFT_BONUS_STEPS,
   DEFAULT_AGENCY_AVATAR,
   CircularRateRing,
   SelectDateModal,
@@ -39,7 +38,6 @@ import {
   EditAgencyNameModal,
   InviteNewHostsModal,
   MyAgencyIncomeModal,
-  InviteAgencyIncomeModal,
   AgencyListSheetModal,
 } from '../../components/agency/AgencyCenterViews';
 
@@ -62,20 +60,15 @@ export default function AgencyCenterScreen() {
   // Sub-modals & views
   const [editNameVisible, setEditNameVisible] = useState(false);
   const [savingName, setSavingName] = useState(false);
-  const [rateModalVariant, setRateModalVariant] = useState(null); // null | 'commission' | 'giftBonus'
-  const [incomeModalMode, setIncomeModalMode] = useState(null); // null | 'myAgency' | 'inviteAgency'
-  const [listSheetMode, setListSheetMode] = useState(null); // null | 'hosts' | 'invitedAgencies' | 'applications'
+  const [rateModalVariant, setRateModalVariant] = useState(null); // null | 'commission'
+  const [incomeModalMode, setIncomeModalMode] = useState(null); // null | 'myAgency'
+  const [listSheetMode, setListSheetMode] = useState(null); // null | 'hosts' | 'applications'
 
   // Invite Host modal state
   const [inviteHostVisible, setInviteHostVisible] = useState(false);
   const [targetHostId, setTargetHostId] = useState('');
   const [targetHostCode, setTargetHostCode] = useState('');
   const [invitingHost, setInvitingHost] = useState(false);
-
-  // Invite Agency modal state
-  const [inviteAgencyVisible, setInviteAgencyVisible] = useState(false);
-  const [inviteAgencyUserId, setInviteAgencyUserId] = useState('');
-  const [invitingAgency, setInvitingAgency] = useState(false);
 
   // Approval action state
   const [processingId, setProcessingId] = useState(null);
@@ -104,8 +97,7 @@ export default function AgencyCenterScreen() {
           logo: user?.agencyLogo || user?.image || '',
           ownerId: user?.userId,
           ownerName: user?.name,
-          commissionRate: 4,
-          giftBonusRate: 0,
+          commissionRate: 2,
           balance: 0,
           totalHosts: 0,
           totalBeans: 0,
@@ -197,37 +189,6 @@ export default function AgencyCenterScreen() {
     }
   };
 
-  const handleSendInviteAgency = async () => {
-    const trimmedId = inviteAgencyUserId.trim();
-    if (!trimmedId) {
-      AlertService.showError('Required', 'Please enter User ID.');
-      return;
-    }
-    try {
-      setInvitingAgency(true);
-      const res = await apiUtil.post('/team/invitations', {
-        recipientUserId: trimmedId,
-        role: 'agency',
-        requestKey: `agency-invite-${trimmedId}-${Date.now()}`,
-      });
-      if (res.data?.success) {
-        AlertService.showSuccess('Invitation Sent', `Agency invitation sent to ID ${trimmedId}.`);
-        setInviteAgencyVisible(false);
-        setInviteAgencyUserId('');
-        fetchAgencyCenter(true);
-      } else {
-        AlertService.showError('Failed', res.data?.message || 'Unable to send agency invitation.');
-      }
-    } catch (err) {
-      AlertService.showError(
-        'Invite Notice',
-        err?.response?.data?.message || err?.message || 'Unable to invite agency.'
-      );
-    } finally {
-      setInvitingAgency(false);
-    }
-  };
-
   const handleApproveHost = async (invitationId, hostName) => {
     Alert.alert(
       'Approve Official Host',
@@ -285,28 +246,19 @@ export default function AgencyCenterScreen() {
 
   const totalVolume = Number(agency?.totalBeans || 0);
   const myAgencyIncome = Number(agency?.balance || 0) + totalVolume;
-  const inviteAgencyIncome = invitedAgencies.reduce((sum, ag) => sum + Number(ag.balance || 0), 0);
-  const totalCombinedIncome = myAgencyIncome + inviteAgencyIncome;
+  const totalCombinedIncome = myAgencyIncome;
 
-  // Commission Step Calculation (4%..20%)
+  // Commission Step Calculation (2%..12%)
   let activeCommIdx = 0;
   COMMISSION_STEPS.forEach((step, idx) => {
     if (totalVolume >= step.threshold) activeCommIdx = idx;
   });
   const displayCommissionRate = COMMISSION_STEPS[activeCommIdx].percent;
   const nextCommStep = COMMISSION_STEPS[Math.min(activeCommIdx + 1, COMMISSION_STEPS.length - 1)];
-  const toNextCommText = `${formatCompactBeans(Math.max(0, nextCommStep.threshold - totalVolume))} to`;
-
-  // Gift Bonus Step Calculation (0%..15%)
-  let activeBonusIdx = 0;
-  GIFT_BONUS_STEPS.forEach((step, idx) => {
-    if (totalVolume >= step.threshold) activeBonusIdx = idx;
-  });
-  const displayGiftBonusRate = GIFT_BONUS_STEPS[activeBonusIdx].percent;
-  const nextBonusStep = GIFT_BONUS_STEPS[Math.min(activeBonusIdx + 1, GIFT_BONUS_STEPS.length - 1)];
-  const toNextBonusText = `${formatCompactBeans(Math.max(0, nextBonusStep.threshold - totalVolume))} to`;
-
-  const combinedMaxRate = Math.min(94.5, 70 + displayCommissionRate + displayGiftBonusRate).toFixed(1);
+  const toNextCommText =
+    activeCommIdx >= COMMISSION_STEPS.length - 1
+      ? 'Max tier reached'
+      : `${formatCompactBeans(Math.max(0, nextCommStep.threshold - totalVolume))} to`;
 
   return (
     <View style={styles.container}>
@@ -376,24 +328,24 @@ export default function AgencyCenterScreen() {
         </LinearGradient>
 
         <View style={styles.bodyContent}>
-          {/* My Commission Rate Card */}
+          {/* Current Commission Rate Card */}
           <View style={styles.whiteCard}>
             <TouchableOpacity
               style={styles.rateCardHeader}
               onPress={() =>
                 AlertService.show(
-                  'My Commission Rate',
-                  'Your effective agency rate includes base host share plus your active Commission Rate and Gift Bonus tiers (up to Max 94.5%).',
+                  'Current Commission Rate',
+                  'Commission Rate tiers based on volume: Base 2%, 5M -> 4%, 10M -> 6%, 50M -> 8%, 100M -> 10%, 300M -> 12% (Max 12%).',
                   'info'
                 )
               }
               activeOpacity={0.75}
             >
               <Text style={styles.rateCardTitle}>
-                My Commission Rate:{combinedMaxRate}%
+                Current Commission Rate: {displayCommissionRate}%
               </Text>
               <Icon name="help-circle-outline" size={15} color="#64748B" style={{ marginHorizontal: 4 }} />
-              <Text style={styles.rateCardMax}>(Max 94.5%)</Text>
+              <Text style={styles.rateCardMax}>(Max 12%)</Text>
             </TouchableOpacity>
 
             <View style={styles.ringCardsRow}>
@@ -404,36 +356,18 @@ export default function AgencyCenterScreen() {
               >
                 <CircularRateRing
                   percent={displayCommissionRate}
-                  maxPercent={20}
+                  maxPercent={12}
                   color="#10B981"
                   trackColor="#D1FAE5"
                 />
                 <View style={styles.ringTextCol}>
                   <View style={styles.maxGreenBadge}>
-                    <Text style={styles.maxGreenBadgeText}>Max 20%</Text>
+                    <Text style={styles.maxGreenBadgeText}>Max 12%</Text>
                   </View>
                   <Text style={styles.ringAmountText}>{toNextCommText}</Text>
-                  <Text style={styles.ringSubText}>Next Level ({nextCommStep.percent}%)</Text>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.ringSubCard}
-                onPress={() => setRateModalVariant('giftBonus')}
-                activeOpacity={0.8}
-              >
-                <CircularRateRing
-                  percent={displayGiftBonusRate}
-                  maxPercent={15}
-                  color="#3B82F6"
-                  trackColor="#DBEAFE"
-                />
-                <View style={styles.ringTextCol}>
-                  <View style={styles.maxBlueBadge}>
-                    <Text style={styles.maxBlueBadgeText}>Max 15%</Text>
-                  </View>
-                  <Text style={styles.ringAmountText}>{toNextBonusText}</Text>
-                  <Text style={styles.ringSubText}>Next Level ({nextBonusStep.percent}%)</Text>
+                  <Text style={styles.ringSubText}>
+                    {activeCommIdx >= COMMISSION_STEPS.length - 1 ? 'Top Level (12%)' : `Next Level (${nextCommStep.percent}%)`}
+                  </Text>
                 </View>
               </TouchableOpacity>
             </View>
@@ -461,23 +395,6 @@ export default function AgencyCenterScreen() {
                 <Icon name="arrow-forward" size={14} color="#D1FAE5" />
               </View>
             </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.incomeStackedRow, { marginTop: 10 }]}
-              onPress={() => setIncomeModalMode('inviteAgency')}
-              activeOpacity={0.8}
-            >
-              <View style={styles.incomeStackedLeft}>
-                <MaterialCommunityIcons name="hand-coin-outline" size={26} color="#A7F3D0" />
-                <View style={{ marginLeft: 12 }}>
-                  <Text style={styles.incomeStackedLabel}>Invite Agency Income</Text>
-                  <Text style={styles.incomeStackedVal}>{formatCompactBalance(inviteAgencyIncome)}</Text>
-                </View>
-              </View>
-              <View style={styles.translucentArrowCircle}>
-                <Icon name="arrow-forward" size={14} color="#D1FAE5" />
-              </View>
-            </TouchableOpacity>
           </GreenIncomeBannerCard>
 
           {/* Invitation Section */}
@@ -498,21 +415,6 @@ export default function AgencyCenterScreen() {
                 <Text style={styles.pinkSoftBtnText}>Invite Host</Text>
               </TouchableOpacity>
             </LinearGradient>
-
-            <LinearGradient
-              colors={['#EFF6FF', '#FFFFFF']}
-              style={styles.inviteStatCard}
-            >
-              <Text style={styles.inviteStatLabel}>Number of Invite Agency</Text>
-              <Text style={styles.inviteStatCount}>{invitedAgencies.length}</Text>
-              <TouchableOpacity
-                style={styles.blueSoftBtn}
-                onPress={() => setInviteAgencyVisible(true)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.blueSoftBtnText}>Invite Agency</Text>
-              </TouchableOpacity>
-            </LinearGradient>
           </View>
 
           {/* Bottom Menu Items */}
@@ -528,20 +430,6 @@ export default function AgencyCenterScreen() {
                 <View style={styles.menuRowLeft}>
                   <MaterialCommunityIcons name="microphone-outline" size={20} color="#334155" />
                   <Text style={styles.menuRowTitle}>Host List</Text>
-                </View>
-                <View style={styles.menuArrowCircle}>
-                  <Icon name="arrow-forward" size={14} color="#475569" />
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.menuRowCard}
-                onPress={() => setListSheetMode('invitedAgencies')}
-                activeOpacity={0.75}
-              >
-                <View style={styles.menuRowLeft}>
-                  <MaterialCommunityIcons name="account-network-outline" size={20} color="#334155" />
-                  <Text style={styles.menuRowTitle}>Invite Agency List</Text>
                 </View>
                 <View style={styles.menuArrowCircle}>
                   <Icon name="arrow-forward" size={14} color="#475569" />
@@ -586,8 +474,8 @@ export default function AgencyCenterScreen() {
 
       <RateTierModal
         visible={rateModalVariant !== null}
-        variant={rateModalVariant || 'commission'}
-        currentPercent={rateModalVariant === 'giftBonus' ? displayGiftBonusRate : displayCommissionRate}
+        variant="commission"
+        currentPercent={displayCommissionRate}
         currentVolume={totalVolume}
         onClose={() => setRateModalVariant(null)}
       />
@@ -624,19 +512,11 @@ export default function AgencyCenterScreen() {
         onClose={() => setIncomeModalMode(null)}
       />
 
-      <InviteAgencyIncomeModal
-        visible={incomeModalMode === 'inviteAgency'}
-        invitedAgencies={invitedAgencies}
-        monthLabel={monthMeta.yearMonthLabel}
-        onOpenDatePicker={() => setDateModalVisible(true)}
-        onClose={() => setIncomeModalMode(null)}
-      />
-
       <AgencyListSheetModal
         visible={listSheetMode !== null}
         mode={listSheetMode || 'hosts'}
         hosts={hosts}
-        invitedAgencies={invitedAgencies}
+        invitedAgencies={[]}
         pendingApplications={pendingApplications}
         processingId={processingId}
         onApproveHost={handleApproveHost}
@@ -647,47 +527,6 @@ export default function AgencyCenterScreen() {
         }}
         onClose={() => setListSheetMode(null)}
       />
-
-      {/* Invite Agency Quick Modal */}
-      <Modal
-        visible={inviteAgencyVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setInviteAgencyVisible(false)}
-      >
-        <View style={styles.centerOverlay}>
-          <View style={styles.inviteAgencyBox}>
-            <View style={styles.inviteAgencyHeader}>
-              <Text style={styles.inviteAgencyTitle}>Invite New Agency</Text>
-              <TouchableOpacity onPress={() => setInviteAgencyVisible(false)}>
-                <Icon name="close" size={22} color="#64748B" />
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.inviteAgencySub}>
-              Enter the User ID of the partner you want to invite as a Sub-Agency.
-            </Text>
-            <TextInput
-              style={styles.inviteAgencyInput}
-              placeholder="Please Enter User ID"
-              placeholderTextColor="#94A3B8"
-              keyboardType="number-pad"
-              value={inviteAgencyUserId}
-              onChangeText={setInviteAgencyUserId}
-            />
-            <TouchableOpacity
-              style={[styles.inviteAgencySubmitBtn, (!inviteAgencyUserId.trim() || invitingAgency) && { opacity: 0.6 }]}
-              onPress={handleSendInviteAgency}
-              disabled={!inviteAgencyUserId.trim() || invitingAgency}
-            >
-              {invitingAgency ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <Text style={styles.inviteAgencySubmitText}>Send Agency Invite</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }

@@ -32,7 +32,7 @@ import {
   DeviceEventEmitter,
   Modal,
 } from 'react-native';
-import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
+import { useNavigation, useRoute, useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
@@ -240,6 +240,7 @@ function DanmakuItem({ bullet, onComplete }) {
 export default function VoiceRoomScreen() {
   const navigation = useNavigation();
   const route = useRoute();
+  const isRoomFocused = useIsFocused();
   const insets = useSafeAreaInsets();
   const topSafeInset = getAppTopSafeInset(insets.top);
   const bottomSafePadding = getStackScreenBottomPadding(insets.bottom);
@@ -1610,7 +1611,13 @@ export default function VoiceRoomScreen() {
   };
 
   useEffect(() => {
+    if (!isRoomFocused) {
+      return undefined;
+    }
     const onBackPress = () => {
+      if (typeof navigation?.isFocused === 'function' && !navigation.isFocused()) {
+        return false;
+      }
       const s = modalsStateRef.current;
 
       // 1. If room chat input is open or keyboard is visible, dismiss it immediately!
@@ -1708,7 +1715,7 @@ export default function VoiceRoomScreen() {
 
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, []);
+  }, [isRoomFocused, navigation]);
 
   useEffect(() => {
     const about = room.about || '';

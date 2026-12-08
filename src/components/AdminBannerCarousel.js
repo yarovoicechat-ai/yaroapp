@@ -43,6 +43,7 @@ export default function AdminBannerCarousel({
   const [banners, setBanners] = useState([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const fetchId = useRef(0);
+  const lastFetchedAtRef = useRef(0);
   const bannersRef = useRef([]);
   const rawIndexRef = useRef(0);
   const resetTimerRef = useRef(null);
@@ -66,12 +67,31 @@ export default function AdminBannerCarousel({
     if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
   }, []);
 
-  const fetchBanners = useCallback(async () => {
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(cacheKey)
+      .then((raw) => {
+        if (!active || !raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0 && bannersRef.current.length === 0) {
+          const valid = parsed.filter((item) => isBannerForPlacement(item, placement)).map(normalizeBanner).filter(Boolean);
+          if (valid.length > 0) setBanners(valid);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [cacheKey, placement]);
+
+  const fetchBanners = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && bannersRef.current.length > 0 && now - lastFetchedAtRef.current < 15000) {
+      return;
+    }
     const requestId = ++fetchId.current;
     try {
       const endpoints = __DEV__
         ? [LIVE_BANNERS_URL, '/public/banners']
-        : ['/public/banners'];
+        : ['/public/banners', LIVE_BANNERS_URL];
       let response = null;
       let lastError = null;
       for (const endpoint of endpoints) {
@@ -79,7 +99,7 @@ export default function AdminBannerCarousel({
           response = await apiPublic.get(endpoint, {
             params: { placement, _t: Date.now() },
           });
-          break;
+          if (response?.data) break;
         } catch (error) {
           lastError = error;
         }
@@ -89,31 +109,46 @@ export default function AdminBannerCarousel({
 
       const payload = response.data?.data;
       const items = Array.isArray(payload) ? payload : (payload?.banners || response.data?.banners || []);
+      if (!Array.isArray(items)) return;
+
+      lastFetchedAtRef.current = Date.now();
       const selected = items
         .filter(item => isBannerForPlacement(item, placement))
         .map(normalizeBanner)
         .filter(Boolean);
-      setBanners(selected);
-      setActiveIndex(0);
-      rawIndexRef.current = 0;
-      if (selected.length) {
+
+      if (selected.length > 0) {
+        const sameList =
+          bannersRef.current.length === selected.length &&
+          bannersRef.current.every((b, idx) => b.id === selected[idx].id && b.image === selected[idx].image);
+        if (!sameList) {
+          setBanners(selected);
+          setActiveIndex(0);
+          rawIndexRef.current = 0;
+          try { listRef.current?.scrollToOffset({ offset: 0, animated: false }); } catch (_) {}
+        }
         const cacheable = selected.filter(item => !item.image.startsWith('data:'));
         await AsyncStorage.setItem(cacheKey, JSON.stringify(cacheable));
-      } else {
+      } else if (response.status === 200) {
+        setBanners([]);
         await AsyncStorage.removeItem(cacheKey);
       }
     } catch (error) {
       console.log(`[BANNERS:${placement}] Fetch failed:`, error?.message || error);
-      try {
-        const cached = JSON.parse(await AsyncStorage.getItem(cacheKey) || '[]');
-        if (fetchId.current === requestId && Array.isArray(cached)) setBanners(cached.filter(item => isBannerForPlacement(item, placement)));
-      } catch (_) {}
+      if (bannersRef.current.length === 0) {
+        try {
+          const cached = JSON.parse(await AsyncStorage.getItem(cacheKey) || '[]');
+          if (fetchId.current === requestId && Array.isArray(cached) && cached.length > 0) {
+            setBanners(cached.filter(item => isBannerForPlacement(item, placement)));
+          }
+        } catch (_) {}
+      }
     }
   }, [cacheKey, placement]);
 
   useFocusEffect(useCallback(() => {
-    fetchBanners();
-    const refreshInterval = setInterval(fetchBanners, 60_000);
+    fetchBanners(bannersRef.current.length === 0);
+    const refreshInterval = setInterval(() => fetchBanners(true), 60_000);
     const slideInterval = setInterval(() => {
       const currentBanners = bannersRef.current;
       if (currentBanners.length <= 1) return;
@@ -142,7 +177,7 @@ export default function AdminBannerCarousel({
 
   useEffect(() => {
     if (refreshTrigger > 0) {
-      fetchBanners();
+      fetchBanners(true);
     }
   }, [refreshTrigger, fetchBanners]);
 
@@ -247,10 +282,15 @@ export default function AdminBannerCarousel({
             accessibilityRole="button"
             accessibilityLabel={item.title || 'Promotion banner'}
           >
-            <Image source={{ uri: item.image }} style={styles.image} resizeMode="cover" fadeDuration={0} />
-            {!compactHero && (
+            <Image
+              source={{ uri: item.image, cache: 'force-cache' }}
+              style={styles.image}
+              resizeMode="cover"
+              fadeDuration={0}
+            />
+            {(!compactHero || !item.image) && (
               <LinearGradient
-                colors={['transparent', 'rgba(15, 10, 34, 0.08)', 'rgba(15, 10, 34, 0.78)']}
+                colors={['transparent', 'rgba(15, 10, 34, 0.14)', 'rgba(15, 10, 34, 0.82)']}
                 locations={[0, 0.42, 1]}
                 style={StyleSheet.absoluteFillObject}
               />

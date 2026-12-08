@@ -411,7 +411,10 @@ export const VoiceRoomProvider = ({ children }) => {
     const normalizedMute = Boolean(shouldMute);
     desiredLocalAudioRef.current = { isOnSeat: Boolean(isOnSeat), isMuted: normalizedMute };
     isMutedRef.current = normalizedMute;
-    const canPublish = Boolean(isOnSeat && !normalizedMute);
+    const canPublishMic = Boolean(isOnSeat && !normalizedMute);
+    const isMusicActive = musicIntentRef.current === 'playing';
+    const canPublishMixing = Boolean(isOnSeat && isMusicActive);
+    const shouldKeepLocalStreamAlive = canPublishMic || canPublishMixing;
     const role = isOnSeat
       ? ClientRoleType.ClientRoleBroadcaster
       : ClientRoleType.ClientRoleAudience;
@@ -419,21 +422,19 @@ export const VoiceRoomProvider = ({ children }) => {
       try {
         engine.setClientRole(role);
         engine.enableLocalAudio(true);
-        engine.muteLocalAudioStream(!canPublish);
-        if (canPublish) {
-          engine.adjustRecordingSignalVolume(micVolume || 100);
-        }
+        try { engine.muteRecordingSignal?.(!canPublishMic); } catch (_) {}
+        engine.adjustRecordingSignalVolume(canPublishMic ? (micVolume || 100) : 0);
+        engine.muteLocalAudioStream(!shouldKeepLocalStreamAlive);
         engine.updateChannelMediaOptions({
           clientRoleType: role,
-          publishMicrophoneTrack: canPublish,
+          publishMicrophoneTrack: canPublishMic,
           autoSubscribeAudio: true,
         });
         const selectedVol = Math.max(0, Math.min(500, Number(musicVolumeRef.current) || 0));
         const safeMusicVol = Math.max(0, Math.min(100, Math.round(selectedVol > 100 ? 100 : selectedVol)));
-        engine.adjustAudioMixingPublishVolume(canPublish ? safeMusicVol : 0);
-        if (!canPublish) {
-          try { engine.pauseAudioMixing(); } catch (_) {}
-        } else if (musicIntentRef.current === 'playing') {
+        engine.adjustAudioMixingPublishVolume(canPublishMixing ? safeMusicVol : 0);
+        engine.adjustAudioMixingPlayoutVolume(safeMusicVol);
+        if (canPublishMixing) {
           try { engine.resumeAudioMixing(); } catch (_) {}
         }
       } catch (agoraErr) {
@@ -850,12 +851,22 @@ export const VoiceRoomProvider = ({ children }) => {
         if (typeof result === 'number' && result < 0) throw new Error('Audio mixing could not start (' + result + ')');
         const selected = Math.max(0, Math.min(500, Number(musicVolumeRef.current) || 0));
         const safeVol = Math.max(0, Math.min(100, Math.round(selected > 100 ? 100 : selected)));
-        const shouldSilenceMixing = Boolean(isMutedRef.current || !desiredLocalAudioRef.current.isOnSeat);
-        engine.adjustAudioMixingPublishVolume(shouldSilenceMixing ? 0 : safeVol);
-        engine.adjustAudioMixingPlayoutVolume(safeVol);
-        if (shouldSilenceMixing) {
-          try { engine.pauseAudioMixing(); } catch (_) {}
+        const isSeated = Boolean(desiredLocalAudioRef.current.isOnSeat);
+        const isMicMuted = Boolean(isMutedRef.current || !isSeated);
+        if (isSeated) {
+          // Keep music publishing alive even when the host's microphone is muted,
+          // so room listeners hear the song cleanly without microphone voice.
+          try { engine.muteRecordingSignal?.(isMicMuted); } catch (_) {}
+          engine.adjustRecordingSignalVolume(isMicMuted ? 0 : (micVolume || 100));
+          engine.muteLocalAudioStream(false);
+          engine.updateChannelMediaOptions({
+            clientRoleType: ClientRoleType.ClientRoleBroadcaster,
+            publishMicrophoneTrack: !isMicMuted,
+            autoSubscribeAudio: true,
+          });
         }
+        engine.adjustAudioMixingPublishVolume(isSeated ? safeVol : 0);
+        engine.adjustAudioMixingPlayoutVolume(safeVol);
       } catch (error) {
         console.warn('Audio mixing start error:', error?.message);
         recover();
@@ -930,6 +941,22 @@ export const VoiceRoomProvider = ({ children }) => {
     if (isSwitchingTrackRef.current) return;
     if (agoraEngineRef.current) {
       try {
+        const selected = Math.max(0, Math.min(500, Number(musicVolumeRef.current) || 0));
+        const safeVol = Math.max(0, Math.min(100, Math.round(selected > 100 ? 100 : selected)));
+        const isSeated = Boolean(desiredLocalAudioRef.current.isOnSeat);
+        const isMicMuted = Boolean(isMutedRef.current || !isSeated);
+        if (isSeated) {
+          try { agoraEngineRef.current.muteRecordingSignal?.(isMicMuted); } catch (_) {}
+          agoraEngineRef.current.adjustRecordingSignalVolume(isMicMuted ? 0 : (micVolume || 100));
+          agoraEngineRef.current.muteLocalAudioStream(false);
+          agoraEngineRef.current.updateChannelMediaOptions({
+            clientRoleType: ClientRoleType.ClientRoleBroadcaster,
+            publishMicrophoneTrack: !isMicMuted,
+            autoSubscribeAudio: true,
+          });
+        }
+        agoraEngineRef.current.adjustAudioMixingPublishVolume(isSeated ? safeVol : 0);
+        agoraEngineRef.current.adjustAudioMixingPlayoutVolume(safeVol);
         const result = agoraEngineRef.current.resumeAudioMixing();
         if (result < 0) throw new Error('Resume failed');
         setIsMusicPlaying(true);
@@ -966,6 +993,8 @@ export const VoiceRoomProvider = ({ children }) => {
     if (agoraEngineRef.current) {
       try {
         agoraEngineRef.current.stopAudioMixing();
+        const shouldMuteStream = Boolean(isMutedRef.current || !desiredLocalAudioRef.current.isOnSeat);
+        agoraEngineRef.current.muteLocalAudioStream(shouldMuteStream);
         setIsMusicPlaying(false);
         setCurrentTrack(null);
       } catch (err) {}
@@ -1026,7 +1055,7 @@ export const VoiceRoomProvider = ({ children }) => {
   const setMicVolume = (vol) => {
     const clamped = Math.max(0, Math.min(200, Math.round(vol)));
     setMicVolumeState(clamped);
-    if (agoraEngineRef.current) {
+    if (agoraEngineRef.current && !isMutedRef.current && desiredLocalAudioRef.current.isOnSeat) {
       try {
         agoraEngineRef.current.adjustRecordingSignalVolume(clamped);
       } catch (err) {}

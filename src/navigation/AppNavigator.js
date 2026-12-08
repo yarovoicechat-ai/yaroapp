@@ -89,16 +89,16 @@ const AnimatedSplash = ({ onFinish }) => {
       useNativeDriver: false,
     }).start();
 
-    // 6. Smooth Fade Out after 4.7s -> calls onFinish at exactly 5.0 seconds
+    // Fade out cleanly after 1s so startup feels fast and smooth
     const timer = setTimeout(() => {
       Animated.timing(fadeOutAnim, {
         toValue: 0,
-        duration: 400,
+        duration: 280,
         useNativeDriver: true,
       }).start(() => {
         if (onFinish) onFinish();
       });
-    }, 1800);
+    }, 1000);
 
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -118,8 +118,12 @@ const AnimatedSplash = ({ onFinish }) => {
     <Animated.View style={[styles.splashContainer, { opacity: fadeOutAnim }]}>
       <StatusBar barStyle="light-content" transparent backgroundColor="transparent" translucent />
 
-      {/* Deep Rich Gradient Background */}
-      <Image source={AuthWelcomeBackground} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
+      {/* Deep Rich Background with Scrim Overlay */}
+      <Image source={AuthWelcomeBackground} style={styles.splashBgImage} resizeMode="cover" />
+      <LinearGradient
+        colors={["rgba(15, 8, 38, 0.42)", "rgba(30, 12, 66, 0.56)", "rgba(10, 5, 28, 0.82)"]}
+        style={StyleSheet.absoluteFillObject}
+      />
 
       {/* Animated Glowing Background Aura Ring */}
       <Animated.View
@@ -250,15 +254,22 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#050212",
+    backgroundColor: "#0F0826",
+  },
+  splashBgImage: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "100%",
   },
   glowAura: {
     position: "absolute",
-    width: width * 0.90,
-    height: width * 0.90,
-    borderRadius: (width * 0.90) / 2,
+    width: width * 0.82,
+    height: width * 0.82,
+    borderRadius: (width * 0.82) / 2,
     overflow: "hidden",
-    opacity: 0,
+    opacity: 0.45,
   },
   logoWrapper: {
     alignItems: "center",
@@ -267,42 +278,43 @@ const styles = StyleSheet.create({
   },
   logoGlowBackdrop: {
     position: "absolute",
-    width: 190,
-    height: 190,
-    borderRadius: 95,
-    backgroundColor: "rgba(255, 255, 255, 0.72)",
+    width: 174,
+    height: 174,
+    borderRadius: 46,
+    backgroundColor: "rgba(255, 255, 255, 0.85)",
     shadowColor: "#FF2D87",
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.95,
-    shadowRadius: 30,
-    elevation: 25,
+    shadowOpacity: 0.85,
+    shadowRadius: 24,
+    elevation: 18,
   },
   logoImage: {
-    width: 180,
-    height: 180,
-    borderRadius: 40,
+    width: 156,
+    height: 156,
+    borderRadius: 36,
   },
   loaderSection: {
     alignItems: "center",
     position: "absolute",
     bottom: height * 0.08,
-    width: "80%",
+    width: "82%",
   },
   brandTitle: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#6D28D9",
+    fontSize: 28,
+    fontWeight: "900",
+    color: "#FFFFFF",
     letterSpacing: 1.5,
     marginBottom: 6,
-    textShadowColor: "rgba(192, 38, 211, 0.6)",
+    textShadowColor: "rgba(192, 38, 211, 0.75)",
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 8,
   },
   taglineText: {
-    fontSize: 12.5,
-    color: "#4C3A78",
+    fontSize: 13,
+    color: "#E9D5FF",
+    fontWeight: "600",
     letterSpacing: 0.8,
-    marginBottom: 20,
+    marginBottom: 16,
     textAlign: "center",
   },
   progressTrack: {

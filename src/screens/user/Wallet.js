@@ -60,58 +60,18 @@ const Wallet = ({ route } = {}) => {
 
   const requestedInitialTab = route?.params?.initialTab;
   const [activeTab, setActiveTab] = useState(
-    ['Coins', 'Beans', 'OfflineCoin'].includes(requestedInitialTab) ? requestedInitialTab : 'Coins'
-  ); // 'Coins' | 'Beans' | 'OfflineCoin'
+    requestedInitialTab === 'Beans' ? 'Beans' : 'Coins'
+  ); // 'Coins' | 'Beans' (OfflineCoin option removed from Wallet tabs)
   const [loading, setLoading] = useState(false);
   const [purchasingPackId, setPurchasingPackId] = useState(null);
   const [productsCatalog, setProductsCatalog] = useState(GOOGLE_PLAY_PRODUCTS);
   const [calcBeans, setCalcBeans] = useState('20000');
-  const [isOfflineCoinEnabled, setIsOfflineCoinEnabled] = useState(true);
-  const [offlineSellers, setOfflineSellers] = useState([]);
-  const [loadingSellers, setLoadingSellers] = useState(false);
 
   useEffect(() => {
-    if (requestedInitialTab && ['Coins', 'Beans', 'OfflineCoin'].includes(requestedInitialTab)) {
+    if (requestedInitialTab === 'Beans' || requestedInitialTab === 'Coins') {
       setActiveTab(requestedInitialTab);
     }
   }, [requestedInitialTab]);
-
-  const fetchOfflineSellersData = useCallback(async () => {
-    try {
-      setLoadingSellers(true);
-      const cfgRes = await apiUtil.get('/system-config/public', { suppressGlobalError: true });
-      const enabled = cfgRes?.data?.data?.isOfflineCoinEnabled !== undefined
-        ? Boolean(cfgRes.data.data.isOfflineCoinEnabled)
-        : true;
-      setIsOfflineCoinEnabled(enabled);
-
-      if (!enabled) {
-        setOfflineSellers([]);
-        setActiveTab((curr) => (curr === 'OfflineCoin' ? 'Coins' : curr));
-        return;
-      }
-
-      const sellersRes = await apiUtil.get('/coin-seller/public-sellers', { suppressGlobalError: true });
-      const payload = sellersRes?.data?.data;
-      if (payload?.enabled === false) {
-        setIsOfflineCoinEnabled(false);
-        setOfflineSellers([]);
-        setActiveTab((curr) => (curr === 'OfflineCoin' ? 'Coins' : curr));
-        return;
-      }
-      setOfflineSellers(Array.isArray(payload?.sellers) ? payload.sellers : []);
-    } catch (_) {
-      setOfflineSellers([]);
-    } finally {
-      setLoadingSellers(false);
-    }
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      fetchOfflineSellersData();
-    }, [fetchOfflineSellersData])
-  );
 
   /**
    * Verify purchase token with backend and consume Google Play purchase
@@ -539,11 +499,10 @@ const Wallet = ({ route } = {}) => {
         </TouchableOpacity>
       </View>
 
-      {/* Custom Tabs */}
+      {/* Custom Tabs (Coins & Beans only) */}
       <View style={styles.tabBar}>
         {renderTabButton('Coins', 'Coins', 'monetization-on', '#F59E0B')}
         {renderTabButton('Beans', 'Beans', 'grain', '#10B981')}
-        {isOfflineCoinEnabled ? renderTabButton('OfflineCoin', 'Offline Coin', 'storefront', '#FDE047') : null}
       </View>
 
       {loading && !purchasingPackId && (
@@ -950,102 +909,6 @@ const Wallet = ({ route } = {}) => {
             </View>
           </View>
         ) : null}
-
-        {activeTab === 'OfflineCoin' && isOfflineCoinEnabled && (
-          <View style={styles.tabBody}>
-            <View style={styles.offlineHeaderCard}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.offlineSectionTitle}>Verified Offline Coin Sellers</Text>
-                <Text style={styles.offlineSectionSub}>
-                  Select a trusted seller below and tap the chatbox icon to order coins directly.
-                </Text>
-              </View>
-              <TouchableOpacity
-                onPress={fetchOfflineSellersData}
-                style={styles.offlineRefreshBtn}
-                activeOpacity={0.8}
-                disabled={loadingSellers}
-              >
-                {loadingSellers ? (
-                  <ActivityIndicator size="small" color="#7C3AED" />
-                ) : (
-                  <Ionicons name="refresh" size={18} color="#7C3AED" />
-                )}
-              </TouchableOpacity>
-            </View>
-
-            {loadingSellers && offlineSellers.length === 0 ? (
-              <ActivityIndicator size="large" color="#7C3AED" style={{ marginVertical: 40 }} />
-            ) : offlineSellers.length === 0 ? (
-              <View style={styles.offlineEmptyCard}>
-                <Ionicons name="storefront-outline" size={42} color="#94A3B8" />
-                <Text style={styles.offlineEmptyTitle}>No Offline Coin Sellers Available</Text>
-                <Text style={styles.offlineEmptySub}>
-                  Verified offline coin sellers will appear here once active.
-                </Text>
-              </View>
-            ) : (
-              offlineSellers.map((seller) => (
-                <View key={String(seller._id || seller.userId)} style={styles.offlineSellerCard}>
-                  <Image
-                    source={getUserAvatar(seller)}
-                    style={styles.offlineSellerAvatar}
-                    resizeMode="cover"
-                  />
-
-                  <View style={styles.offlineSellerMiddle}>
-                    <View style={styles.offlineSellerNameRow}>
-                      <Text style={styles.offlineSellerName} numberOfLines={1}>
-                        {seller.name || 'Coin Seller'}
-                      </Text>
-                      <Icon name="verified" size={15} color="#2563EB" style={{ marginLeft: 4 }} />
-                    </View>
-
-                    <View style={styles.offlineSellerStatsRow}>
-                      <View style={styles.offlineCoinsBadge}>
-                        <Image source={diamondIcon} style={{ width: 13, height: 13, marginRight: 4 }} resizeMode="contain" />
-                        <Text style={styles.offlineCoinsBadgeText} numberOfLines={1}>
-                          {formatCompactBalance(seller.availableCoins || 0)} Available
-                        </Text>
-                      </View>
-
-                      <View style={styles.offlineOrdersBadge}>
-                        <Ionicons name="bag-check-outline" size={12} color="#4F46E5" style={{ marginRight: 3 }} />
-                        <Text style={styles.offlineOrdersBadgeText} numberOfLines={1}>
-                          {Number(seller.totalOrders || 0).toLocaleString()} Orders
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  <TouchableOpacity
-                    activeOpacity={0.85}
-                    style={styles.offlineChatBtn}
-                    onPress={() =>
-                      navigation.navigate('Chat', {
-                        otherUser: {
-                          _id: seller._id,
-                          userId: seller.userId,
-                          name: seller.name,
-                          image: seller.image || seller.avatar,
-                          role: seller.role || 'coinSeller',
-                        },
-                        prefillText: 'Hi, I want to buy offline coins.',
-                      })
-                    }
-                  >
-                    <LinearGradient
-                      colors={['#8B5CF6', '#6D28D9']}
-                      style={styles.offlineChatBtnGradient}
-                    >
-                      <Ionicons name="chatbox-ellipses" size={18} color="#FFFFFF" />
-                    </LinearGradient>
-                  </TouchableOpacity>
-                </View>
-              ))
-            )}
-          </View>
-        )}
       </ScrollView>
     </View>
   );

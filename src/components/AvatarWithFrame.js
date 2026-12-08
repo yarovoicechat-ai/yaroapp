@@ -239,9 +239,9 @@ function AvatarWithFrame({
         style={[
           styles.genericFrameRing,
           {
-            width: size + 8,
-            height: size + 8,
-            borderRadius: (size + 8) / 2,
+            width: size + Math.max(4, Math.round(size * 0.12)),
+            height: size + Math.max(4, Math.round(size * 0.12)),
+            borderRadius: (size + Math.max(4, Math.round(size * 0.12))) / 2,
             borderColor: resolvedFrame?.previewColor || resolvedFrame?.borderColor || '#FBBF24',
           },
         ]}
@@ -250,9 +250,10 @@ function AvatarWithFrame({
     );
   };
 
-  // Keep the user's avatar at exactly `size`; only the frame artwork grows
-  // around it. Asset scale may be supplied as a ratio (1.75) or a percentage
-  // (175%) by the panel/API or via the frameScale prop. The resulting overlay always tracks avatar size.
+  // Keep the user's avatar at exactly `size`; scale frames cleanly around each
+  // avatar so small seat badges stay compact and profile avatars remain balanced.
+  const defaultFrameScale = size >= 70 ? 1.38 : size >= 52 ? 1.34 : 1.28;
+  const maxAllowedScale = size <= 48 ? 1.44 : 1.56;
   const configuredFrameScale =
     propFrameScale ??
     uploadedFrame?.frameScale ??
@@ -266,9 +267,13 @@ function AvatarWithFrame({
     : parsedFrameScale > 3 && parsedFrameScale <= 300
       ? parsedFrameScale / 100
       : parsedFrameScale;
-  const frameScale = Number.isFinite(normalizedFrameScale) && normalizedFrameScale > 0
-    ? Math.min(3.2, Math.max(0.6, normalizedFrameScale))
-    : 1.75;
+  // Re-center oversized legacy backend frame scales (e.g. 1.75-2.0) into a balanced range
+  const fittedCustomScale = Number.isFinite(normalizedFrameScale) && normalizedFrameScale > 0
+    ? (normalizedFrameScale >= 1.65 ? Math.min(maxAllowedScale, normalizedFrameScale * 0.8) : normalizedFrameScale)
+    : null;
+  const frameScale = fittedCustomScale
+    ? Math.min(maxAllowedScale, Math.max(1.05, fittedCustomScale))
+    : defaultFrameScale;
   const frameSize = Math.max(1, Math.round(size * frameScale));
 
   const defaultAvatar = getUserAvatar(null, user?.gender);
@@ -394,8 +399,9 @@ function AvatarWithFrame({
       {/* Rank Frame or Uploaded frame overlay */}
       {rankFrameSource ? (
         (() => {
-          const cfg = HOLE_CONFIG[rankNum] || { holeRatio: 0.62, aspect: 1.0 };
-          const fW = Math.round(size / cfg.holeRatio);
+          const cfg = HOLE_CONFIG[rankNum] || { holeRatio: 0.68, aspect: 1.0 };
+          const fittedHoleRatio = Math.max(cfg.holeRatio, size <= 48 ? 0.72 : 0.66);
+          const fW = Math.round(size / fittedHoleRatio);
           const fH = Math.round(fW * cfg.aspect);
           return (
             <Image

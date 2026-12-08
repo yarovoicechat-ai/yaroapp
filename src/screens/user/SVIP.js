@@ -272,7 +272,7 @@ export default function SVIPScreen() {
                 })}
               >
                 <View style={styles.previewCardInner}>
-                  <AvatarWithFrame user={user} frame={currentTier.frame} size={80} frameScale={1.85} showOnlineDot={false} />
+                  <AvatarWithFrame user={user} frame={currentTier.frame} size={80} frameScale={1.42} showOnlineDot={false} />
                   <View style={styles.previewPlayPill}>
                     <Icon name="play" size={10} color="#FFFFFF" style={{ marginRight: 3 }} />
                     <Text style={styles.previewPlayText}>Preview</Text>

@@ -7,6 +7,7 @@ import {
   Modal,
   ScrollView,
   Image,
+  ImageBackground,
   ActivityIndicator,
   Linking,
 } from 'react-native';
@@ -29,6 +30,8 @@ const REWARD_TYPE_META = {
   coins: { label: 'Coins', icon: 'diamond-stone', color: '#9333EA', bg: '#F3E8FF' },
 };
 
+const DEFAULT_BASIC_TASK_BG = require('../../assets/backgraund/party_bg.png');
+
 export default function EventVolunteerModal({
   visible,
   onClose,
@@ -44,6 +47,7 @@ export default function EventVolunteerModal({
   const [basicTasks, setBasicTasks] = useState([]);
   const [advanceTasks, setAdvanceTasks] = useState([]);
   const [eventFee, setEventFee] = useState(50);
+  const [visuals, setVisuals] = useState({ thumbImageUrl: '', heroBgImageUrl: '', basicTaskBgImageUrl: '' });
   const [previewReward, setPreviewReward] = useState(null);
 
   const loadVolunteerData = useCallback(async () => {
@@ -54,6 +58,11 @@ export default function EventVolunteerModal({
       setBasicTasks(Array.isArray(data.basicTasks) ? data.basicTasks : []);
       setAdvanceTasks(Array.isArray(data.advanceTasks) ? data.advanceTasks : []);
       setEventFee(Number(data.eventCreateFee || 50));
+      setVisuals({
+        thumbImageUrl: resolveMediaUrl(data.visuals?.thumbImageUrl || ''),
+        heroBgImageUrl: resolveMediaUrl(data.visuals?.heroBgImageUrl || ''),
+        basicTaskBgImageUrl: resolveMediaUrl(data.visuals?.basicTaskBgImageUrl || ''),
+      });
     } catch (err) {
       console.warn('Failed to load Event Volunteer:', err?.message);
     } finally {
@@ -167,11 +176,25 @@ export default function EventVolunteerModal({
           <View style={styles.topStrip}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.topStripScroll}>
               <View style={[styles.stripThumb, styles.stripThumbActive]}>
-                <LinearGradient colors={['#DC2626', '#F59E0B']} style={styles.stripThumbGrad}>
-                  <Text style={styles.stripThumbLabel} numberOfLines={2}>
-                    Become the Event Volunteer
-                  </Text>
-                </LinearGradient>
+                {visuals.thumbImageUrl ? (
+                  <ImageBackground
+                    source={{ uri: visuals.thumbImageUrl }}
+                    style={styles.stripThumbGrad}
+                    resizeMode="cover"
+                  >
+                    <View style={styles.stripThumbScrim}>
+                      <Text style={styles.stripThumbLabel} numberOfLines={2}>
+                        Become the Event Volunteer
+                      </Text>
+                    </View>
+                  </ImageBackground>
+                ) : (
+                  <LinearGradient colors={['#DC2626', '#F59E0B']} style={styles.stripThumbGrad}>
+                    <Text style={styles.stripThumbLabel} numberOfLines={2}>
+                      Become the Event Volunteer
+                    </Text>
+                  </LinearGradient>
+                )}
               </View>
 
               {publishedBanners.map((b) => (
@@ -203,6 +226,51 @@ export default function EventVolunteerModal({
 
           <ScrollView ref={scrollRef} style={styles.bodyScroll} showsVerticalScrollIndicator={false}>
             {/* Festive Hero Banner */}
+            {visuals.heroBgImageUrl ? (
+              <ImageBackground
+                source={{ uri: visuals.heroBgImageUrl }}
+                style={styles.heroBanner}
+                resizeMode="cover"
+              >
+                <LinearGradient
+                  colors={['rgba(127, 29, 29, 0.45)', 'rgba(190, 18, 60, 0.55)', 'rgba(234, 88, 12, 0.65)']}
+                  style={StyleSheet.absoluteFillObject}
+                />
+                <TouchableOpacity style={styles.rulesPillBtn} onPress={scrollToRules} activeOpacity={0.85}>
+                  <Text style={styles.rulesPillText}>Rules</Text>
+                </TouchableOpacity>
+
+                <Text style={styles.heroEmoji}>🎈🎉🎂🎉🎈</Text>
+                <Text style={styles.heroTitleTop}>Become the</Text>
+                <Text style={styles.heroTitleMain}>Event Volunteer</Text>
+                <Text style={styles.heroSubtitle}>
+                  Create Event ({eventFee} Coins) • Creator Exclusive Rewards
+                </Text>
+
+                {/* Tab Switcher matching Yellow/Cream Pills in Screenshots */}
+                <View style={styles.tabRow}>
+                  <TouchableOpacity
+                    style={[styles.tabPill, activeTab === 'basic' ? styles.tabPillActive : styles.tabPillInactive]}
+                    onPress={() => setActiveTab('basic')}
+                    activeOpacity={0.9}
+                  >
+                    <Text style={[styles.tabPillText, activeTab === 'basic' && styles.tabPillTextActive]}>
+                      Basic Task
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.tabPill, activeTab === 'advance' ? styles.tabPillActive : styles.tabPillInactive]}
+                    onPress={() => setActiveTab('advance')}
+                    activeOpacity={0.9}
+                  >
+                    <Text style={[styles.tabPillText, activeTab === 'advance' && styles.tabPillTextActive]}>
+                      Advance Task
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </ImageBackground>
+            ) : (
             <LinearGradient
               colors={['#7F1D1D', '#BE123C', '#EA580C', '#FDE68A']}
               locations={[0, 0.38, 0.72, 1]}
@@ -242,9 +310,20 @@ export default function EventVolunteerModal({
                 </TouchableOpacity>
               </View>
             </LinearGradient>
+            )}
 
-            {/* Warm Cream Tasks Container */}
-            <View style={styles.tasksOuterContainer}>
+            {/* Warm Cream Tasks Container (with background image behind Basic Task) */}
+            <ImageBackground
+              source={
+                activeTab === 'basic'
+                  ? (visuals.basicTaskBgImageUrl ? { uri: visuals.basicTaskBgImageUrl } : DEFAULT_BASIC_TASK_BG)
+                  : (visuals.basicTaskBgImageUrl ? { uri: visuals.basicTaskBgImageUrl } : undefined)
+              }
+              style={styles.tasksOuterContainer}
+              imageStyle={styles.tasksBgImage}
+              resizeMode="cover"
+            >
+              <View style={styles.tasksBgScrim}>
               {loading ? (
                 <ActivityIndicator size="large" color="#D97706" style={{ marginVertical: 40 }} />
               ) : tasks.length === 0 ? (
@@ -330,7 +409,8 @@ export default function EventVolunteerModal({
                   • Tap any reward icon to preview Frame, Tag, Entry (SVGA/GIF/WebP/PNG), Badge, Chat Bubble or Unique ID.
                 </Text>
               </View>
-            </View>
+              </View>
+            </ImageBackground>
           </ScrollView>
         </View>
       </View>
@@ -462,6 +542,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 6,
   },
+  stripThumbScrim: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
   stripThumbImg: {
     width: '100%',
     height: '100%',
@@ -568,9 +655,17 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   tasksOuterContainer: {
+    minHeight: 380,
+    backgroundColor: '#FFF8E7',
+  },
+  tasksBgImage: {
+    opacity: 0.34,
+  },
+  tasksBgScrim: {
     paddingHorizontal: 14,
     paddingTop: 14,
     paddingBottom: 32,
+    backgroundColor: 'rgba(255, 248, 231, 0.72)',
   },
   creatorStatsBar: {
     flexDirection: 'row',

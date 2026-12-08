@@ -81,9 +81,9 @@ export const getResponsivePartyMetrics = (rawWidth, rawHeight) => {
   const horizontalPad = isSmallWidth ? 10 : isTablet ? 20 : 14;
   const gridGap = isSmallWidth ? 8 : isTablet ? 14 : 10;
   const cardWidth = Math.floor((width - horizontalPad * 2 - gridGap * (gridColumns - 1)) / gridColumns);
-  const cardHeight = Math.round(cardWidth * (isTablet ? 0.92 : 0.98));
+  const cardHeight = Math.round(cardWidth * (isTablet ? 1.12 : 1.24));
   const quickCatHeight = Math.round(clampVal(width * 0.175, isShortHeight ? 56 : 64, 92));
-  const listCoverSize = isSmallWidth ? 64 : isTablet ? 84 : 76;
+  const listCoverSize = isSmallWidth ? 74 : isTablet ? 96 : 86;
   const topTabGap = isSmallWidth ? 10 : isTablet ? 20 : 13;
   const topTabFont = isSmallWidth ? 13.5 : isTablet ? 16 : 14.5;
   const topTabActiveFont = isSmallWidth ? 15 : isTablet ? 17.5 : 16;
@@ -396,13 +396,13 @@ export default function PartyScreen() {
     ScreenBackgroundStatusBar.setBarStyle?.('light-content', true);
 
     const now = Date.now();
-    if (!hasLoadedRoomsRef.current || now - lastFocusFetchRef.current > 8000) {
+    if (!hasLoadedRoomsRef.current || now - lastFocusFetchRef.current > 15000) {
       lastFocusFetchRef.current = now;
       fetchRooms({ silent: hasLoadedRoomsRef.current });
     }
     const interval = setInterval(() => {
       fetchRooms({ silent: true });
-    }, 25000);
+    }, 30000);
     return () => clearInterval(interval);
   }, [fetchRooms]));
 
@@ -1166,10 +1166,10 @@ export default function PartyScreen() {
             numColumns={isListMode ? 1 : layout.gridColumns}
             columnWrapperStyle={gridColumnWrapperStyle}
             renderItem={renderRoomItem}
-            initialNumToRender={6}
-            maxToRenderPerBatch={6}
-            windowSize={5}
-            updateCellsBatchingPeriod={40}
+            initialNumToRender={8}
+            maxToRenderPerBatch={8}
+            windowSize={7}
+            updateCellsBatchingPeriod={50}
             removeClippedSubviews={Platform.OS === 'android'}
             showsVerticalScrollIndicator={false}
             overScrollMode="always"

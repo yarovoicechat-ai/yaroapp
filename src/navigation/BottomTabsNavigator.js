@@ -327,10 +327,10 @@ export default function BottomTabsNavigator() {
   return (
     <View style={{ flex: 1 }}>
       <Tab.Navigator
-        detachInactiveScreens={false}
+        detachInactiveScreens={true}
         screenOptions={{
           lazy: true,
-          freezeOnBlur: false,
+          freezeOnBlur: true,
           animation: "none",
           headerShown: false,
           tabBarStyle: {

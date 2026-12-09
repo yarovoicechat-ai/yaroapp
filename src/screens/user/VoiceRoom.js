@@ -758,6 +758,12 @@ export default function VoiceRoomScreen() {
     (isRoomOwner ? user?.userId : null);
 
   const displayRoomId =
+    room?.customDisplayId ||
+    room?.displayRoomId ||
+    room?.uniqueId ||
+    activeRoom?.customDisplayId ||
+    activeRoom?.displayRoomId ||
+    activeRoom?.uniqueId ||
     room?.roomId ||
     room?.channelName ||
     (currentRoomId && /^\d+$/.test(String(currentRoomId)) ? String(currentRoomId) : null) ||

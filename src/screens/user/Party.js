@@ -488,10 +488,10 @@ export default function PartyScreen() {
 
     let canonicalRoomId = String(config.channelName || config.roomId || config.id || '').trim();
     let serverRoom = config;
+    const isExplicitCustomRoom = Boolean(config.isCustomId || config.customDisplayId);
 
-    // Strict rule: Room ID must NEVER be user ID!
-    // If room ID is missing or equals user ID, request/sync canonical 9-digit room from backend
-    if (!canonicalRoomId || canonicalRoomId === myUserId) {
+    // Sync canonical room from backend if missing or matches user ID (unless explicitly assigned a custom room ID).
+    if (!canonicalRoomId || (!isExplicitCustomRoom && canonicalRoomId === myUserId)) {
       try {
         const payload = {
           title: finalTitle,
@@ -513,7 +513,7 @@ export default function PartyScreen() {
       }
     }
 
-    if (!canonicalRoomId || canonicalRoomId === myUserId) {
+    if (!canonicalRoomId || (!serverRoom?.isCustomId && !serverRoom?.customDisplayId && canonicalRoomId === myUserId)) {
       try {
         const getRes = await apiUtil.get('/voice-room/my-room');
         const fetchedRoom = getRes.data?.data?.room;
@@ -525,15 +525,23 @@ export default function PartyScreen() {
       } catch (_) {}
     }
 
-    if (!canonicalRoomId || canonicalRoomId === myUserId) {
+    if (!canonicalRoomId || (!serverRoom?.isCustomId && !serverRoom?.customDisplayId && canonicalRoomId === myUserId)) {
       canonicalRoomId = '100000000';
     }
+
+    const customRoomDisplayId = String(
+      serverRoom?.customDisplayId || serverRoom?.displayRoomId || serverRoom?.uniqueId || canonicalRoomId
+    ).trim();
 
     const newRoom = {
       ...serverRoom,
       id: canonicalRoomId,
       roomId: canonicalRoomId,
       channelName: canonicalRoomId,
+      customDisplayId: serverRoom?.customDisplayId || null,
+      uniqueId: serverRoom?.uniqueId || customRoomDisplayId,
+      displayRoomId: customRoomDisplayId,
+      isCustomId: Boolean(serverRoom?.isCustomId || serverRoom?.customDisplayId),
       title: serverRoom.title || finalTitle,
       about: serverRoom.about || config.about || '',
       hostName: user?.name || 'You',

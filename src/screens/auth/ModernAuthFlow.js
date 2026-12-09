@@ -377,11 +377,12 @@ export function SignUpScreen() {
       <AuthHeader title="Sign Up" subtitle="Create your account and start your Yaro journey." />
       <AuthField
         icon="person-outline"
-        label="Full Name"
-        placeholder="Enter your name"
+        label="Full Name *"
+        placeholder="Enter your ID name (required)"
         value={fullName}
         onChangeText={setFullName}
         autoCapitalize="words"
+        maxLength={20}
       />
       <PhoneInputField
         country={country}
@@ -678,6 +679,11 @@ export function ProfileDetailsScreen() {
   };
 
   const submit = async () => {
+    const cleanDisplayName = displayName.trim();
+    if (!cleanDisplayName) {
+      AlertService.show('Name Required', 'Please enter a name for your Yaro ID.', 'warning');
+      return;
+    }
     if (!dob || !age || !country?.name || !countryConfirmed) {
       AlertService.show('Profile Required', 'Please select your date of birth and country.', 'warning');
       return;
@@ -694,7 +700,7 @@ export function ProfileDetailsScreen() {
         country,
         age,
         dob,
-        name: displayName.trim() || authDataRef.current.fullName || params.fullName || undefined,
+        name: cleanDisplayName.slice(0, 20),
         avatar: safeAvatar,
       };
 
@@ -904,11 +910,11 @@ export function ProfileDetailsScreen() {
             })}
           </View>
 
-          {/* Display Name Input */}
+          {/* Display Name Input (Mandatory) */}
           <AuthField
             icon="person-outline"
-            label="Display Name"
-            placeholder="Enter your name"
+            label="Display Name *"
+            placeholder="Enter your ID name (required)"
             value={displayName}
             onChangeText={setDisplayName}
             maxLength={20}

@@ -489,7 +489,7 @@ export default function VoiceRoomScreen() {
             return next;
           });
         }
-      }, 2500);
+      }, ['ludo_dice', 'hand_dice'].includes(String(lastReaction.emojiData?.code || lastReaction.emoji || '').toLowerCase()) ? 3400 : 2500);
     }
   }, [lastReaction]);
 
@@ -2102,6 +2102,16 @@ export default function VoiceRoomScreen() {
 
     const isObj = typeof emojiOrItem === 'object' && emojiOrItem !== null;
     const emojiCode = isObj ? (emojiOrItem.code || emojiOrItem.name || emojiOrItem.gifUrl || emojiOrItem.emoji) : emojiOrItem;
+    const normCode = String(emojiCode || '').toLowerCase();
+    const rolledDice = normCode === 'ludo_dice' ? (emojiOrItem?.diceValue || (Math.floor(Math.random() * 6) + 1)) : undefined;
+    const rolledHand = normCode === 'hand_dice' ? (emojiOrItem?.handResult || ['rock', 'paper', 'scissors'][Math.floor(Math.random() * 3)]) : undefined;
+    const enhancedEmojiItem = isObj
+      ? {
+          ...emojiOrItem,
+          ...(rolledDice !== undefined ? { diceValue: rolledDice } : {}),
+          ...(rolledHand !== undefined ? { handResult: rolledHand } : {}),
+        }
+      : emojiOrItem;
     const gifUrl = isObj ? (emojiOrItem.localGif || emojiOrItem.gifUrl) : null;
     const emojiName = isObj ? emojiOrItem.name : null;
 
@@ -2113,14 +2123,14 @@ export default function VoiceRoomScreen() {
           emoji: emojiCode,
           gifUrl,
           name: emojiName,
-          emojiData: isObj ? emojiOrItem : null,
+          emojiData: isObj ? enhancedEmojiItem : null,
           id,
           timestamp: Date.now(),
         },
       }));
     }
     setReactions(prev => [...prev, { id, emoji: emojiCode, gifUrl, name: emojiName, seatIndex: resolvedSeatIndex }]);
-    broadcastReaction(emojiOrItem, {
+    broadcastReaction(enhancedEmojiItem, {
       userId: currentUid,
       seatIndex: resolvedSeatIndex,
       userName: user?.name || 'Guest',
@@ -2138,7 +2148,7 @@ export default function VoiceRoomScreen() {
           return next;
         });
       }
-    }, 2500);
+    }, rolledDice !== undefined || rolledHand !== undefined ? 3400 : 2500);
   };
 
   // Play Sound Effect

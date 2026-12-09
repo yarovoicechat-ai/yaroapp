@@ -72,12 +72,18 @@ export default function RoomEmojiModal({
   }, [propEmojis]);
 
   const categories = useMemo(() => {
-    const set = new Set(['All']);
+    const ordered = ['All'];
+    const hasUnique = (emojiList || []).some((e) => e.category === 'Unique');
+    if (hasUnique) ordered.push('Unique');
+    const seen = new Set(ordered);
     (emojiList || []).forEach((e) => {
-      if (e.category) set.add(e.category);
+      if (e.category && !seen.has(e.category)) {
+        seen.add(e.category);
+        ordered.push(e.category);
+      }
     });
-    set.add('Classic');
-    return Array.from(set);
+    if (!seen.has('Classic')) ordered.push('Classic');
+    return ordered;
   }, [emojiList]);
 
   const filteredEmojis = useMemo(() => {
@@ -156,9 +162,10 @@ export default function RoomEmojiModal({
               ))
             ) : (
               filteredEmojis.map((item, idx) => {
-                const imgSource = item.localPng
-                  ? item.localPng
-                  : { uri: resolveEmojiUrl(item.pngUrl || item.icon) };
+                const isUniqueGif = item.category === 'Unique' || item.code === 'ludo_dice' || item.code === 'hand_dice';
+                const imgSource = isUniqueGif
+                  ? (item.localGif || (item.gifUrl ? { uri: resolveEmojiUrl(item.gifUrl) } : item.localPng))
+                  : (item.localPng ? item.localPng : { uri: resolveEmojiUrl(item.pngUrl || item.icon) });
 
                 return (
                   <TouchableOpacity

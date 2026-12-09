@@ -451,6 +451,28 @@ export const BUNDLED_EMOJIS = [
     sortOrder: 41,
     isActive: true,
   },
+  {
+    code: 'ludo_dice',
+    name: "Ludo Dice",
+    category: "Unique",
+    localPng: require('../assets/emojis/emoji_ludo_dice.png'),
+    localGif: require('../assets/emojis/anim_emoji_ludo_dice.gif'),
+    pngUrl: '/api/emoji-assets/emoji_ludo_dice.png',
+    gifUrl: '/api/emoji-assets/anim_emoji_ludo_dice.gif',
+    sortOrder: 42,
+    isActive: true,
+  },
+  {
+    code: 'hand_dice',
+    name: "Hand Dice",
+    category: "Unique",
+    localPng: require('../assets/emojis/emoji_hand_dice.png'),
+    localGif: require('../assets/emojis/anim_emoji_hand_dice.gif'),
+    pngUrl: '/api/emoji-assets/emoji_hand_dice.png',
+    gifUrl: '/api/emoji-assets/anim_emoji_hand_dice.gif',
+    sortOrder: 43,
+    isActive: true,
+  },
 ];
 
 export default BUNDLED_EMOJIS;

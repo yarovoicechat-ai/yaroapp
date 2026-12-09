@@ -168,3 +168,26 @@ test('seatReactionMedia strictly outputs GIF sources and never static PNG', () =
   );
   expect(hasPng).toBe(false);
 });
+
+test('Unique category exposes animated GIFs for Ludo Dice and Hand Dice', async () => {
+  const { seatReactionMedia } = require('../utils/seatReactions');
+  const ludo = BUNDLED_EMOJIS.find(e => e.code === 'ludo_dice' && e.category === 'Unique');
+  const hand = BUNDLED_EMOJIS.find(e => e.code === 'hand_dice' && e.category === 'Unique');
+  expect(ludo).toBeDefined();
+  expect(hand).toBeDefined();
+
+  expect(seatReactionMedia({ emoji: 'ludo_dice', emojiData: { code: 'ludo_dice', gifUrl: ludo.gifUrl } }).sources[0]).toBe(ludo.localGif);
+  expect(seatReactionMedia({ emoji: 'hand_dice', emojiData: { code: 'hand_dice', gifUrl: hand.gifUrl } }).sources[0]).toBe(hand.localGif);
+
+  let tree;
+  await act(async () => {
+    tree = renderer.create(
+      <RoomEmojiModal visible initialCategory="Unique" onClose={jest.fn()} onSelectEmoji={jest.fn()} />
+    );
+  });
+
+  const images = tree.root.findAllByType(Image);
+  expect(images.some(img => img.props.source === ludo.localGif)).toBe(true);
+  expect(images.some(img => img.props.source === hand.localGif)).toBe(true);
+  await act(async () => tree.unmount());
+});

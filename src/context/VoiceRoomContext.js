@@ -1613,7 +1613,14 @@ export const VoiceRoomProvider = ({ children }) => {
               emoji: data.emoji,
               gifUrl: data.gifUrl || data.emojiData?.gifUrl || null,
               name: data.name || data.emojiData?.name || null,
-              emojiData: data.emojiData || null,
+              emojiData:
+                data.emojiData || data.diceValue || data.handResult
+                  ? {
+                      ...(data.emojiData || {}),
+                      ...(data.diceValue !== undefined ? { diceValue: data.diceValue } : {}),
+                      ...(data.handResult !== undefined ? { handResult: data.handResult } : {}),
+                    }
+                  : null,
               user: parsedName || 'Guest',
               userId: parsedUserId,
               seatIndex: parsedSeatIndex,
@@ -2716,12 +2723,24 @@ export const VoiceRoomProvider = ({ children }) => {
     const emojiName = isEmojiObj ? emojiOrItem.name : (isObj ? optionsOrName.name : null);
 
     if (sock?.connected && roomId && emojiVal) {
+      const diceValue = isEmojiObj && emojiOrItem.diceValue !== undefined ? emojiOrItem.diceValue : undefined;
+      const handResult = isEmojiObj && emojiOrItem.handResult !== undefined ? emojiOrItem.handResult : undefined;
       sock.emit('voice_room:reaction', {
         roomId,
         emoji: emojiVal,
         gifUrl,
         name: emojiName,
-        emojiData: isEmojiObj ? { code: emojiOrItem.code, name: emojiOrItem.name, gifUrl: emojiOrItem.gifUrl } : null,
+        ...(diceValue !== undefined ? { diceValue } : {}),
+        ...(handResult !== undefined ? { handResult } : {}),
+        emojiData: isEmojiObj
+          ? {
+              code: emojiOrItem.code,
+              name: emojiOrItem.name,
+              gifUrl: emojiOrItem.gifUrl,
+              ...(diceValue !== undefined ? { diceValue } : {}),
+              ...(handResult !== undefined ? { handResult } : {}),
+            }
+          : null,
         user: userName,
         userId: resolvedUserId,
         seatIndex: seatIdx,

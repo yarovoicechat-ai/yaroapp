@@ -351,6 +351,7 @@ export const AuthProvider = ({ children }) => {
   }, [fetchUserProfile]);
 
   const logout = useCallback(async () => {
+    DeviceEventEmitter.emit('auth:logout');
     clearMemoryAuthTokens();
     await clearAuthSession({ notify: false });
     userRef.current = null;

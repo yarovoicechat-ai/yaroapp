@@ -2,6 +2,7 @@ import { getRoomSeatConfig } from '../utils/roomSeats';
 import { resolveRoomMicMute } from '../utils/roomMicState';
 import { mergeCanonicalUser } from '../utils/cosmeticResolver';
 import { evaluateRoomInactivity } from '../utils/roomInactivity';
+import { AUTH_SESSION_EXPIRED_EVENT } from '../utils/authSession';
 import React, { createContext, useContext, useState, useRef, useEffect, useMemo } from 'react';
 import { AppState, DeviceEventEmitter, InteractionManager, NativeModules } from 'react-native';
 import { navigationRef, navigate, navigateToVoiceRoom } from '../utils/navigationRef';
@@ -39,6 +40,10 @@ export const isSameRoom = (a, b) => {
     a?.roomId,
     a?.channelName,
     a?._id,
+    a?.customDisplayId,
+    a?.uniqueId,
+    a?.legacyId,
+    a?.displayRoomId,
   ].filter(Boolean).map(String);
 
   const idsB = [
@@ -47,11 +52,32 @@ export const isSameRoom = (a, b) => {
     b?.roomId,
     b?.channelName,
     b?._id,
+    b?.customDisplayId,
+    b?.uniqueId,
+    b?.legacyId,
+    b?.displayRoomId,
   ].filter(Boolean).map(String);
 
   return idsA.some((idA) =>
     idsB.some((idB) => idA === idB || normalizeRoomId(idA) === normalizeRoomId(idB))
   );
+};
+
+const getSeatAgoraUids = (userObj) => {
+  if (!userObj) return [];
+  const uids = new Set();
+  const explicitAgoraUid = Number(userObj.agoraUid);
+  if (Number.isSafeInteger(explicitAgoraUid) && explicitAgoraUid > 0) uids.add(explicitAgoraUid);
+  const numId = Number(userObj.numericUserId || userObj.userId);
+  if (Number.isSafeInteger(numId) && numId > 0) uids.add(numId);
+  const rawStr = String(userObj.userId || userObj._id || userObj.id || '').trim();
+  const numRaw = Number(rawStr);
+  if (Number.isSafeInteger(numRaw) && numRaw > 0) uids.add(numRaw);
+  const stripped = parseInt(rawStr.replace(/\D/g, '').slice(-8), 10);
+  if (Number.isSafeInteger(stripped) && stripped > 0) uids.add(stripped);
+  const mongoTail = parseInt(String(userObj._id || userObj.id || '').slice(-8), 16);
+  if (Number.isSafeInteger(mongoTail) && mongoTail > 0) uids.add(mongoTail);
+  return Array.from(uids);
 };
 
 export const isSameUser = (u1, u2) => {
@@ -227,6 +253,11 @@ export const VoiceRoomProvider = ({ children }) => {
 
   const currentSeatsRef = useRef(seats);
   currentSeatsRef.current = seats;
+  const locallyMutedUsersRef = useRef(new Set());
+  locallyMutedUsersRef.current = new Set((locallyMutedUsers || []).map(String));
+  const hasSeatSnapshotRef = useRef(false);
+  const ghostSpeakerFirstSeenRef = useRef(new Map());
+  const suppressedRemoteUidsRef = useRef(new Set());
 
   const currentLocalUidRef = useRef(null);
   const lastVolumeReportTimeRef = useRef(0);
@@ -406,6 +437,29 @@ export const VoiceRoomProvider = ({ children }) => {
     throw lastErr || new Error('Could not authorize room voice');
   };
 
+  const teardownAgoraEngine = (engine) => {
+    if (!engine) return;
+    try { engine.stopAudioMixing(); } catch (_) {}
+    try { engine.enableAudioVolumeIndication(0, 3, false); } catch (_) {}
+    try { engine.muteRecordingSignal?.(true); } catch (_) {}
+    try { engine.adjustRecordingSignalVolume(0); } catch (_) {}
+    try { engine.muteLocalAudioStream(true); } catch (_) {}
+    try { engine.muteAllRemoteAudioStreams(true); } catch (_) {}
+    try {
+      engine.updateChannelMediaOptions({
+        clientRoleType: ClientRoleType.ClientRoleAudience,
+        publishMicrophoneTrack: false,
+        publishMediaPlayerAudioTrack: false,
+        autoSubscribeAudio: false,
+      });
+    } catch (_) {}
+    try { engine.setClientRole(ClientRoleType.ClientRoleAudience); } catch (_) {}
+    try { engine.enableLocalAudio(false); } catch (_) {}
+    try { engine.disableAudio(); } catch (_) {}
+    try { engine.leaveChannel(); } catch (_) {}
+    try { AgoraClientService.releaseEngine(engine); } catch (_) {}
+  };
+
   const syncLocalMicState = (isOnSeat, shouldMute) => {
     const engine = agoraEngineRef.current;
     const normalizedMute = Boolean(shouldMute);
@@ -421,7 +475,7 @@ export const VoiceRoomProvider = ({ children }) => {
     if (engine) {
       try {
         engine.setClientRole(role);
-        engine.enableLocalAudio(true);
+        engine.enableLocalAudio(Boolean(canPublishMic));
         try { engine.muteRecordingSignal?.(!canPublishMic); } catch (_) {}
         engine.adjustRecordingSignalVolume(canPublishMic ? (micVolume || 100) : 0);
         engine.muteLocalAudioStream(!shouldKeepLocalStreamAlive);
@@ -489,7 +543,7 @@ export const VoiceRoomProvider = ({ children }) => {
         });
         if (joinResult !== 0) throw new Error(`Agora reconnect error (${joinResult})`);
         engine.muteLocalAudioStream(!canPublish);
-        engine.enableLocalAudio(true);
+        engine.enableLocalAudio(Boolean(canPublish));
       } else {
         syncLocalMicState(desired.isOnSeat, desired.isMuted);
       }
@@ -556,7 +610,7 @@ export const VoiceRoomProvider = ({ children }) => {
       agoraEngineRef.current = engine;
       engine.initialize({ appId });
       engine.enableAudio();
-      engine.enableLocalAudio(true);
+      engine.enableLocalAudio(Boolean(desiredLocalAudioRef.current.isOnSeat && !desiredLocalAudioRef.current.isMuted));
       engine.setChannelProfile(ChannelProfileType.ChannelProfileLiveBroadcasting);
       engine.setAudioProfile(
         AudioProfileType.AudioProfileSpeechStandard,
@@ -578,8 +632,8 @@ export const VoiceRoomProvider = ({ children }) => {
       engine.registerEventHandler({
         onJoinChannelSuccess: (conn) => {
           if (!isCurrentSession() || agoraEngineRef.current !== engine) {
-            try { engine.muteLocalAudioStream(true); } catch (_) {}
-            try { engine.leaveChannel(); } catch (_) {}
+            teardownAgoraEngine(engine);
+            try { InCallManager.stop(); } catch (_) {}
             return;
           }
           console.warn('🎙️ [VoiceRoom] Agora Voice joined successfully! Channel:', conn?.channelId, 'UID:', conn?.localUid);
@@ -630,13 +684,28 @@ export const VoiceRoomProvider = ({ children }) => {
                 } else if (spkUid > 0) {
                   const matchedSeat = currentSeatsRef.current.find((s) => {
                     if (!s.user) return false;
-                    const uIdStr = String(s.user.userId || s.user._id || s.user.id || '');
-                    const uNumeric = Number(uIdStr);
-                    const legacyNumeric = parseInt(uIdStr.replace(/\D/g, '').slice(-8), 10);
-                    return uNumeric === spkUid || legacyNumeric === spkUid || Number(s.user.agoraUid) === spkUid;
+                    return getSeatAgoraUids(s.user).includes(spkUid);
                   });
-                  if (matchedSeat && !matchedSeat.isMuted) {
-                    activeIndices.add(matchedSeat.seatIndex);
+                  if (matchedSeat) {
+                    ghostSpeakerFirstSeenRef.current.delete(spkUid);
+                    if (suppressedRemoteUidsRef.current.has(spkUid)) {
+                      const seatUidStr = String(matchedSeat.user?.userId || matchedSeat.user?._id || matchedSeat.user?.id || '');
+                      if (!locallyMutedUsersRef.current.has(seatUidStr)) {
+                        try { engine.muteRemoteAudioStream(spkUid, false); } catch (_) {}
+                      }
+                      suppressedRemoteUidsRef.current.delete(spkUid);
+                    }
+                    if (!matchedSeat.isMuted) {
+                      activeIndices.add(matchedSeat.seatIndex);
+                    }
+                  } else if (hasSeatSnapshotRef.current) {
+                    // Suppress ghost audio from remote speakers who are not on any seat after a brief sync window.
+                    const firstSeen = ghostSpeakerFirstSeenRef.current.get(spkUid) || now;
+                    ghostSpeakerFirstSeenRef.current.set(spkUid, firstSeen);
+                    if (now - firstSeen >= 2000 && !suppressedRemoteUidsRef.current.has(spkUid)) {
+                      suppressedRemoteUidsRef.current.add(spkUid);
+                      try { engine.muteRemoteAudioStream(spkUid, true); } catch (_) {}
+                    }
                   }
                 }
               }
@@ -755,6 +824,12 @@ export const VoiceRoomProvider = ({ children }) => {
         },
       });
 
+      if (!isCurrentSession()) {
+        if (agoraEngineRef.current === engine) agoraEngineRef.current = null;
+        teardownAgoraEngine(engine);
+        try { InCallManager.stop(); } catch (_) {}
+        return;
+      }
       const desired = desiredLocalAudioRef.current;
       const canPublish = Boolean(desired.isOnSeat && !desired.isMuted);
       const initialRole = desired.isOnSeat
@@ -767,8 +842,14 @@ export const VoiceRoomProvider = ({ children }) => {
       });
       console.warn('🎙️ [VoiceRoom] joinChannel res code:', joinRes);
       if (joinRes !== 0) throw new Error(`Agora could not join the room voice channel (code ${joinRes}).`);
+      if (!isCurrentSession() || agoraEngineRef.current !== engine) {
+        if (agoraEngineRef.current === engine) agoraEngineRef.current = null;
+        teardownAgoraEngine(engine);
+        try { InCallManager.stop(); } catch (_) {}
+        return;
+      }
 
-      engine.enableLocalAudio(true);
+      engine.enableLocalAudio(Boolean(canPublish));
       engine.muteLocalAudioStream(!canPublish);
       engine.muteAllRemoteAudioStreams(false);
     } catch (err) {
@@ -1172,7 +1253,7 @@ export const VoiceRoomProvider = ({ children }) => {
 
   // Enter Room with Real-Time Socket Connection
   const enterRoom = async (roomData, userIsHost = false, customSeats = 8, currentUser = null) => {
-    const roomId = String(roomData?.id || roomData?.roomId || roomData?.channelName || roomData?._id || '');
+    const roomId = String(roomData?.channelName || roomData?.id || roomData?.roomId || roomData?._id || '');
     const currentUserId = currentUser?.userId
       ? String(currentUser.userId)
       : (currentUser?._id || currentUser?.id)
@@ -1268,11 +1349,11 @@ export const VoiceRoomProvider = ({ children }) => {
       const oldEngine = agoraEngineRef.current;
       agoraEngineRef.current = null;
       if (oldEngine) {
-        try { oldEngine.muteLocalAudioStream(true); } catch (_) {}
-        try { oldEngine.enableLocalAudio(false); } catch (_) {}
-        try { oldEngine.leaveChannel(); } catch (_) {}
-        try { AgoraClientService.releaseEngine(oldEngine); } catch (_) {}
+        teardownAgoraEngine(oldEngine);
       }
+      hasSeatSnapshotRef.current = false;
+      ghostSpeakerFirstSeenRef.current.clear();
+      suppressedRemoteUidsRef.current.clear();
       setAgoraStatus('disconnected');
       agoraPublisherAuthorizedRef.current = false;
       agoraCredentialsRef.current = null;
@@ -1440,9 +1521,64 @@ export const VoiceRoomProvider = ({ children }) => {
         roomData?.roomId,
         roomData?.channelName,
         roomData?._id,
+        roomData?.customDisplayId,
+        roomData?.uniqueId,
+        roomData?.legacyId,
+        roomData?.displayRoomId,
         activeRoomIdRef.current,
       ].filter(Boolean).map(normalizeRoomId);
       return candidates.includes(targetId);
+    };
+
+    const reconcileMappedSeats = (
+      rawSeats,
+      { preserveLocalMicOnSeat = false, forceMutedUsers = null, globalManagerFlag = null, ownerFlag = isOwnerRef.current } = {},
+    ) => {
+      if (!Array.isArray(rawSeats)) return [];
+      hasSeatSnapshotRef.current = true;
+      const mapped = mapSeatsWithCurrentUser(rawSeats, currentUserId);
+      const engine = agoraEngineRef.current;
+      if (engine && suppressedRemoteUidsRef.current.size > 0) {
+        mapped.forEach((seat) => {
+          if (!seat?.user) return;
+          const uidStr = String(seat.user.userId || seat.user._id || seat.user.id || '');
+          if (locallyMutedUsersRef.current.has(uidStr)) return;
+          getSeatAgoraUids(seat.user).forEach((numericUid) => {
+            if (suppressedRemoteUidsRef.current.has(numericUid)) {
+              suppressedRemoteUidsRef.current.delete(numericUid);
+              ghostSpeakerFirstSeenRef.current.delete(numericUid);
+              try { engine.muteRemoteAudioStream(numericUid, false); } catch (_) {}
+            }
+          });
+        });
+      }
+      const mySeat = mapped.find((s) => s.user && (s.user.isCurrentUser || (s.seatIndex === 0 && Boolean(ownerFlag))));
+      if (mySeat) {
+        setCurrentSeatIndex(mySeat.seatIndex);
+        currentSeatIndexRef.current = mySeat.seatIndex;
+        const moderation = roomModerationRef.current;
+        const effectiveGlobalMgr = globalManagerFlag !== null ? Boolean(globalManagerFlag) : Boolean(moderation.isGlobalRoomManager);
+        const effectiveMutedList = Array.isArray(forceMutedUsers) ? forceMutedUsers.map(String) : moderation.mutedUsers;
+        const isServerMuted = Boolean(!effectiveGlobalMgr && currentUserId && effectiveMutedList.includes(String(currentUserId)));
+        const shouldMute = preserveLocalMicOnSeat
+          ? resolveRoomMicMute(desiredLocalAudioRef.current, mySeat.isMuted, isServerMuted)
+          : Boolean(mySeat.isMuted || isServerMuted);
+        mySeat.isMuted = shouldMute;
+        setIsMuted(shouldMute);
+        syncLocalMicState(true, shouldMute);
+      } else if (
+        (currentSeatIndexRef.current !== null && currentSeatIndexRef.current !== undefined) ||
+        desiredLocalAudioRef.current.isOnSeat ||
+        agoraPublisherAuthorizedRef.current
+      ) {
+        setCurrentSeatIndex(null);
+        currentSeatIndexRef.current = null;
+        setIsMuted(true);
+        syncLocalMicState(false, true);
+        scheduleAgoraAuthorizationRefresh();
+      }
+      setSeats(mapped);
+      return mapped;
     };
 
     // Socket.IO Room Connection
@@ -1507,21 +1643,12 @@ export const VoiceRoomProvider = ({ children }) => {
             });
           }
           if (data?.seats && Array.isArray(data.seats) && data.seats.length > 0) {
-            const mapped = mapSeatsWithCurrentUser(data.seats, currentUserId);
-            setSeats(mapped);
-            const mySeat = mapped.find((s) => s.user && (s.user.isCurrentUser || (s.seatIndex === 0 && serverSaysOwner)));
-            if (mySeat) {
-              setCurrentSeatIndex(mySeat.seatIndex);
-              const forceMuted = !data?.isGlobalRoomManager && (data?.mutedUsers || []).map(String).includes(String(currentUserId));
-              const shouldMute = Boolean(mySeat.isMuted || forceMuted);
-              setIsMuted(shouldMute);
-              syncLocalMicState(true, shouldMute);
-            } else {
-              setCurrentSeatIndex(null);
-              setIsMuted(true);
-              syncLocalMicState(false, true);
-              scheduleAgoraAuthorizationRefresh();
-            }
+            reconcileMappedSeats(data.seats, {
+              preserveLocalMicOnSeat: false,
+              forceMutedUsers: data?.mutedUsers || [],
+              globalManagerFlag: Boolean(data?.isGlobalRoomManager),
+              ownerFlag: serverSaysOwner,
+            });
           }
           if (data?.coverImage) {
             setActiveRoom((prev) => (prev ? { ...prev, coverImage: data.coverImage } : prev));
@@ -1591,7 +1718,7 @@ export const VoiceRoomProvider = ({ children }) => {
             );
           }
           if (Array.isArray(data?.seats)) {
-            setSeats(mapSeatsWithCurrentUser(data.seats, currentUserId));
+            reconcileMappedSeats(data.seats, { preserveLocalMicOnSeat: true });
           }
         });
 
@@ -1656,17 +1783,7 @@ export const VoiceRoomProvider = ({ children }) => {
         sock.on('voice_room:all_seats_locked', (data) => {
           if (!isCurrentRoomEvent(data)) return;
           if (data?.seats && Array.isArray(data.seats)) {
-            const mapped = mapSeatsWithCurrentUser(data.seats, currentUserId);
-            setSeats(mapped);
-            const mySeat = mapped.find((s) => s.user && s.user.isCurrentUser);
-            if (mySeat) {
-              setCurrentSeatIndex(mySeat.seatIndex);
-            } else if (currentSeatIndexRef.current !== null && currentSeatIndexRef.current !== undefined) {
-              setCurrentSeatIndex(null);
-              setIsMuted(true);
-              syncLocalMicState(false, true);
-              scheduleAgoraAuthorizationRefresh();
-            }
+            reconcileMappedSeats(data.seats, { preserveLocalMicOnSeat: true });
           }
         });
 
@@ -1677,10 +1794,7 @@ export const VoiceRoomProvider = ({ children }) => {
           if (data) {
             if (data.seatCount) setSeatCount(Number(data.seatCount));
             if (Array.isArray(data.seats)) {
-              const mapped = mapSeatsWithCurrentUser(data.seats, currentUserId);
-              setSeats(mapped);
-              const mySeat = mapped.find(seat => seat.user?.isCurrentUser);
-              if (mySeat) setCurrentSeatIndex(mySeat.seatIndex);
+              reconcileMappedSeats(data.seats, { preserveLocalMicOnSeat: true });
             }
             setActiveRoom((prev) => (prev ? {
               ...prev,
@@ -1728,31 +1842,17 @@ export const VoiceRoomProvider = ({ children }) => {
           if (data?.seatCount) setSeatCount(Number(data.seatCount));
           console.log('📡 [VoiceRoom] Real-time seat update:', data?.seatIndex, data?.user?.name);
           if (data?.seats && Array.isArray(data.seats)) {
-            const mapped = mapSeatsWithCurrentUser(data.seats, currentUserId);
-            const mySeat = mapped.find((s) => s.user && s.user.isCurrentUser);
-            if (mySeat) {
-              setCurrentSeatIndex(mySeat.seatIndex);
-              const moderation = roomModerationRef.current;
-              const isServerMuted = !moderation.isGlobalRoomManager && moderation.mutedUsers.includes(String(currentUserId));
-              const shouldMute = resolveRoomMicMute(desiredLocalAudioRef.current, mySeat.isMuted, isServerMuted);
-              mySeat.isMuted = shouldMute;
-              setIsMuted(shouldMute);
-              syncLocalMicState(true, shouldMute);
-            } else if (currentSeatIndexRef.current !== null && currentSeatIndexRef.current !== undefined) {
-              setCurrentSeatIndex(null);
-              setIsMuted(true);
-              syncLocalMicState(false, true);
-              scheduleAgoraAuthorizationRefresh();
-            }
-            setSeats(mapped);
+            reconcileMappedSeats(data.seats, { preserveLocalMicOnSeat: true });
           }
         });
 
         // 3. Mic Mute / Unmute
         sock.on('voice_room:seat_muted', (data) => {
           if (!isCurrentRoomEvent(data)) return;
-          if (data?.seats) {
-            setSeats(mapSeatsWithCurrentUser(data.seats, currentUserId));
+          if (data?.seats && Array.isArray(data.seats)) {
+            reconcileMappedSeats(data.seats, {
+              preserveLocalMicOnSeat: currentSeatIndexRef.current !== data.seatIndex,
+            });
           } else if (data?.seatIndex !== undefined) {
             setSeats((prev) => prev.map((s) => (s.seatIndex === data.seatIndex ? { ...s, isMuted: data.isMuted } : s)));
           }
@@ -1786,18 +1886,8 @@ export const VoiceRoomProvider = ({ children }) => {
         // 4. Seat Lock
         sock.on('voice_room:seat_locked', (data) => {
           if (!isCurrentRoomEvent(data)) return;
-          if (data?.seats) {
-            const mapped = mapSeatsWithCurrentUser(data.seats, currentUserId);
-            setSeats(mapped);
-            const mySeat = mapped.find((s) => s.user && s.user.isCurrentUser);
-            if (mySeat) {
-              setCurrentSeatIndex(mySeat.seatIndex);
-            } else if (currentSeatIndexRef.current !== null && currentSeatIndexRef.current !== undefined) {
-              setCurrentSeatIndex(null);
-              setIsMuted(true);
-              syncLocalMicState(false, true);
-              scheduleAgoraAuthorizationRefresh();
-            }
+          if (data?.seats && Array.isArray(data.seats)) {
+            reconcileMappedSeats(data.seats, { preserveLocalMicOnSeat: true });
           }
         });
 
@@ -1827,13 +1917,13 @@ export const VoiceRoomProvider = ({ children }) => {
             setShowSeatCharm(data.showSeatCharm);
           }
           if (data?.seats && Array.isArray(data.seats)) {
-            setSeats(mapSeatsWithCurrentUser(data.seats, currentUserId));
+            reconcileMappedSeats(data.seats, { preserveLocalMicOnSeat: true });
           }
         });
         sock.on('voice_room:seats_updated', (data) => {
           if (!isCurrentRoomEvent(data)) return;
           if (data?.seats && Array.isArray(data.seats)) {
-            setSeats(mapSeatsWithCurrentUser(data.seats, currentUserId));
+            reconcileMappedSeats(data.seats, { preserveLocalMicOnSeat: true });
           }
         });
 
@@ -1941,8 +2031,20 @@ export const VoiceRoomProvider = ({ children }) => {
               person?._id,
             ].filter(Boolean).some((id) => leavingUserIds.has(String(id)))));
           }
-          if (data?.seats) {
-            setSeats(mapSeatsWithCurrentUser(data.seats, currentUserId));
+          if (data?.seats && Array.isArray(data.seats)) {
+            reconcileMappedSeats(data.seats, { preserveLocalMicOnSeat: true });
+          }
+          // Immediately suppress any lingering remote Agora audio from a departed user who is not seated.
+          const eng = agoraEngineRef.current;
+          if (eng && data?.user) {
+            const seatList = Array.isArray(data?.seats) ? data.seats : currentSeatsRef.current;
+            const stillSeated = (seatList || []).some((s) => s?.user && isSameUser(s.user, data.user));
+            if (!stillSeated) {
+              getSeatAgoraUids(data.user).forEach((remoteUid) => {
+                suppressedRemoteUidsRef.current.add(remoteUid);
+                try { eng.muteRemoteAudioStream(remoteUid, true); } catch (_) {}
+              });
+            }
           }
           setChatMessages((previous) => previous.filter((message) =>
             message.type !== 'welcome' || !(
@@ -2033,6 +2135,7 @@ export const VoiceRoomProvider = ({ children }) => {
               roomTitle: roomData.title,
               silent: true,
               resync: true,
+              supportsSpeechActivity: true,
               stealth: Boolean(latestUser?.officialPowers?.ghostSettings?.stealthEnabled),
               hideEntryAndFrame: Boolean(latestUser?.officialPowers?.ghostSettings?.hideEntryAndFrame || latestUser?.officialPowers?.ghostSettings?.stealthEnabled),
             });
@@ -2048,6 +2151,14 @@ export const VoiceRoomProvider = ({ children }) => {
           if (message.includes('seat_lock') || message.includes('Could not acquire lock') || message.includes('LockUnavailableError')) {
             console.warn('[VoiceRoom] Suppressed internal lock contention error:', message);
             return;
+          }
+          if (err?.code === 'ROOM_NOT_JOINED' || /seat already taken|seat is locked|host seat|could not update this seat/i.test(message)) {
+            if (currentSeatIndexRef.current === null || currentSeatIndexRef.current === undefined) {
+              setSeats((prev) =>
+                prev.map((s) => (s?.user?.isCurrentUser ? { ...s, user: null, isMuted: true } : s))
+              );
+              syncLocalMicState(false, true);
+            }
           }
           if (err?.message) {
             AlertService.show('Voice Room', err.message, 'warning');
@@ -2219,8 +2330,11 @@ export const VoiceRoomProvider = ({ children }) => {
     }
     const roomId = activeRoomIdRef.current || activeRoom?.id || activeRoom?.roomId;
     const sock = socketRef.current || getSocket();
-    if (!sock || !roomId) {
-      AlertService.show('Seat unavailable', 'The room connection is not ready. Please try again.', 'warning');
+    if (!sock || !sock.connected || !roomId) {
+      if (sock && !sock.connected) {
+        try { sock.connect(); } catch (_) {}
+      }
+      AlertService.show('Seat unavailable', 'Connecting to the room... Please try again in a moment.', 'warning');
       return false;
     }
     const optimisticSeatUser = {
@@ -2517,11 +2631,11 @@ export const VoiceRoomProvider = ({ children }) => {
     const engine = agoraEngineRef.current;
     agoraEngineRef.current = null;
     if (engine) {
-      try { engine.muteLocalAudioStream(true); } catch (_) {}
-      try { engine.enableLocalAudio(false); } catch (_) {}
-      try { engine.leaveChannel(); } catch (_) {}
-      try { AgoraClientService.releaseEngine(engine); } catch (_) {}
+      teardownAgoraEngine(engine);
     }
+    hasSeatSnapshotRef.current = false;
+    ghostSpeakerFirstSeenRef.current.clear();
+    suppressedRemoteUidsRef.current.clear();
     setAgoraStatus('disconnected');
     setAgoraErrorMessage(null);
 
@@ -2605,6 +2719,21 @@ export const VoiceRoomProvider = ({ children }) => {
     }
   };
   leaveRoomRef.current = leaveRoom;
+
+  useEffect(() => {
+    const cleanOnAuthEnd = () => {
+      if (activeRoomIdRef.current || agoraEngineRef.current) {
+        leaveRoomRef.current?.(currentUserRef.current, { navigateBack: false });
+      }
+    };
+    const logoutSub = DeviceEventEmitter.addListener('auth:logout', cleanOnAuthEnd);
+    const expiredSub = DeviceEventEmitter.addListener(AUTH_SESSION_EXPIRED_EVENT, cleanOnAuthEnd);
+    return () => {
+      logoutSub.remove();
+      expiredSub.remove();
+      cleanOnAuthEnd();
+    };
+  }, []);
 
   // Toggle Mute
   const toggleMic = (currentUser) => {

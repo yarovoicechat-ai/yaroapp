@@ -26,7 +26,7 @@ import IdentityDisplayId from '../../components/identity/IdentityDisplayId';
 
 const { width } = Dimensions.get('window');
 const RECENT_SEARCHES_KEY = '@yaro_recent_searches';
-const TABS = ['All', 'Users', 'Rooms'];
+const TABS = ['Users', 'Rooms'];
 const POPULAR_TAGS = ['Party 🎵', 'Music 🎶', 'Chat 💬', 'Hindi 🇮🇳', 'Gaming 🎮', 'Dosti 💕'];
 
 export default function SearchScreen() {
@@ -37,7 +37,7 @@ export default function SearchScreen() {
   const { user } = useContext(AuthContext);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState('All');
+  const [activeTab, setActiveTab] = useState('Users');
   const [loading, setLoading] = useState(false);
   const [recentSearches, setRecentSearches] = useState([]);
   const [userResults, setUserResults] = useState([]);
@@ -56,20 +56,28 @@ export default function SearchScreen() {
     })();
   }, []);
 
-  const saveRecentSearch = async (query) => {
+  const recentSearchesRef = React.useRef([]);
+
+  useEffect(() => {
+    recentSearchesRef.current = recentSearches;
+  }, [recentSearches]);
+
+  const saveRecentSearch = useCallback(async (query) => {
     const trimmed = query.trim();
     if (!trimmed) return;
     try {
+      const prev = recentSearchesRef.current || [];
       const updated = [
         trimmed,
-        ...recentSearches.filter((item) => item.toLowerCase() !== trimmed.toLowerCase()),
+        ...prev.filter((item) => item.toLowerCase() !== trimmed.toLowerCase()),
       ].slice(0, 10);
+      recentSearchesRef.current = updated;
       setRecentSearches(updated);
       await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
     } catch (e) {
       // ignore
     }
-  };
+  }, []);
 
   const clearRecentSearches = async () => {
     try {
@@ -81,8 +89,12 @@ export default function SearchScreen() {
   };
 
   const executeSearch = useCallback(
-    async (queryText) => {
+    async (queryText, targetTab) => {
       const q = (queryText !== undefined ? queryText : searchQuery).trim();
+      const resolvedTab = targetTab || activeTab;
+      const isRoomSearch = resolvedTab === 'Rooms';
+      const searchType = isRoomSearch ? 'room' : 'user';
+
       if (!q) {
         setUserResults([]);
         setRoomResults([]);
@@ -96,28 +108,41 @@ export default function SearchScreen() {
       saveRecentSearch(q);
 
       try {
-        // 1. Try unified public search (covers users by name, username, meethiId, phone, numeric ID, and active rooms)
         let usersList = [];
         let hostsList = [];
         let realRooms = [];
 
         try {
-          const publicRes = await apiPublic.get(`/public/search?q=${encodeURIComponent(q)}&limit=30`);
+          const publicRes = await apiPublic.get(
+            `/public/search?q=${encodeURIComponent(q)}&type=${searchType}&limit=30`
+          );
           if (publicRes?.data?.success && publicRes.data.data) {
-            usersList = publicRes.data.data.users || [];
-            hostsList = publicRes.data.data.hosts || [];
-            realRooms = publicRes.data.data.rooms || [];
+            usersList = isRoomSearch ? [] : (publicRes.data.data.users || []);
+            hostsList = isRoomSearch ? [] : (publicRes.data.data.hosts || []);
+            realRooms = isRoomSearch ? (publicRes.data.data.rooms || []) : [];
           }
         } catch (e) {
           console.log('Public search fallback needed:', e?.message);
         }
 
-        // If public search returned empty or had an issue, fallback to authenticated endpoints
-        if (usersList.length === 0 && hostsList.length === 0 && realRooms.length === 0) {
-          const [usersRes, hostsRes, roomsRes] = await Promise.all([
+        if (isRoomSearch) {
+          if (realRooms.length === 0) {
+            const roomsRes = await apiUtil
+              .get(`/voice-room/rooms?search=${encodeURIComponent(q)}&limit=30`)
+              .catch(() => null);
+            if (roomsRes?.data?.success) {
+              realRooms = roomsRes.data.data?.rooms || [];
+            }
+          }
+          setUserResults([]);
+          setRoomResults(realRooms);
+          return;
+        }
+
+        if (usersList.length === 0 && hostsList.length === 0) {
+          const [usersRes, hostsRes] = await Promise.all([
             apiUtil.get(`/user?search=${encodeURIComponent(q)}&limit=30`).catch(() => null),
             apiUtil.get(`/user/hosts?search=${encodeURIComponent(q)}&limit=30`).catch(() => null),
-            apiUtil.get(`/voice-room/rooms?search=${encodeURIComponent(q)}&limit=30`).catch(() => null),
           ]);
 
           if (hostsRes?.data?.success) {
@@ -128,20 +153,15 @@ export default function SearchScreen() {
             const payload = usersRes.data.data?.usersData || usersRes.data.data;
             usersList = payload?.users || (Array.isArray(payload) ? payload : []);
           }
-          if (roomsRes?.data?.success) {
-            realRooms = roomsRes.data.data?.rooms || [];
-          }
         }
 
         const userMap = new Map();
 
-        // 1. Process hosts
         hostsList.forEach((h) => {
           const key = String(h.userId || h._id || h.id);
           userMap.set(key, { ...h, isHost: true, role: 'host' });
         });
 
-        // 2. Process general users
         usersList.forEach((u) => {
           const key = String(u.userId || u._id || u.id);
           if (!userMap.has(key)) {
@@ -152,7 +172,6 @@ export default function SearchScreen() {
         const currentUserId = String(user?.userId || user?._id || user?.id || '');
         const qLower = q.toLowerCase();
 
-        // Map and rank results: exact ID or name matches appear first!
         const finalUsers = Array.from(userMap.values())
           .map((item) => {
             const itemUserId = String(item.userId || item._id || item.id || '');
@@ -167,20 +186,17 @@ export default function SearchScreen() {
             const aName = (a.name || '').toLowerCase();
             const bName = (b.name || '').toLowerCase();
 
-            // Exact ID match gets highest priority
             if (aId === q) return -1;
             if (bId === q) return 1;
-            // ID starts with query
             if (aId.startsWith(q) && !bId.startsWith(q)) return -1;
             if (!aId.startsWith(q) && bId.startsWith(q)) return 1;
-            // Exact Name match
             if (aName === qLower && bName !== qLower) return -1;
             if (bName === qLower && aName !== qLower) return 1;
             return 0;
           });
 
+        setRoomResults([]);
         setUserResults(finalUsers);
-        setRoomResults(realRooms);
       } catch (err) {
         console.log('Search query error:', err?.message);
         setUserResults([]);
@@ -189,8 +205,21 @@ export default function SearchScreen() {
         setLoading(false);
       }
     },
-    [searchQuery, user]
+    [activeTab, saveRecentSearch, searchQuery, user]
   );
+
+  const handleSelectTab = (tab) => {
+    if (tab === activeTab) return;
+    setActiveTab(tab);
+    if (tab === 'Rooms') {
+      setUserResults([]);
+    } else {
+      setRoomResults([]);
+    }
+    if (searchQuery.trim()) {
+      executeSearch(searchQuery, tab);
+    }
+  };
 
   // Live auto-search debounce as user types
   useEffect(() => {
@@ -292,7 +321,8 @@ export default function SearchScreen() {
   };
 
   const renderRoomItem = ({ item }) => {
-    const hostId = item.uniqueId || item.customDisplayId || item.displayRoomId || item.displayId || item.hostId || item.id || item.roomId;
+    const roomDisplayId = item.displayRoomId || item.customDisplayId || item.uniqueId || item.roomId || item.channelName || item.id || 'N/A';
+    const hostId = item.hostId || item.ownerId?.userId || 'N/A';
     const myId = String(user?.userId || user?._id || user?.id || '');
     const itemOwner = String(item.ownerId?._id || item.ownerId || item.hostId || '');
     const isSelf = Boolean(myId && itemOwner && myId === itemOwner);
@@ -314,7 +344,7 @@ export default function SearchScreen() {
             {item.title}
           </Text>
           <Text style={styles.roomSub} numberOfLines={1}>
-            Host: {item.hostName} (ID: {hostId}) • {item.category || 'Chat 💬'}
+            Room ID: {roomDisplayId} • Host: {item.hostName || 'Host'} ({hostId})
           </Text>
         </View>
         <View style={styles.roomBadge}>
@@ -322,60 +352,6 @@ export default function SearchScreen() {
           <Text style={styles.roomCount}>{item.onlineCount ?? 0}</Text>
         </View>
       </TouchableOpacity>
-    );
-  };
-
-  const renderAllTabContent = () => {
-    const hasRooms = roomResults.length > 0;
-    const hasUsers = userResults.length > 0;
-
-    if (!hasRooms && !hasUsers) {
-      return (
-        <EmptyStateView
-          icon="search-outline"
-          title="No Results Found"
-          subtitle={`We couldn't find anything matching "${searchQuery}". Try searching with a different name or ID.`}
-          actionText="Search Again"
-          onAction={() => setSearchQuery('')}
-        />
-      );
-    }
-
-    return (
-      <ScrollView
-        contentContainerStyle={{ padding: 16, paddingBottom: bottomPadding }}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Real Rooms Section */}
-        {hasRooms && (
-          <View style={styles.sectionWrap}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Active Voice Rooms</Text>
-              <Text style={styles.sectionCount}>{roomResults.length}</Text>
-            </View>
-            {roomResults.map((item, idx) => (
-              <View key={item.id || item.roomId || String(idx)}>
-                {renderRoomItem({ item })}
-              </View>
-            ))}
-          </View>
-        )}
-
-        {/* Users & Hosts Section */}
-        {hasUsers && (
-          <View style={styles.sectionWrap}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Users & Hosts</Text>
-              <Text style={styles.sectionCount}>{userResults.length}</Text>
-            </View>
-            {userResults.map((item, idx) => (
-              <View key={item.userId || item._id || item.id || String(idx)}>
-                {renderUserItem({ item })}
-              </View>
-            ))}
-          </View>
-        )}
-      </ScrollView>
     );
   };
 
@@ -397,12 +373,16 @@ export default function SearchScreen() {
           <Icon name="search-outline" size={18} color="#94A3B8" style={{ marginRight: 8 }} />
           <TextInput
             style={styles.textInput}
-            placeholder="Search by name, ID, or room..."
+            placeholder={
+              activeTab === 'Rooms'
+                ? 'Search room by title, host, or Room ID...'
+                : 'Search user by name, username, or ID...'
+            }
             placeholderTextColor="#94A3B8"
             value={searchQuery}
             onChangeText={setSearchQuery}
             returnKeyType="search"
-            onSubmitEditing={() => executeSearch()}
+            onSubmitEditing={() => executeSearch(searchQuery, activeTab)}
             autoFocus
           />
           {searchQuery.length > 0 && (
@@ -419,30 +399,31 @@ export default function SearchScreen() {
           )}
         </View>
 
-        <TouchableOpacity onPress={() => executeSearch()} style={styles.searchSubmitBtn}>
+        <TouchableOpacity onPress={() => executeSearch(searchQuery, activeTab)} style={styles.searchSubmitBtn}>
           <Text style={styles.searchSubmitText}>Search</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Tabs */}
+      {/* Search Mode Toggle: Users Only vs Rooms Only */}
       <View style={styles.tabsRow}>
         {TABS.map((tab) => {
           const isActive = activeTab === tab;
-          let count = 0;
-          if (hasSearched) {
-            if (tab === 'Users') count = userResults.length;
-            if (tab === 'Rooms') count = roomResults.length;
-            if (tab === 'All') count = userResults.length + roomResults.length;
-          }
+          const isRoom = tab === 'Rooms';
+          const count = isRoom ? roomResults.length : userResults.length;
           return (
             <TouchableOpacity
               key={tab}
-              style={[styles.tabBtn, isActive && styles.tabBtnActive]}
-              onPress={() => setActiveTab(tab)}
+              style={[styles.tabBtn, isActive && styles.tabBtnActive, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}
+              onPress={() => handleSelectTab(tab)}
             >
+              <Icon
+                name={isRoom ? 'mic-outline' : 'person-outline'}
+                size={15}
+                color={isActive ? '#FFFFFF' : '#64748B'}
+              />
               <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
-                {tab}
-                {hasSearched ? ` (${count})` : ''}
+                {isRoom ? 'Search Rooms' : 'Search Users'}
+                {hasSearched && isActive ? ` (${count})` : ''}
               </Text>
             </TouchableOpacity>
           );
@@ -500,8 +481,6 @@ export default function SearchScreen() {
             </View>
           </View>
         </ScrollView>
-      ) : activeTab === 'All' ? (
-        renderAllTabContent()
       ) : (
         <FlatList
           data={activeTab === 'Rooms' ? roomResults : userResults}
@@ -512,7 +491,7 @@ export default function SearchScreen() {
             <EmptyStateView
               icon="search-outline"
               title="No Results Found"
-              subtitle={`We couldn't find any ${activeTab.toLowerCase()} matching "${searchQuery}".`}
+              subtitle={`We couldn't find any ${activeTab === 'Rooms' ? 'rooms' : 'users'} matching "${searchQuery}".`}
               actionText="Search Again"
               onAction={() => setSearchQuery('')}
             />

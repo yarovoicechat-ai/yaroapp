@@ -13,6 +13,8 @@ import {
   Alert,
   RefreshControl,
   Dimensions,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -109,13 +111,18 @@ export default function FamilyScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [applyingId, setApplyingId] = useState(null);
 
-  // Create Family Modal (10,000 Diamonds)
+  // Create Family Page State
   const [createModalVisible, setCreateModalVisible] = useState(false);
   const [familyName, setFamilyName] = useState('');
   const [familyBadge, setFamilyBadge] = useState('');
   const [familyNotice, setFamilyNotice] = useState('');
-  const [selectedAvatar, setSelectedAvatar] = useState(PRESET_AVATARS[0]);
+  const [selectedAvatar, setSelectedAvatar] = useState('');
   const [creating, setCreating] = useState(false);
+
+  const userWealthLevel = Number(user?.wealthLevel || user?.level || 1);
+  const isFreeByWealth = userWealthLevel > 35;
+  const creationCost = isFreeByWealth ? 0 : 500000;
+  const isCreateFormValid = Boolean(familyName.trim() && familyBadge.trim());
 
   // Join Requests Modal (Leader / Co-Leader)
   const [requestsModalVisible, setRequestsModalVisible] = useState(false);
@@ -346,25 +353,25 @@ export default function FamilyScreen() {
     }
   };
 
-  // Create Family (Cost: 10,000 Diamonds, Sends Request to Admin)
+  // Create Family (500,000 Coins or Free for Wealth Lv.35+, then Under Admin Review)
   const handleCreateFamily = async () => {
     if (!familyName.trim()) {
-      AlertService.show('Required', 'Please enter a Clan / Family name', 'error');
+      AlertService.show('Required', 'Please enter a Family name', 'error');
       return;
     }
     if (!familyBadge.trim()) {
-      AlertService.show('Required', 'Please enter a Clan Label / Badge', 'error');
+      AlertService.show('Required', 'Please enter a Family label', 'error');
       return;
     }
 
-    const currentDiamonds = Number(user?.coins || 0);
-    if (currentDiamonds < 10000) {
+    const currentCoins = Number(user?.coins || 0);
+    if (creationCost > 0 && currentCoins < creationCost) {
       Alert.alert(
         'Insufficient Coins',
-        `Clan creation requires 10,000 Coins. Your current balance is ${currentDiamonds.toLocaleString()} Coins. Would you like to recharge?`,
+        `Creating a Family requires ${creationCost.toLocaleString()} Coins (or Wealth Level above Lv.35 for free). Your balance is ${currentCoins.toLocaleString()} Coins. Would you like to recharge?`,
         [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'Recharge 🪙', onPress: () => navigation.navigate('Wallet') },
+          { text: 'Recharge', onPress: () => navigation.navigate('Wallet') },
         ]
       );
       return;
@@ -375,21 +382,26 @@ export default function FamilyScreen() {
       const res = await apiUtil.post('/family/create', {
         name: familyName.trim(),
         badgeText: familyBadge.trim().toUpperCase(),
-        notice: familyNotice.trim() || 'Welcome to our Family! Let us conquer the leaderboards together.',
+        notice: familyNotice.trim() || 'Welcome to our Family! Let us grow together.',
         slogan: familyNotice.trim() || 'United we rise, together we conquer!',
-        avatar: selectedAvatar,
+        avatar: selectedAvatar || undefined,
       });
 
       setCreateModalVisible(false);
       setFamilyName('');
       setFamilyBadge('');
       setFamilyNotice('');
+      setSelectedAvatar('');
+
+      await loadData();
+      fetchUserProfile?.().catch?.(() => {});
+      setActiveTab('myFamily');
 
       Alert.alert(
-        'Application Submitted! 👑',
+        'Submitted for Review',
         res?.data?.message ||
-          'Your clan creation request with 10,000 Coins has been submitted to the Admin Panel. It will be activated once approved by the Admin team.',
-        [{ text: 'OK', onPress: () => { loadData(); fetchUserProfile?.().catch?.(() => {}); } }]
+          'Your family creation request is now Under Review by the Admin team. It will be activated once approved.',
+        [{ text: 'OK' }]
       );
     } catch (err) {
       AlertService.show('Creation Error', err?.response?.data?.message || err?.message || 'Failed to create family', 'error');
@@ -552,14 +564,18 @@ export default function FamilyScreen() {
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconBtn}>
             <Icon name="chevron-back" size={24} color="#FFFFFF" />
           </TouchableOpacity>
-          <Text style={styles.navTitle}>Family Guilds 👑</Text>
-          <TouchableOpacity
-            onPress={() => setCreateModalVisible(true)}
-            style={styles.createPillBtn}
-          >
-            <Icon name="add" size={16} color="#FFFFFF" />
-            <Text style={styles.createPillText}>Found Clan (10k 💎)</Text>
-          </TouchableOpacity>
+          <Text style={styles.navTitle}>Family Guilds</Text>
+          {!myFamilyData ? (
+            <TouchableOpacity
+              onPress={() => setCreateModalVisible(true)}
+              style={styles.createPillBtn}
+            >
+              <Icon name="add" size={16} color="#FFFFFF" />
+              <Text style={styles.createPillText}>Create Family</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={{ width: 38 }} />
+          )}
         </View>
 
         {/* Tab Switcher */}
@@ -624,21 +640,75 @@ export default function FamilyScreen() {
           </View>
         ) : activeTab === 'myFamily' ? (
           myFamilyData ? (
-            /* MY FAMILY VIEW */
-            <View>
-              {/* PENDING APPROVAL NOTICE BANNER */}
-              {myFamilyData.approvalStatus === 'pending' && (
-                <View style={styles.pendingAdminCard}>
-                  <MaterialCommunityIcons name="clock-alert-outline" size={28} color="#F59E0B" />
-                  <View style={{ marginLeft: 12, flex: 1 }}>
-                    <Text style={styles.pendingAdminTitle}>Clan Application Under Admin Review ⏳</Text>
-                    <Text style={styles.pendingAdminSub}>
-                      Your clan request with 10,000 Coins has been submitted. It will become active and visible in the Hall of Fame once approved by the Admin team!
-                    </Text>
+            myFamilyData.approvalStatus === 'pending' ? (
+              /* DEDICATED UNDER REVIEW STATE */
+              <View style={styles.underReviewContainer}>
+                <View style={styles.underReviewCard}>
+                  <View style={styles.underReviewIconCircle}>
+                    <MaterialCommunityIcons name="clock-check-outline" size={38} color="#F59E0B" />
+                  </View>
+                  <View style={styles.underReviewStatusPill}>
+                    <Text style={styles.underReviewStatusText}>UNDER REVIEW</Text>
+                  </View>
+                  <Text style={styles.underReviewTitle}>Family Application Under Review</Text>
+                  <Text style={styles.underReviewSubtitle}>
+                    Your family creation request has been submitted to the Admin team. Once reviewed and approved, your Family will unlock Check-ins, Family Chat, Voice Rooms, and Rankings automatically.
+                  </Text>
+
+                  <View style={styles.underReviewPreviewBox}>
+                    <Image
+                      source={{ uri: myFamilyData.avatar || PRESET_AVATARS[0] }}
+                      style={styles.underReviewAvatar}
+                    />
+                    <View style={{ flex: 1, marginLeft: 12 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <Text style={styles.underReviewClanName} numberOfLines={1}>
+                          {myFamilyData.name}
+                        </Text>
+                        <View style={styles.badgePill}>
+                          <Text style={styles.badgePillText}>
+                            {myFamilyData.badgeText || 'YARO'}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={styles.underReviewNotice} numberOfLines={3}>
+                        {myFamilyData.notice || myFamilyData.slogan || 'Pending admin verification'}
+                      </Text>
+                      <Text style={styles.underReviewMeta}>
+                        {Number(myFamilyData.diamondsPaidForCreation || 0) > 0
+                          ? `Fee Held: ${Number(myFamilyData.diamondsPaidForCreation).toLocaleString()} Coins (auto-refunded if rejected)`
+                          : 'Submitted Free (Wealth Lv.35+)'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.underReviewBtnsRow}>
+                    <TouchableOpacity
+                      onPress={onRefresh}
+                      disabled={refreshing}
+                      style={styles.underReviewRefreshBtn}
+                    >
+                      {refreshing ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <>
+                          <Icon name="refresh" size={16} color="#FFFFFF" />
+                          <Text style={styles.underReviewRefreshText}>Refresh Status</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setActiveTab('ranking')}
+                      style={styles.underReviewExploreBtn}
+                    >
+                      <Text style={styles.underReviewExploreText}>Hall of Fame</Text>
+                    </TouchableOpacity>
                   </View>
                 </View>
-              )}
-
+              </View>
+            ) : (
+            /* ACTIVE MY FAMILY VIEW */
+            <View>
               {/* Clan Hero Card */}
               <LinearGradient
                 colors={['#3B0764', '#581C87', '#6B21A8']}
@@ -999,6 +1069,7 @@ export default function FamilyScreen() {
                 </TouchableOpacity>
               </View>
             </View>
+            )
           ) : (
             /* EMPTY MY FAMILY VIEW */
             <View style={styles.emptyContainer}>
@@ -1023,7 +1094,7 @@ export default function FamilyScreen() {
                   onPress={() => setCreateModalVisible(true)}
                   style={styles.emptyCreateBtn}
                 >
-                  <Text style={styles.emptyCreateBtnText}>Found Clan (10k 💎)</Text>
+                  <Text style={styles.emptyCreateBtnText}>Create Family</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -1164,134 +1235,145 @@ export default function FamilyScreen() {
         )}
       </ScrollView>
 
-      {/* CREATE FAMILY MODAL (10,000 DIAMONDS + NICHE TIPS + ADMIN APPROVAL) */}
+      {/* CREATE FAMILY FULL-SCREEN PAGE (Clean White Layout -> Under Review) */}
       <Modal
         visible={createModalVisible}
-        transparent
+        transparent={false}
         animationType="slide"
         onRequestClose={() => setCreateModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalBox, { maxHeight: '90%' }]}>
-            <View style={styles.modalHeaderRow}>
-              <Text style={styles.modalTitle}>Establish a Sovereign Clan 👑</Text>
-              <TouchableOpacity onPress={() => setCreateModalVisible(false)}>
-                <Icon name="close" size={22} color="#94A3B8" />
-              </TouchableOpacity>
-            </View>
+        <View style={styles.createPageRoot}>
+          <StatusBar translucent={false} backgroundColor="#FFFFFF" barStyle="dark-content" />
 
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {/* Cost Indicator */}
-              <LinearGradient
-                colors={['#831843', '#BE185D']}
-                style={styles.feeBanner}
+          {/* Clean Top Bar */}
+          <View style={[styles.createPageHeader, { paddingTop: Math.max(insets.top, 10) + 6 }]}>
+            <TouchableOpacity
+              onPress={() => setCreateModalVisible(false)}
+              style={styles.createPageBackBtn}
+            >
+              <Icon name="chevron-back" size={24} color="#111827" />
+            </TouchableOpacity>
+            <Text style={styles.createPageTitle}>Create a Family</Text>
+            <View style={{ width: 36 }} />
+          </View>
+
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          >
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.createPageScroll}
+              keyboardShouldPersistTaps="handled"
+            >
+              {/* Centered Avatar Box */}
+              <TouchableOpacity
+                onPress={() => handleUploadFamilyAvatar((url) => setSelectedAvatar(url))}
+                disabled={uploadingAvatar}
+                activeOpacity={0.85}
+                style={styles.createAvatarBox}
               >
-                <YaroCoinIcon size={22} style={{ marginRight: 4 }} />
-                <View style={{ marginLeft: 8, flex: 1 }}>
-                  <Text style={styles.feeBannerTitle}>Creation Fee: 10,000 Coins</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Text style={styles.feeBannerSub}>
-                      Your balance: {(user?.coins || 0).toLocaleString()}
-                    </Text>
-                    <YaroCoinIcon size={12} />
-                  </View>
-                </View>
-              </LinearGradient>
-
-              <Text style={styles.inputLabel}>Clan Avatar (Preset or Upload)</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
-                <TouchableOpacity
-                  onPress={() => handleUploadFamilyAvatar((url) => setSelectedAvatar(url))}
-                  disabled={uploadingAvatar}
-                  style={[styles.avatarPickWrapper, { justifyContent: 'center', alignItems: 'center', backgroundColor: '#26243A' }]}
-                >
-                  {uploadingAvatar ? (
-                    <ActivityIndicator size="small" color="#A855F7" />
-                  ) : (
-                    <Icon name="camera-outline" size={22} color="#C084FC" />
-                  )}
-                </TouchableOpacity>
-                {PRESET_AVATARS.map((url, i) => (
-                  <TouchableOpacity
-                    key={i}
-                    onPress={() => setSelectedAvatar(url)}
-                    style={[
-                      styles.avatarPickWrapper,
-                      selectedAvatar === url && styles.avatarPickSelected,
-                    ]}
-                  >
-                    <Image source={{ uri: url }} style={styles.avatarPickImg} />
-                  </TouchableOpacity>
-                ))}
-                {selectedAvatar && !PRESET_AVATARS.includes(selectedAvatar) && (
-                  <TouchableOpacity
-                    onPress={() => setSelectedAvatar(selectedAvatar)}
-                    style={[styles.avatarPickWrapper, styles.avatarPickSelected]}
-                  >
-                    <Image source={{ uri: selectedAvatar }} style={styles.avatarPickImg} />
-                  </TouchableOpacity>
+                {uploadingAvatar ? (
+                  <ActivityIndicator size="small" color="#6B7280" />
+                ) : selectedAvatar ? (
+                  <>
+                    <Image source={{ uri: selectedAvatar }} style={styles.createAvatarPreview} />
+                    <View style={styles.createAvatarEditBadge}>
+                      <Icon name="camera" size={14} color="#FFFFFF" />
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <Icon name="camera" size={34} color="#1F2937" />
+                    <Text style={styles.createAvatarLabel}>Add Family Avatar</Text>
+                  </>
                 )}
-              </ScrollView>
+              </TouchableOpacity>
 
-              <Text style={styles.inputLabel}>Clan Name *</Text>
-              <TextInput
-                style={styles.modalInput}
-                placeholder="e.g. Royal Emperors"
-                placeholderTextColor="#64748B"
-                value={familyName}
-                onChangeText={setFamilyName}
-              />
-
-              <Text style={styles.inputLabel}>Clan Label / Badge (Max 6 chars) *</Text>
-              <TextInput
-                style={styles.modalInput}
-                placeholder="e.g. ROYAL"
-                placeholderTextColor="#64748B"
-                maxLength={6}
-                value={familyBadge}
-                onChangeText={setFamilyBadge}
-              />
-
-              <Text style={styles.inputLabel}>Clan Announcements / Rules *</Text>
-              <TextInput
-                style={[styles.modalInput, { height: 75, textAlignVertical: 'top' }]}
-                placeholder="Official clan announcements, vision, and entry requirements..."
-                placeholderTextColor="#64748B"
-                multiline
-                value={familyNotice}
-                onChangeText={setFamilyNotice}
-              />
-
-              {/* NICHE TIPS / IMPORTANT RULES */}
-              <View style={styles.nicheTipsBox}>
-                <Text style={styles.nicheTipsHeading}>📌 Clan Creation Guidelines & Tips:</Text>
-                <Text style={styles.nicheTipItem}>
-                  • <Text style={{ fontWeight: '700', color: '#FBBF24' }}>10,000 Coins</Text> will be deducted upon submission.
-                </Text>
-                <Text style={styles.nicheTipItem}>
-                  • Your request will be sent to the <Text style={{ fontWeight: '700', color: '#A855F7' }}>Admin Panel for Approval</Text>. The clan will be active once approved.
-                </Text>
-                <Text style={styles.nicheTipItem}>
-                  • Clanning starts at <Text style={{ fontWeight: '700', color: '#CBD5E1' }}>Level 1 (Bronze)</Text> with 20 members limit and upgrades up to Level 4 (Diamond) via check-ins and gifting.
-                </Text>
-                <Text style={styles.nicheTipItem}>
-                  • Clan names and badges must be respectful and strictly follow community guidelines.
-                </Text>
+              {/* Family Name */}
+              <Text style={styles.createFieldTitle}>Family Name</Text>
+              <View style={styles.createInputBox}>
+                <TextInput
+                  style={styles.createInputField}
+                  placeholder="Name your family"
+                  placeholderTextColor="#9CA3AF"
+                  maxLength={8}
+                  value={familyName}
+                  onChangeText={setFamilyName}
+                />
+                <Text style={styles.createCounterText}>{familyName.length}/8</Text>
               </View>
 
+              {/* Family Label */}
+              <Text style={styles.createFieldTitle}>Family Label</Text>
+              <Text style={styles.createFieldHelper}>
+                A label is a short name for your family; it will be shown in family rooms and on family members.
+              </Text>
+              <View style={styles.createInputBox}>
+                <TextInput
+                  style={styles.createInputField}
+                  placeholder="Tag your family"
+                  placeholderTextColor="#9CA3AF"
+                  maxLength={8}
+                  value={familyBadge}
+                  onChangeText={setFamilyBadge}
+                />
+                <Text style={styles.createCounterText}>{familyBadge.length}/8</Text>
+              </View>
+
+              {/* Family Announcement */}
+              <Text style={styles.createFieldTitle}>Family Announcement</Text>
+              <View style={styles.createTextAreaBox}>
+                <TextInput
+                  style={styles.createTextAreaField}
+                  placeholder="Write an announcement for your family"
+                  placeholderTextColor="#9CA3AF"
+                  multiline
+                  maxLength={500}
+                  value={familyNotice}
+                  onChangeText={setFamilyNotice}
+                />
+                <Text style={styles.createAreaCounterText}>{familyNotice.length}/500</Text>
+              </View>
+
+              {/* Orange Tips Block */}
+              <View style={styles.createTipsBox}>
+                <Text style={styles.createTipsHeading}>Tips:</Text>
+                <Text style={styles.createTipLine}>
+                  1. Leader can get rewards when your Family meets certain conditions in monthly ranking. (settled monthly)
+                </Text>
+                <Text style={styles.createTipLine}>
+                  2. There is a limit on how many times you can change your family's avatar, name and label, so choose wisely.
+                </Text>
+                <Text style={styles.createTipLine}>
+                  3. You can create a family for free if your wealth level is greater than Lv.35.
+                </Text>
+              </View>
+            </ScrollView>
+
+            {/* Bottom Submit Pill */}
+            <View style={[styles.createBottomBar, { paddingBottom: Math.max(insets.bottom, 16) }]}>
               <TouchableOpacity
                 onPress={handleCreateFamily}
-                disabled={creating}
-                style={styles.submitModalBtn}
+                disabled={creating || !isCreateFormValid}
+                activeOpacity={0.85}
+                style={[
+                  styles.createBottomPillBtn,
+                  (!isCreateFormValid || creating) && styles.createBottomPillBtnDisabled,
+                ]}
               >
                 {creating ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.submitModalBtnText}>Submit to Admin (10,000 💎) 👑</Text>
+                  <Text style={styles.createBottomPillText}>
+                    {isFreeByWealth
+                      ? `Create for Free (Lv.${userWealthLevel})`
+                      : `Create with ${creationCost} Coins`}
+                  </Text>
                 )}
               </TouchableOpacity>
-            </ScrollView>
-          </View>
+            </View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
 
@@ -2647,5 +2729,274 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: '#FFFFFF',
+  },
+  createPageRoot: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+  },
+  createPageHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingBottom: 12,
+    backgroundColor: '#FFFFFF',
+  },
+  createPageBackBtn: {
+    width: 36,
+    height: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  createPageTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  createPageScroll: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 24,
+  },
+  createAvatarBox: {
+    width: 112,
+    height: 112,
+    borderRadius: 14,
+    backgroundColor: '#F3F4F6',
+    alignSelf: 'center',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 24,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  createAvatarPreview: {
+    width: '100%',
+    height: '100%',
+  },
+  createAvatarEditBadge: {
+    position: 'absolute',
+    bottom: 6,
+    right: 6,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(17, 24, 39, 0.72)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  createAvatarLabel: {
+    marginTop: 6,
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#4B5563',
+  },
+  createFieldTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#111827',
+    marginBottom: 8,
+  },
+  createFieldHelper: {
+    fontSize: 12,
+    color: '#4B5563',
+    lineHeight: 17,
+    marginBottom: 8,
+    marginTop: -2,
+  },
+  createInputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F3F4F6',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    height: 46,
+    marginBottom: 18,
+  },
+  createInputField: {
+    flex: 1,
+    fontSize: 14,
+    color: '#111827',
+    paddingVertical: 0,
+  },
+  createCounterText: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginLeft: 8,
+  },
+  createTextAreaBox: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 10,
+    minHeight: 112,
+    marginBottom: 20,
+  },
+  createTextAreaField: {
+    flex: 1,
+    fontSize: 14,
+    color: '#111827',
+    textAlignVertical: 'top',
+    minHeight: 72,
+    paddingVertical: 0,
+  },
+  createAreaCounterText: {
+    fontSize: 12,
+    color: '#6B7280',
+    textAlign: 'right',
+    marginTop: 4,
+  },
+  createTipsBox: {
+    marginBottom: 12,
+  },
+  createTipsHeading: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#D97706',
+    marginBottom: 4,
+  },
+  createTipLine: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: '#D97706',
+    marginBottom: 2,
+  },
+  createBottomBar: {
+    paddingHorizontal: 24,
+    paddingTop: 10,
+    backgroundColor: '#FFFFFF',
+  },
+  createBottomPillBtn: {
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#7C3AED',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  createBottomPillBtnDisabled: {
+    backgroundColor: '#D1D5DB',
+  },
+  createBottomPillText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  underReviewContainer: {
+    paddingTop: 8,
+  },
+  underReviewCard: {
+    backgroundColor: '#1E1B33',
+    borderRadius: 22,
+    padding: 20,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.35)',
+  },
+  underReviewIconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  underReviewStatusPill: {
+    backgroundColor: 'rgba(245, 158, 11, 0.18)',
+    borderColor: '#F59E0B',
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginBottom: 10,
+  },
+  underReviewStatusText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FBBF24',
+    letterSpacing: 0.8,
+  },
+  underReviewTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    textAlign: 'center',
+  },
+  underReviewSubtitle: {
+    fontSize: 13,
+    color: '#CBD5E1',
+    textAlign: 'center',
+    lineHeight: 19,
+    marginTop: 8,
+    marginBottom: 18,
+  },
+  underReviewPreviewBox: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#26243A',
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 18,
+  },
+  underReviewAvatar: {
+    width: 58,
+    height: 58,
+    borderRadius: 14,
+    backgroundColor: '#374151',
+  },
+  underReviewClanName: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    flexShrink: 1,
+  },
+  underReviewNotice: {
+    fontSize: 12,
+    color: '#94A3B8',
+    marginTop: 4,
+    lineHeight: 16,
+  },
+  underReviewMeta: {
+    fontSize: 11,
+    color: '#FBBF24',
+    marginTop: 6,
+    fontWeight: '600',
+  },
+  underReviewBtnsRow: {
+    width: '100%',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  underReviewRefreshBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#7C3AED',
+  },
+  underReviewRefreshText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  underReviewExploreBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#2D2946',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  underReviewExploreText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#E2E8F0',
   },
 });

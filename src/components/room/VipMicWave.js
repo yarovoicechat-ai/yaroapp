@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { View, StyleSheet, Animated } from 'react-native';
 
-const DEFAULT_WAVE_COLORS = ['#10B981', '#06B6D4', '#3B82F6'];
+const DEFAULT_WAVE_COLORS = ['#FFFFFF', '#FFFFFF', '#FFFFFF'];
 
 export default function VipMicWave({
   state = 'IDLE', // 'IDLE' | 'SPEAKING' | 'MUTED' | 'DISCONNECTED'
@@ -83,7 +83,7 @@ export default function VipMicWave({
   }, [state, intensity, pulse1, opacity1, pulse2, opacity2, pulse3, opacity3]);
 
   const activeColors = Array.isArray(waveColors) && waveColors.length > 0 ? waveColors : DEFAULT_WAVE_COLORS;
-  const primaryColor = activeColors[0] || '#10B981';
+  const primaryColor = activeColors[0] || '#FFFFFF';
   const secondaryColor = activeColors[1] || primaryColor;
   const tertiaryColor = activeColors[2] || secondaryColor;
 

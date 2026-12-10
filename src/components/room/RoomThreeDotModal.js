@@ -14,6 +14,7 @@ export default function RoomThreeDotModal({
   onClose,
   canModerate = true,
   isRoomOwner = false,
+  canAssignRoomAdmin = false,
   onReportRoom,
   onOpenSeatSettings,
   onLockSeats,
@@ -294,6 +295,15 @@ export default function RoomThreeDotModal({
       iconColor: '#EC4899',
       onPress: onRemoveSeat,
     },
+    ...(canAssignRoomAdmin && onOpenAdminSettings ? [
+      {
+        id: 'admin',
+        label: 'Admin',
+        icon: 'account-star-outline',
+        iconColor: '#06B6D4',
+        onPress: onOpenAdminSettings,
+      },
+    ] : []),
   ];
 
   const toolItems = isRoomOwner

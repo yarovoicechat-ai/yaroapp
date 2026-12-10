@@ -8,7 +8,7 @@ import VipMicWave from './VipMicWave';
 import IdentityDisplayName from '../identity/IdentityDisplayName';
 import AvatarWithFrame from '../AvatarWithFrame';
 import SvgaView from '../SvgaView';
-import { DEFAULT_SEAT_IMAGE, LOCK_SEAT_IMAGE, getDefaultSeatMicImage, getDefaultSeatLockImage } from '../../utils/cosmeticResolver';
+import { DEFAULT_SEAT_IMAGE, LOCK_SEAT_IMAGE, getDefaultSeatMicImage, getDefaultSeatLockImage, resolveSeatMicWaveColors } from '../../utils/cosmeticResolver';
 import { useVoiceRoomSpeaking } from '../../context/VoiceRoomSpeakingContext';
 
 const { width } = Dimensions.get('window');
@@ -106,7 +106,7 @@ function VoiceRoomSeatGrid({
                   <View style={styles.occupiedSeatWrapper}>
                     <VipMicWave
                       state={seat.isMuted ? 'MUTED' : ((seat.isSpeaking || speakingSeatIndices?.has?.(seat.seatIndex) || speakingSeatIndices?.has?.(Number(seat.seatIndex)) || speakingSeatIndices?.has?.(String(seat.seatIndex))) ? 'SPEAKING' : 'IDLE')}
-                      waveColors={isHostSeat ? ['#F59E0B', '#FBBF24', '#D97706'] : ['#EC4899', '#F472B6', '#DB2777']}
+                      waveColors={typeof resolveSeatMicWaveColors === 'function' ? resolveSeatMicWaveColors(seat.user) : ['#FFFFFF', '#FFFFFF', '#FFFFFF']}
                       intensity={1.15}
                       size={62}
                     >
@@ -233,7 +233,7 @@ function VoiceRoomSeatGrid({
                     <View style={styles.occupiedSeatWrapper}>
                       <VipMicWave
                         state={seat.isMuted ? 'MUTED' : ((seat.isSpeaking || speakingSeatIndices?.has?.(seat.seatIndex) || speakingSeatIndices?.has?.(Number(seat.seatIndex)) || speakingSeatIndices?.has?.(String(seat.seatIndex))) ? 'SPEAKING' : 'IDLE')}
-                        waveColors={activeSeatSkin?.ringColors || ['#10B981', '#06B6D4', '#3B82F6']}
+                        waveColors={typeof resolveSeatMicWaveColors === 'function' ? resolveSeatMicWaveColors(seat.user) : ['#FFFFFF', '#FFFFFF', '#FFFFFF']}
                         intensity={1.1}
                         size={circleSize}
                       >

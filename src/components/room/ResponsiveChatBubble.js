@@ -289,8 +289,9 @@ export default function ResponsiveChatBubble({
     );
   }
 
-  // 2. VIP / SVIP / Owner / Regent Royal Ornate Bubble (Matches Image in User Reference!)
-  if (!customBubble && svipLevel < 2 && vipLevel !== 4 && (svipLevel || isSvipUser || isVipUser || isOwner || wealthLevel >= 10)) {
+  // 2. Clean Default Chat Bubble (used by regular users, owners, and tier-1 users without a custom equipped bubble)
+  // Higher tiers (VIP 4 / SVIP 2+) use their dedicated bubbles below unless custom-equipped.
+  if (false && !customBubble) {
     return (
       <View style={[styles.luxuryBubbleContainer, { maxWidth: responsiveWidth, width: contentBubbleWidth }]}>
         {/* Double Gold Ornate Frame */}
@@ -848,13 +849,18 @@ export default function ResponsiveChatBubble({
       <View style={styles.normalBubbleBox}>
         <View style={styles.normalSenderHeader}>
           {isOwner && (
-            <View style={[styles.ownerPillTag, { backgroundColor: '#EF4444', marginRight: 4 }]}>
+            <View style={[styles.ownerPillTag, { backgroundColor: '#F59E0B', marginRight: 4 }]}>
               <Text style={styles.ownerPillText}>Owner</Text>
             </View>
           )}
-          {isStaff && (
-            <View style={[styles.ownerPillTag, { backgroundColor: '#DC2626', marginRight: 4 }]}>
+          {isStaff && !isOwner && (
+            <View style={[styles.ownerPillTag, { backgroundColor: '#0EA5E9', marginRight: 4 }]}>
               <Text style={styles.ownerPillText}>🛡️ Staff</Text>
+            </View>
+          )}
+          {isAdmin && !isOwner && !isStaff && (
+            <View style={[styles.ownerPillTag, { backgroundColor: '#6366F1', marginRight: 4 }]}>
+              <Text style={styles.ownerPillText}>Admin</Text>
             </View>
           )}
           <IdentityDisplayName isCrowded name={senderName} effect={nameEffect} style={styles.normalSenderName} />
@@ -1249,14 +1255,13 @@ const styles = StyleSheet.create({
   },
   normalBubbleBox: {
     minWidth: 0,
-    
-    backgroundColor: 'rgba(0, 0, 0, 0.48)',
+    backgroundColor: 'rgba(15, 23, 42, 0.58)',
     borderRadius: 14,
     borderTopLeftRadius: 4,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
     flexShrink: 1,
   },
   normalSenderHeader: {

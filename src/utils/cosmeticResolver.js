@@ -362,10 +362,10 @@ export const DEFAULT_SEAT_SKIN = {
   imageUrl: DEFAULT_SEAT_IMAGE,
   image: DEFAULT_SEAT_IMAGE,
   icon: 'microphone',
-  previewColor: '#4B5563',
-  borderColor: 'rgba(75, 85, 99, 0.85)',
-  bgColor: 'rgba(75, 85, 99, 0.20)',
-  ringColors: ['#4B5563', '#9CA3AF'],
+  previewColor: '#FFFFFF',
+  borderColor: 'rgba(255, 255, 255, 0.75)',
+  bgColor: 'rgba(255, 255, 255, 0.14)',
+  ringColors: ['#FFFFFF', '#FFFFFF', '#FFFFFF'],
   desc: 'Default Yaro room seat microphone skin',
   isPreset: true,
   isFree: true,
@@ -494,3 +494,22 @@ export const resolveSeatSkin = (room, currentSeatSkin = null) =>
   normalizeSeatSkin(currentSeatSkin || room?.seatSkinAsset) ||
   (room?.seatSkinId ? normalizeSeatSkin({ id: room.seatSkinId, name: room.seatSkinId }) : null) ||
   DEFAULT_SEAT_SKIN;
+
+export const DEFAULT_MIC_WAVE_COLORS = ['#FFFFFF', '#FFFFFF', '#FFFFFF'];
+
+export const resolveSeatMicWaveColors = (seatUser = null) => {
+  const waveAsset = seatUser?.equippedMicWave || seatUser?.effectiveIdentity?.micWave || null;
+  if (waveAsset && typeof waveAsset === 'object') {
+    const colors = Array.isArray(waveAsset.waveColors)
+      ? waveAsset.waveColors.filter((c) => typeof c === 'string' && c.trim())
+      : [];
+    if (colors.length > 0 && waveAsset.enabled !== false) {
+      return colors;
+    }
+    const single = waveAsset.previewColor || waveAsset.color || waveAsset.metadata?.previewColor;
+    if (typeof single === 'string' && single.trim() && !/default|none/i.test(String(waveAsset.name || ''))) {
+      return [single.trim(), single.trim(), single.trim()];
+    }
+  }
+  return DEFAULT_MIC_WAVE_COLORS;
+};

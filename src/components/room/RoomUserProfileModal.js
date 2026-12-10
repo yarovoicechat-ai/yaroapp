@@ -63,6 +63,13 @@ export default function RoomUserProfileModal({
   isRoomOwner = false,
   isGlobalRoomManager = false,
   canAssignRoomAdmin = false,
+  canOfficialModerate = false,
+  canAssignCoHost = false,
+  canOfficialMute = false,
+  canOfficialChatBan = false,
+  canOfficialKick = false,
+  canOfficialLock = false,
+  onAssignCoHost,
   roomOwnerId,
   admins = [],
   seats = [],
@@ -222,10 +229,11 @@ export default function RoomUserProfileModal({
 
   const hasOfficialBanUserPower = Boolean(
     canBanUser ||
-    authUser?.officialPowers?.isFullPower ||
-    authUser?.officialPowers?.canBanUser ||
-    authUser?.officialPowers?.canKickAnyUser ||
-    authUser?.officialPowers?.canMuteAnyUser ||
+    canOfficialModerate ||
+    canOfficialMute ||
+    canOfficialChatBan ||
+    canOfficialKick ||
+    canOfficialLock ||
     isGlobalRoomManager
   );
   const hasOfficialAssignAdminPower = Boolean(
@@ -235,8 +243,18 @@ export default function RoomUserProfileModal({
     authUser?.officialPowers?.isFullPower ||
     (authUser?.officialPowers?.roomScope !== 'selected' && authUser?.officialPowers?.canAssignRoomAdmin)
   );
-  // canModerate is true when current user is room owner, host, or admin, and NOT viewing themselves
-  const canModerate = !isSelf && (isRoomOwner || isHostOrAdmin || isGlobalRoomManager || hasOfficialBanUserPower || hasOfficialAssignAdminPower);
+  const hasOfficialModOverride = Boolean(
+    isGlobalRoomManager ||
+    canOfficialModerate ||
+    canOfficialMute ||
+    canOfficialChatBan ||
+    canOfficialKick ||
+    canOfficialLock ||
+    canAssignRoomAdmin
+  );
+  const allowDestructiveAgainstTarget = Boolean(!isTargetOwner || hasOfficialModOverride);
+  // canModerate is true when current user is room owner, host, admin, or official power holder, and NOT viewing themselves
+  const canModerate = !isSelf && (isRoomOwner || isHostOrAdmin || isGlobalRoomManager || hasOfficialBanUserPower || hasOfficialAssignAdminPower || canAssignCoHost);
 
   return (
     <Modal
@@ -719,83 +737,116 @@ export default function RoomUserProfileModal({
                 {/* Moderation Grid matching Screenshot 3 */}
                 <View style={styles.moderationGrid}>
                   {/* Row 1: Lock | Mute | Ban Chat | Kick */}
-                  <View style={styles.moderationRow}>
-                    {/* Lock */}
-                    <TouchableOpacity
-                      style={styles.moderationItem}
-                      onPress={() => targetSeat && onToggleSeatLock && onToggleSeatLock(targetSeat.seatIndex)}
-                      activeOpacity={0.7}
-                    >
-                      <MaterialCommunityIcons
-                        name={targetSeat?.isLocked ? 'lock' : 'lock-outline'}
-                        size={28}
-                        color="#64748B"
-                      />
-                      <Text style={styles.moderationLabel}>
-                        {targetSeat?.isLocked ? 'Unlock' : 'Lock'}
-                      </Text>
-                    </TouchableOpacity>
+                  {allowDestructiveAgainstTarget && (
+                    <View style={styles.moderationRow}>
+                      {/* Lock */}
+                      {(isRoomOwner || isHostOrAdmin || isGlobalRoomManager || canOfficialLock) && (
+                        <TouchableOpacity
+                          style={styles.moderationItem}
+                          onPress={() => targetSeat && onToggleSeatLock && onToggleSeatLock(targetSeat.seatIndex)}
+                          activeOpacity={0.7}
+                        >
+                          <MaterialCommunityIcons
+                            name={targetSeat?.isLocked ? 'lock' : 'lock-outline'}
+                            size={28}
+                            color="#64748B"
+                          />
+                          <Text style={styles.moderationLabel}>
+                            {targetSeat?.isLocked ? 'Unlock' : 'Lock'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
 
-                    {/* Mute */}
-                    <TouchableOpacity
-                      style={styles.moderationItem}
-                      onPress={() => onMuteSeat && onMuteSeat(user)}
-                      activeOpacity={0.7}
-                    >
-                      <MaterialCommunityIcons
-                        name={isTargetMuted ? 'microphone' : 'microphone-off'}
-                        size={28}
-                        color="#64748B"
-                      />
-                      <Text style={styles.moderationLabel}>
-                        {isTargetMuted ? 'Unmute' : 'Mute'}
-                      </Text>
-                    </TouchableOpacity>
+                      {/* Mute */}
+                      {(isRoomOwner || isHostOrAdmin || isGlobalRoomManager || canOfficialMute) && (
+                        <TouchableOpacity
+                          style={styles.moderationItem}
+                          onPress={() => onMuteSeat && onMuteSeat(user)}
+                          activeOpacity={0.7}
+                        >
+                          <MaterialCommunityIcons
+                            name={isTargetMuted ? 'microphone' : 'microphone-off'}
+                            size={28}
+                            color="#64748B"
+                          />
+                          <Text style={styles.moderationLabel}>
+                            {isTargetMuted ? 'Unmute' : 'Mute'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
 
-                    {/* Ban Chat */}
-                    <TouchableOpacity
-                      style={styles.moderationItem}
-                      onPress={() => onBanChat && onBanChat(user)}
-                      activeOpacity={0.7}
-                    >
-                      <MaterialCommunityIcons
-                        name={isTargetChatBanned ? 'comment-text-outline' : 'comment-off-outline'}
-                        size={28}
-                        color="#64748B"
-                      />
-                      <Text style={styles.moderationLabel}>
-                        {isTargetChatBanned ? 'Unban Chat' : 'Ban Chat'}
-                      </Text>
-                    </TouchableOpacity>
+                      {/* Ban Chat */}
+                      {(isRoomOwner || isHostOrAdmin || isGlobalRoomManager || canOfficialChatBan || canOfficialMute) && (
+                        <TouchableOpacity
+                          style={styles.moderationItem}
+                          onPress={() => onBanChat && onBanChat(user)}
+                          activeOpacity={0.7}
+                        >
+                          <MaterialCommunityIcons
+                            name={isTargetChatBanned ? 'comment-text-outline' : 'comment-off-outline'}
+                            size={28}
+                            color="#64748B"
+                          />
+                          <Text style={styles.moderationLabel}>
+                            {isTargetChatBanned ? 'Unban Chat' : 'Ban Chat'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
 
-                    {/* Kick */}
-                    <TouchableOpacity
-                      style={styles.moderationItem}
-                      onPress={() => {
-                        onClose();
-                        onKickUser && onKickUser(user);
-                      }}
-                      activeOpacity={0.7}
-                    >
-                      <MaterialCommunityIcons name="logout-variant" size={28} color="#64748B" />
-                      <Text style={styles.moderationLabel}>Kick</Text>
-                    </TouchableOpacity>
-                  </View>
+                      {/* Kick */}
+                      {(isRoomOwner || isHostOrAdmin || isGlobalRoomManager || canOfficialKick) && (
+                        <TouchableOpacity
+                          style={styles.moderationItem}
+                          onPress={() => {
+                            onClose();
+                            onKickUser && onKickUser(user);
+                          }}
+                          activeOpacity={0.7}
+                        >
+                          <MaterialCommunityIcons name="logout-variant" size={28} color="#64748B" />
+                          <Text style={styles.moderationLabel}>Kick</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  )}
 
-                  {/* Row 2: Remove | Group | Remove Admin / Make Admin */}
+                  {/* Row 2: Remove | Co-Host | Fan Club | Admin */}
                   <View style={styles.moderationRow}>
                     {/* Remove from seat */}
-                    <TouchableOpacity
-                      style={styles.moderationItem}
-                      onPress={() => {
-                        onClose();
-                        onRemoveFromSeat && onRemoveFromSeat(user);
-                      }}
-                      activeOpacity={0.7}
-                    >
-                      <MaterialCommunityIcons name="seat-passenger" size={28} color="#64748B" />
-                      <Text style={styles.moderationLabel}>Remove</Text>
-                    </TouchableOpacity>
+                    {allowDestructiveAgainstTarget && (isRoomOwner || isHostOrAdmin || isGlobalRoomManager || canOfficialKick) && (
+                      <TouchableOpacity
+                        style={styles.moderationItem}
+                        onPress={() => {
+                          onClose();
+                          onRemoveFromSeat && onRemoveFromSeat(user);
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <MaterialCommunityIcons name="seat-passenger" size={28} color="#64748B" />
+                        <Text style={styles.moderationLabel}>Remove</Text>
+                      </TouchableOpacity>
+                    )}
+
+                    {/* Co-Host Seat Assign / Remove */}
+                    {(canAssignCoHost || isRoomOwner || isGlobalRoomManager) && onAssignCoHost && (
+                      <TouchableOpacity
+                        style={styles.moderationItem}
+                        onPress={() => {
+                          onClose();
+                          onAssignCoHost(user);
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <MaterialCommunityIcons
+                          name={targetSeat?.seatIndex === 1 ? 'account-heart' : 'account-heart-outline'}
+                          size={28}
+                          color="#EC4899"
+                        />
+                        <Text style={styles.moderationLabel}>
+                          {targetSeat?.seatIndex === 1 ? 'Off Co-Host' : 'Co-Host'}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
 
                     {/* Fan Club */}
                     <TouchableOpacity

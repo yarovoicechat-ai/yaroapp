@@ -1,5 +1,5 @@
 import { getRoomSeatConfig } from '../utils/roomSeats';
-import { resolveRoomMicMute } from '../utils/roomMicState';
+import { resolveRoomMicMute, getAgoraAudioSyncPlan } from '../utils/roomMicState';
 import { mergeCanonicalUser } from '../utils/cosmeticResolver';
 import { evaluateRoomInactivity } from '../utils/roomInactivity';
 import { AUTH_SESSION_EXPIRED_EVENT } from '../utils/authSession';
@@ -118,6 +118,7 @@ export const VoiceRoomProvider = ({ children }) => {
   const [currentSeatIndex, setCurrentSeatIndex] = useState(null);
   const [isOwner, setIsOwner] = useState(false);
   const [isGlobalRoomManager, setIsGlobalRoomManager] = useState(false);
+  const [roomOfficialPowers, setRoomOfficialPowers] = useState(null);
   const [admins, setAdmins] = useState([]);
   const [bannedChatUsers, setBannedChatUsers] = useState([]);
   const [mutedUsers, setMutedUsers] = useState([]);
@@ -238,7 +239,9 @@ export const VoiceRoomProvider = ({ children }) => {
   const isMutedRef = useRef(isMuted);
   isMutedRef.current = isMuted;
   const desiredLocalAudioRef = useRef({ isOnSeat: false, isMuted: true });
-  const roomModerationRef = useRef({ mutedUsers: [], isGlobalRoomManager: false });
+  const roomModerationRef = useRef({ mutedUsers: [], isGlobalRoomManager: false, officialPowers: null });
+  const roomOfficialPowersRef = useRef(null);
+  roomOfficialPowersRef.current = roomOfficialPowers;
   const musicSwitchTimerRef = useRef(null);
   const musicSwitchRequestRef = useRef(0);
   const musicLoadTimeoutRef = useRef(null);
@@ -464,33 +467,43 @@ export const VoiceRoomProvider = ({ children }) => {
 
   const syncLocalMicState = (isOnSeat, shouldMute) => {
     const engine = agoraEngineRef.current;
-    const normalizedMute = Boolean(shouldMute);
-    desiredLocalAudioRef.current = { isOnSeat: Boolean(isOnSeat), isMuted: normalizedMute };
-    isMutedRef.current = normalizedMute;
-    const canPublishMic = Boolean(isOnSeat && !normalizedMute);
     const isMusicActive = musicIntentRef.current === 'playing';
-    const canPublishMixing = Boolean(isOnSeat && isMusicActive);
-    const shouldKeepLocalStreamAlive = canPublishMic || canPublishMixing;
-    const role = isOnSeat
+    const plan = getAgoraAudioSyncPlan({
+      isOnSeat,
+      isMuted: shouldMute,
+      isMusicActive,
+      micVolume: micVolume || 100,
+      musicVolume: musicVolumeRef.current,
+    });
+    desiredLocalAudioRef.current = { isOnSeat: plan.isOnSeat, isMuted: plan.isMuted };
+    isMutedRef.current = plan.isMuted;
+    const role = plan.isOnSeat
       ? ClientRoleType.ClientRoleBroadcaster
       : ClientRoleType.ClientRoleAudience;
     if (engine) {
       try {
         engine.setClientRole(role);
-        engine.enableLocalAudio(Boolean(canPublishMic));
-        try { engine.muteRecordingSignal?.(!canPublishMic); } catch (_) {}
-        engine.adjustRecordingSignalVolume(canPublishMic ? (micVolume || 100) : 0);
-        engine.muteLocalAudioStream(!shouldKeepLocalStreamAlive);
         engine.updateChannelMediaOptions({
           clientRoleType: role,
-          publishMicrophoneTrack: canPublishMic,
+          publishMicrophoneTrack: plan.publishMicrophoneTrack,
           autoSubscribeAudio: true,
         });
-        const selectedVol = Math.max(0, Math.min(500, Number(musicVolumeRef.current) || 0));
-        const safeMusicVol = Math.max(0, Math.min(100, Math.round(selectedVol > 100 ? 100 : selectedVol)));
-        engine.adjustAudioMixingPublishVolume(canPublishMixing ? safeMusicVol : 0);
-        engine.adjustAudioMixingPlayoutVolume(safeMusicVol);
-        if (canPublishMixing) {
+        if (plan.canPublishMic) {
+          engine.enableLocalAudio(true);
+          try { engine.muteRecordingSignal?.(false); } catch (_) {}
+          engine.adjustRecordingSignalVolume(plan.recordingSignalVolume);
+          engine.muteLocalAudioStream(false);
+        } else {
+          try { engine.muteRecordingSignal?.(true); } catch (_) {}
+          engine.adjustRecordingSignalVolume(0);
+          engine.muteLocalAudioStream(plan.muteLocalAudioStream);
+          if (!plan.canPublishMixing) {
+            try { engine.enableLocalAudio(false); } catch (_) {}
+          }
+        }
+        engine.adjustAudioMixingPublishVolume(plan.audioMixingPublishVolume);
+        engine.adjustAudioMixingPlayoutVolume(plan.audioMixingPlayoutVolume);
+        if (plan.canPublishMixing) {
           try { engine.resumeAudioMixing(); } catch (_) {}
         }
       } catch (agoraErr) {
@@ -611,8 +624,16 @@ export const VoiceRoomProvider = ({ children }) => {
       const { engine } = AgoraClientService.prepareEngineForAppId(appId, createAgoraRtcEngine);
       agoraEngineRef.current = engine;
       engine.initialize({ appId });
+      const initPlan = getAgoraAudioSyncPlan({
+        isOnSeat: desiredLocalAudioRef.current.isOnSeat,
+        isMuted: desiredLocalAudioRef.current.isMuted,
+        isMusicActive: musicIntentRef.current === 'playing',
+        micVolume: micVolume || 100,
+        musicVolume: musicVolumeRef.current,
+      });
       engine.enableAudio();
-      engine.enableLocalAudio(Boolean(desiredLocalAudioRef.current.isOnSeat && !desiredLocalAudioRef.current.isMuted));
+      engine.enableLocalAudio(initPlan.enableLocalAudio);
+      try { engine.muteRecordingSignal?.(initPlan.muteRecordingSignal); } catch (_) {}
       engine.setChannelProfile(ChannelProfileType.ChannelProfileLiveBroadcasting);
       engine.setAudioProfile(
         AudioProfileType.AudioProfileSpeechStandard,
@@ -622,7 +643,8 @@ export const VoiceRoomProvider = ({ children }) => {
       engine.setEnableSpeakerphone(true);
       engine.muteAllRemoteAudioStreams(false);
       engine.adjustPlaybackSignalVolume(150);
-      engine.adjustRecordingSignalVolume(micVolume || 100);
+      engine.adjustRecordingSignalVolume(initPlan.recordingSignalVolume);
+      engine.muteLocalAudioStream(initPlan.muteLocalAudioStream);
       engine.enableAudioVolumeIndication(200, 3, true);
 
       try {
@@ -853,8 +875,8 @@ export const VoiceRoomProvider = ({ children }) => {
         return;
       }
 
-      engine.enableLocalAudio(Boolean(canPublish));
-      engine.muteLocalAudioStream(!canPublish);
+      const desiredNow = desiredLocalAudioRef.current;
+      syncLocalMicState(desiredNow.isOnSeat, desiredNow.isMuted);
       engine.muteAllRemoteAudioStreams(false);
     } catch (err) {
       console.warn('⚠️ Agora voice init warning:', err?.message);
@@ -941,14 +963,20 @@ export const VoiceRoomProvider = ({ children }) => {
         if (isSeated) {
           // Keep music publishing alive even when the host's microphone is muted,
           // so room listeners hear the song cleanly without microphone voice.
-          try { engine.muteRecordingSignal?.(isMicMuted); } catch (_) {}
-          engine.adjustRecordingSignalVolume(isMicMuted ? 0 : (micVolume || 100));
-          engine.muteLocalAudioStream(false);
           engine.updateChannelMediaOptions({
             clientRoleType: ClientRoleType.ClientRoleBroadcaster,
-            publishMicrophoneTrack: !isMicMuted,
+            publishMicrophoneTrack: true,
             autoSubscribeAudio: true,
           });
+          if (isMicMuted) {
+            try { engine.muteRecordingSignal?.(true); } catch (_) {}
+            engine.adjustRecordingSignalVolume(0);
+          } else {
+            engine.enableLocalAudio(true);
+            try { engine.muteRecordingSignal?.(false); } catch (_) {}
+            engine.adjustRecordingSignalVolume(micVolume || 100);
+          }
+          engine.muteLocalAudioStream(false);
         }
         engine.adjustAudioMixingPublishVolume(isSeated ? safeVol : 0);
         engine.adjustAudioMixingPlayoutVolume(safeVol);
@@ -1031,14 +1059,20 @@ export const VoiceRoomProvider = ({ children }) => {
         const isSeated = Boolean(desiredLocalAudioRef.current.isOnSeat);
         const isMicMuted = Boolean(isMutedRef.current || !isSeated);
         if (isSeated) {
-          try { agoraEngineRef.current.muteRecordingSignal?.(isMicMuted); } catch (_) {}
-          agoraEngineRef.current.adjustRecordingSignalVolume(isMicMuted ? 0 : (micVolume || 100));
-          agoraEngineRef.current.muteLocalAudioStream(false);
           agoraEngineRef.current.updateChannelMediaOptions({
             clientRoleType: ClientRoleType.ClientRoleBroadcaster,
-            publishMicrophoneTrack: !isMicMuted,
+            publishMicrophoneTrack: true,
             autoSubscribeAudio: true,
           });
+          if (isMicMuted) {
+            try { agoraEngineRef.current.muteRecordingSignal?.(true); } catch (_) {}
+            agoraEngineRef.current.adjustRecordingSignalVolume(0);
+          } else {
+            agoraEngineRef.current.enableLocalAudio(true);
+            try { agoraEngineRef.current.muteRecordingSignal?.(false); } catch (_) {}
+            agoraEngineRef.current.adjustRecordingSignalVolume(micVolume || 100);
+          }
+          agoraEngineRef.current.muteLocalAudioStream(false);
         }
         agoraEngineRef.current.adjustAudioMixingPublishVolume(isSeated ? safeVol : 0);
         agoraEngineRef.current.adjustAudioMixingPlayoutVolume(safeVol);
@@ -1078,8 +1112,7 @@ export const VoiceRoomProvider = ({ children }) => {
     if (agoraEngineRef.current) {
       try {
         agoraEngineRef.current.stopAudioMixing();
-        const shouldMuteStream = Boolean(isMutedRef.current || !desiredLocalAudioRef.current.isOnSeat);
-        agoraEngineRef.current.muteLocalAudioStream(shouldMuteStream);
+        syncLocalMicState(desiredLocalAudioRef.current.isOnSeat, isMutedRef.current);
         setIsMusicPlaying(false);
         setCurrentTrack(null);
       } catch (err) {}
@@ -1562,9 +1595,10 @@ export const VoiceRoomProvider = ({ children }) => {
         setCurrentSeatIndex(mySeat.seatIndex);
         currentSeatIndexRef.current = mySeat.seatIndex;
         const moderation = roomModerationRef.current;
-        const effectiveGlobalMgr = globalManagerFlag !== null ? Boolean(globalManagerFlag) : Boolean(moderation.isGlobalRoomManager);
-        const effectiveMutedList = Array.isArray(forceMutedUsers) ? forceMutedUsers.map(String) : moderation.mutedUsers;
-        const isServerMuted = Boolean(!effectiveGlobalMgr && currentUserId && effectiveMutedList.includes(String(currentUserId)));
+        const effectiveMutedList = Array.isArray(forceMutedUsers) ? forceMutedUsers.map(String) : (moderation.mutedUsers || []);
+        const isServerMuted = Boolean(currentUserId && effectiveMutedList.some((id) =>
+          String(id) === String(currentUserId) || normalizeRoomId(id) === normalizeRoomId(currentUserId)
+        ));
         const shouldMute = preserveLocalMicOnSeat
           ? resolveRoomMicMute(desiredLocalAudioRef.current, mySeat.isMuted, isServerMuted)
           : Boolean(mySeat.isMuted || isServerMuted);
@@ -1617,13 +1651,15 @@ export const VoiceRoomProvider = ({ children }) => {
           );
           setIsOwner(serverSaysOwner);
           setIsGlobalRoomManager(Boolean(data?.isGlobalRoomManager));
+          setRoomOfficialPowers(data?.scopedOfficialPowers || null);
           setAdmins(Array.isArray(data?.admins) ? data.admins.map(String) : []);
           setBannedChatUsers(Array.isArray(data?.bannedChatUsers) ? data.bannedChatUsers.map(String) : []);
-          // Fresh room join - admin mute does NOT stay enforced on rejoin
-          setMutedUsers([]);
+          const syncedMutedUsers = Array.isArray(data?.mutedUsers) ? data.mutedUsers.map(String) : [];
+          setMutedUsers(syncedMutedUsers);
           roomModerationRef.current = {
-            mutedUsers: [],
+            mutedUsers: syncedMutedUsers,
             isGlobalRoomManager: Boolean(data?.isGlobalRoomManager),
+            officialPowers: data?.scopedOfficialPowers || null,
           };
           if (!serverSaysOwner && currentUserId) {
             setChatMessages((prev) => {
@@ -1711,8 +1747,13 @@ export const VoiceRoomProvider = ({ children }) => {
               isGlobalRoomManager: Boolean(data?.isGlobalRoomManager),
             };
           }
+          setRoomOfficialPowers((prev) => ({ ...(prev || {}), ...(data?.officialPowers || {}) }));
           setIsGlobalRoomManager(Boolean(data?.isGlobalRoomManager));
           roomModerationRef.current.isGlobalRoomManager = Boolean(data?.isGlobalRoomManager);
+          roomModerationRef.current.officialPowers = data?.officialPowers || roomModerationRef.current.officialPowers;
+          try {
+            DeviceEventEmitter.emit('user:official_powers_updated', data);
+          } catch (_) {}
         });
 
         sock.on('voice_room:presence_sync', (data) => {
@@ -1882,12 +1923,25 @@ export const VoiceRoomProvider = ({ children }) => {
 
         sock.on('voice_room:force_mute', (data) => {
           if (!isCurrentRoomEvent(data)) return;
-          if (!data?.targetUserId || String(data.targetUserId) !== String(currentUserId)) return;
-          if (data.isMuted) {
-            setIsMuted(true);
-            syncLocalMicState(currentSeatIndexRef.current !== null, true);
-            scheduleAgoraAuthorizationRefresh();
+          const actorIds = [currentUserId, currentUserRef.current?._id, currentUserRef.current?.id].filter(Boolean).map(String);
+          const targetStr = String(data?.targetUserId || '');
+          const isMe = Boolean(targetStr && (actorIds.includes(targetStr) || actorIds.some((id) => normalizeRoomId(id) === normalizeRoomId(targetStr))));
+          if (!isMe) return;
+          const nextMuted = Boolean(data.isMuted);
+          setMutedUsers((prev) => {
+            const cleaned = prev.filter((id) => !actorIds.includes(String(id)) && normalizeRoomId(id) !== normalizeRoomId(targetStr));
+            return nextMuted ? [...cleaned, targetStr] : cleaned;
+          });
+          if (roomModerationRef.current) {
+            const cleaned = (roomModerationRef.current.mutedUsers || []).filter((id) => !actorIds.includes(String(id)) && normalizeRoomId(id) !== normalizeRoomId(targetStr));
+            roomModerationRef.current.mutedUsers = nextMuted ? [...cleaned, targetStr] : cleaned;
           }
+          setIsMuted(nextMuted);
+          setSeats((prev) => prev.map((s) => (
+            s?.user && isSameUser(s.user, currentUserRef.current || currentUserId) ? { ...s, isMuted: nextMuted } : s
+          )));
+          syncLocalMicState(currentSeatIndexRef.current !== null, nextMuted);
+          scheduleAgoraAuthorizationRefresh();
         });
 
         // 4. Seat Lock
@@ -2360,11 +2414,16 @@ export const VoiceRoomProvider = ({ children }) => {
       isSvip: Boolean(currentUser?.isSvip || currentUser?.equippedSvipId),
       svipLevel: currentUser?.svipLevel || (currentUser?.equippedSvipId ? 1 : null),
     };
+    const activeMutedList = roomModerationRef.current?.mutedUsers || mutedUsers || [];
+    const isSelfForceMuted = activeMutedList.some((id) =>
+      String(id) === String(currentUserId) || normalizeRoomId(id) === normalizeRoomId(currentUserId)
+    );
+    const initialSeatMute = Boolean(newSeatIndex !== 0 || isSelfForceMuted);
     if (!targetSeat?.user) {
       setSeats((prev) =>
         prev.map((s) => {
           if (s.seatIndex === newSeatIndex) {
-            return { ...s, user: { ...optimisticSeatUser, isCurrentUser: true }, isMuted: false };
+            return { ...s, user: { ...optimisticSeatUser, isCurrentUser: true }, isMuted: initialSeatMute };
           }
           if (s.user && String(s.user.userId || s.user.id || s.user._id || '') === String(currentUserId)) {
             return { ...s, user: null, isMuted: true };
@@ -2372,6 +2431,10 @@ export const VoiceRoomProvider = ({ children }) => {
           return s;
         })
       );
+      if (initialSeatMute) {
+        setIsMuted(true);
+        syncLocalMicState(true, true);
+      }
     }
     sock.emit('voice_room:take_seat', {
         roomId,
@@ -2688,6 +2751,8 @@ export const VoiceRoomProvider = ({ children }) => {
     setIsMuted(true);
     setIsOwner(false);
     setIsGlobalRoomManager(false);
+    setRoomOfficialPowers(null);
+    if (roomModerationRef.current) roomModerationRef.current.officialPowers = null;
     setSeats([]);
     setOnlineUsers([]);
     setOnlineCount(0);
@@ -2747,11 +2812,16 @@ export const VoiceRoomProvider = ({ children }) => {
     const roomId = activeRoomIdRef.current || activeRoom?.id || activeRoom?.roomId;
     const seatIdx = currentSeatIndexRef.current;
     if (seatIdx === null || seatIdx === undefined) return;
-    const currentUserId = String(currentUser?.userId || currentUser?._id || currentUser?.id || '');
-    if (!isGlobalRoomManager && mutedUsers.some((id) => String(id) === currentUserId)) {
+    const actor = currentUser || currentUserRef.current;
+    const actorIds = [actor?.userId, actor?._id, actor?.id].filter(Boolean).map(String);
+    const activeMutedList = Array.from(new Set([...(mutedUsers || []), ...((roomModerationRef.current?.mutedUsers) || [])].map(String)));
+    const isForceMuted = actorIds.length > 0 && activeMutedList.some((id) =>
+      actorIds.some((aid) => aid === String(id) || normalizeRoomId(aid) === normalizeRoomId(id))
+    );
+    if (isForceMuted && isMutedRef.current) {
       setIsMuted(true);
       syncLocalMicState(true, true);
-      AlertService.show('Mic Locked by Admin', 'Owner or Admin has locked your mic. You cannot unmute until they open it.', 'warning');
+      AlertService.show('Mic Locked', 'Host or Official Moderator has muted your mic. You cannot unmute until they open it.', 'warning');
       return;
     }
 
@@ -2928,7 +2998,14 @@ export const VoiceRoomProvider = ({ children }) => {
     const targetId = String(targetUserId || '');
     if (!targetId) return;
     const actorId = String(currentUserRef.current?.userId || currentUserRef.current?._id || currentUserRef.current?.id || '');
-    const isModerator = isOwner || admins.some((id) => String(id) === actorId) || isGlobalRoomManager;
+    const scoped = roomOfficialPowersRef.current || roomModerationRef.current?.officialPowers || currentUserRef.current?.officialPowers || {};
+    const hasOfficialMute = Boolean(
+      isGlobalRoomManager ||
+      scoped?.isFullPower ||
+      scoped?.isGlobalRoomManager ||
+      scoped?.canMuteAnyUser
+    );
+    const isModerator = isOwner || admins.some((id) => String(id) === actorId) || hasOfficialMute;
     if (isModerator) {
       const roomId = activeRoomIdRef.current || activeRoom?.id || activeRoom?.roomId;
       const sock = socketRef.current || getSocket();
@@ -3025,6 +3102,16 @@ export const VoiceRoomProvider = ({ children }) => {
 
   const kickFromRoom = kickFromRoom24h;
 
+  // Assign or remove Co-Host seat (Seat 1) by Owner or Official ID
+  const assignCoHost = (targetUserId, targetName, seatIndex = 1) => {
+    const targetId = String(targetUserId || '');
+    const roomId = activeRoomIdRef.current || activeRoom?.id || activeRoom?.roomId;
+    const sock = socketRef.current || getSocket();
+    if (!targetId || !roomId || !sock) return;
+    sock.emit('voice_room:assign_cohost', { roomId, targetUserId: targetId, seatIndex });
+    AlertService.show('Co-Host Seat', `${targetName || 'User'} co-host seat update sent.`, 'info');
+  };
+
   // Update room settings (title, cover, about, seats, lock)
   const updateRoomDetails = (updatedData) => {
     setActiveRoom((prev) => ({ ...prev, ...updatedData }));
@@ -3048,6 +3135,7 @@ export const VoiceRoomProvider = ({ children }) => {
       currentSeatIndex,
       isOwner,
       isGlobalRoomManager,
+      roomOfficialPowers,
       admins,
       bannedChatUsers,
       mutedUsers,
@@ -3083,6 +3171,7 @@ export const VoiceRoomProvider = ({ children }) => {
       removeFromSeat,
       kickFromRoom,
       kickFromRoom24h,
+      assignCoHost,
       setChatMessages,
       lockSeat,
       unlockSeat,
@@ -3129,6 +3218,7 @@ export const VoiceRoomProvider = ({ children }) => {
       currentSeatIndex,
       isOwner,
       isGlobalRoomManager,
+      roomOfficialPowers,
       admins,
       bannedChatUsers,
       mutedUsers,

@@ -20,6 +20,7 @@ export default function RoomAdminListModal({
   onClose,
   roomId,
   isOwner = false,
+  canManageAdmin = false,
   bottomSafePadding = 16,
 }) {
   const [admins, setAdmins] = useState([]);

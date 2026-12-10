@@ -252,6 +252,7 @@ export default function VoiceRoomScreen() {
     currentSeatIndex,
     isOwner: contextIsOwner,
     isGlobalRoomManager: contextIsGlobalRoomManager,
+    roomOfficialPowers,
     admins,
     bannedChatUsers,
     mutedUsers,
@@ -279,6 +280,7 @@ export default function VoiceRoomScreen() {
     removeFromSeat,
     kickFromRoom,
     kickFromRoom24h,
+    assignCoHost,
     setChatMessages,
     updateRoomDetails,
     lockSeat,
@@ -781,44 +783,149 @@ export default function VoiceRoomScreen() {
     rawRoomBadgeUrl && !/frame/i.test(String(rawRoomBadgeUrl)) ? rawRoomBadgeUrl : null;
 
   // Stealth Mode & Official Moderation
+  const effectiveOfficialPowers = useMemo(() => {
+    const basePowers = user?.officialPowers || {};
+    if (!roomOfficialPowers || typeof roomOfficialPowers !== 'object') return basePowers;
+    return {
+      ...basePowers,
+      ...roomOfficialPowers,
+      canManageAdmins: Boolean(basePowers.canManageAdmins || roomOfficialPowers.canManageAdmins),
+      canGrantAssets: Boolean(basePowers.canGrantAssets || roomOfficialPowers.canGrantAssets),
+      canManageVip: Boolean(basePowers.canManageVip || roomOfficialPowers.canManageVip),
+    };
+  }, [user?.officialPowers, roomOfficialPowers]);
+
   const isEffectiveGlobalRoomManager = Boolean(
     contextIsGlobalRoomManager || user?.isGlobalRoomManager === true ||
-    user?.officialPowers?.isGlobalRoomManager === true ||
-    user?.officialPowers?.isFullPower === true
+    effectiveOfficialPowers?.isGlobalRoomManager === true ||
+    effectiveOfficialPowers?.isFullPower === true
   );
 
-  const normalizedThisRoomId = String(room?.id || room?.roomId || room?.channelName || route?.params?.roomId || '')
-    .trim()
-    .replace(/^room_/i, '')
-    .toLowerCase();
+  const normalizeScopeAlias = (value) => {
+    const clean = String(value || '').trim().replace(/^room_/i, '').toLowerCase();
+    if (!clean) return [];
+    const list = [clean];
+    if (/^10000\d{3}$/.test(clean)) {
+      list.push(`100000000${clean.slice(5)}`.slice(-10));
+    } else if (/^1000000\d{3}$/.test(clean)) {
+      list.push(`10000${clean.slice(-3)}`);
+    }
+    return list;
+  };
+
   const isPowerScopedToThisRoom = (() => {
-    const p = user?.officialPowers || {};
+    const p = effectiveOfficialPowers || {};
     if (p.isFullPower) return true;
     if (p.roomScope !== 'selected') return true;
-    const allowed = Array.isArray(p.allowedRoomIds) ? p.allowedRoomIds.map((x) => String(x || '').trim().replace(/^room_/i, '').toLowerCase()) : [];
-    const ownerCandidate = String(room?.ownerId || room?.hostId || '').trim().toLowerCase();
-    return Boolean(
-      (normalizedThisRoomId && allowed.includes(normalizedThisRoomId)) ||
-      (ownerCandidate && allowed.includes(ownerCandidate))
+    const allowed = new Set(
+      (Array.isArray(p.allowedRoomIds) ? p.allowedRoomIds : []).flatMap((x) => normalizeScopeAlias(x))
     );
+    if (allowed.size === 0) return false;
+    const candidates = [
+      room?.id,
+      room?.roomId,
+      room?.channelName,
+      room?._id,
+      room?.customDisplayId,
+      room?.displayRoomId,
+      room?.uniqueId,
+      room?.legacyId,
+      activeRoom?.id,
+      activeRoom?.roomId,
+      activeRoom?.channelName,
+      activeRoom?.customDisplayId,
+      activeRoom?.displayRoomId,
+      activeRoom?.uniqueId,
+      route?.params?.roomId,
+      displayRoomId !== '—' ? displayRoomId : null,
+      room?.ownerId,
+      room?.hostId,
+      seats?.[0]?.user?.userId,
+      actualHostUserId,
+    ].flatMap((v) => normalizeScopeAlias(v));
+    return candidates.some((cand) => allowed.has(cand));
   })();
 
   const canBypassLockForThisRoom = Boolean(
     isEffectiveGlobalRoomManager ||
-    (isPowerScopedToThisRoom && (user?.officialPowers?.canBypassRoomLock || user?.officialPowers?.canGhostEntry))
+    roomOfficialPowers?.canBypassRoomLock ||
+    roomOfficialPowers?.canGhostEntry ||
+    (isPowerScopedToThisRoom && (effectiveOfficialPowers?.canBypassRoomLock || effectiveOfficialPowers?.canGhostEntry))
   );
 
   const canAssignRoomAdminForThisRoom = Boolean(
     isRoomOwner ||
     isContextOwnerMatch ||
     isEffectiveGlobalRoomManager ||
-    (isPowerScopedToThisRoom && user?.officialPowers?.canAssignRoomAdmin)
+    roomOfficialPowers?.canAssignRoomAdmin ||
+    (isPowerScopedToThisRoom && effectiveOfficialPowers?.canAssignRoomAdmin)
+  );
+
+  const canOfficialMuteForThisRoom = Boolean(
+    isEffectiveGlobalRoomManager ||
+    roomOfficialPowers?.canMuteAnyUser ||
+    (isPowerScopedToThisRoom && effectiveOfficialPowers?.canMuteAnyUser)
+  );
+
+  const canOfficialChatBanForThisRoom = Boolean(
+    isEffectiveGlobalRoomManager ||
+    roomOfficialPowers?.canBanUser ||
+    roomOfficialPowers?.canMuteAnyUser ||
+    (isPowerScopedToThisRoom && (effectiveOfficialPowers?.canBanUser || effectiveOfficialPowers?.canMuteAnyUser))
+  );
+
+  const canOfficialKickForThisRoom = Boolean(
+    isEffectiveGlobalRoomManager ||
+    roomOfficialPowers?.canKickAnyUser ||
+    (isPowerScopedToThisRoom && effectiveOfficialPowers?.canKickAnyUser)
+  );
+
+  const canOfficialLockForThisRoom = Boolean(
+    isEffectiveGlobalRoomManager ||
+    roomOfficialPowers?.canLockAnySeat ||
+    (isPowerScopedToThisRoom && effectiveOfficialPowers?.canLockAnySeat)
+  );
+
+  const hasAnyOfficialPowerAccount = Boolean(
+    isEffectiveGlobalRoomManager ||
+    effectiveOfficialPowers?.canBanRoom ||
+    effectiveOfficialPowers?.canBanUser ||
+    effectiveOfficialPowers?.canBanDevice ||
+    effectiveOfficialPowers?.canManageAdmins ||
+    effectiveOfficialPowers?.canAssignRoomAdmin ||
+    effectiveOfficialPowers?.canGhostEntry ||
+    effectiveOfficialPowers?.canBypassRoomLock ||
+    effectiveOfficialPowers?.canKickAnyUser ||
+    effectiveOfficialPowers?.canMuteAnyUser ||
+    effectiveOfficialPowers?.canLockAnySeat ||
+    roomOfficialPowers?.canAssignRoomAdmin ||
+    roomOfficialPowers?.canMuteAnyUser ||
+    roomOfficialPowers?.canKickAnyUser ||
+    roomOfficialPowers?.canLockAnySeat
+  );
+
+  const canOfficialCoHostForThisRoom = Boolean(
+    hasAnyOfficialPowerAccount
+  );
+
+  const isOfficialModeratorForThisRoom = Boolean(
+    isEffectiveGlobalRoomManager ||
+    (roomOfficialPowers?.canAssignRoomAdmin || roomOfficialPowers?.canMuteAnyUser || roomOfficialPowers?.canKickAnyUser || roomOfficialPowers?.canBanUser || roomOfficialPowers?.canLockAnySeat) ||
+    (isPowerScopedToThisRoom && (
+      effectiveOfficialPowers?.canAssignRoomAdmin ||
+      effectiveOfficialPowers?.canMuteAnyUser ||
+      effectiveOfficialPowers?.canKickAnyUser ||
+      effectiveOfficialPowers?.canBanUser ||
+      effectiveOfficialPowers?.canLockAnySeat
+    ))
   );
 
   const isCurrentUserAdmin = Boolean(
     isRoomOwner ||
+    isContextOwnerMatch ||
     isEffectiveGlobalRoomManager ||
     contextIsGlobalRoomManager ||
+    isOfficialModeratorForThisRoom ||
     (currentUserId && Array.isArray(admins) && admins.map(String).includes(currentUserId))
   );
 
@@ -1935,7 +2042,7 @@ export default function VoiceRoomScreen() {
 
   // Handle seat clicks
   const handleSeatPress = (seat) => {
-    if (seat.seatIndex === 0 && !seat.user && !(isContextOwnerMatch || isIdMatch)) {
+    if (seat.seatIndex === 0 && !seat.user && !(isContextOwnerMatch || isIdMatch || canOfficialCoHostForThisRoom)) {
       AlertService.show('Host seat', 'Only the room host can use this seat.', 'info');
       return;
     }
@@ -1992,15 +2099,15 @@ export default function VoiceRoomScreen() {
         setProfileModalVisible(true);
       }
     } else if (seat.isLocked) {
-      if (isCurrentUserAdmin) {
-        // Host / Admin clicked on a locked seat -> show unlock option
+      if (isCurrentUserAdmin || canOfficialLockForThisRoom || (seat.seatIndex === 1 && canOfficialCoHostForThisRoom)) {
+        // Host / Admin / Official clicked on a locked seat -> show unlock & co-host actions
         setSelectedSeatForAction(seat);
         setSeatActionModalVisible(true);
       } else {
         AlertService.show('Seat Locked', `Seat #${seat.seatIndex + 1} has been locked by the host`, 'warning');
       }
-    } else if (isCurrentUserAdmin) {
-      // Host / Admin clicked on an empty seat -> open 4-option seat action modal (Lock, Lock All, On mic, Invite)
+    } else if (isCurrentUserAdmin || canOfficialLockForThisRoom || (seat.seatIndex <= 1 && canOfficialCoHostForThisRoom)) {
+      // Host / Admin / Official clicked on an empty seat -> open seat action modal (Lock, Lock All, On mic, Invite)
       setSelectedSeatForAction(seat);
       setSeatActionModalVisible(true);
     } else {
@@ -3442,6 +3549,7 @@ export default function VoiceRoomScreen() {
         onClose={() => setToolsModalVisible(false)}
         canModerate={isCurrentUserAdmin}
         isRoomOwner={isRoomOwner}
+        canAssignRoomAdmin={canAssignRoomAdminForThisRoom}
         hasVideoAccess={hasVideoAccess}
         onOpenWatchTogether={() => {
           if (!hasVideoAccess) {
@@ -3796,6 +3904,13 @@ export default function VoiceRoomScreen() {
         isRoomOwner={isRoomOwner}
         isGlobalRoomManager={isEffectiveGlobalRoomManager}
         canAssignRoomAdmin={canAssignRoomAdminForThisRoom}
+        canOfficialModerate={isOfficialModeratorForThisRoom}
+        canAssignCoHost={canOfficialCoHostForThisRoom || isRoomOwner || isContextOwnerMatch}
+        canOfficialMute={canOfficialMuteForThisRoom}
+        canOfficialChatBan={canOfficialChatBanForThisRoom}
+        canOfficialKick={canOfficialKickForThisRoom}
+        canOfficialLock={canOfficialLockForThisRoom}
+        onAssignCoHost={(u) => assignCoHost(String(u?.userId || u?.id || u?._id), u?.name, 1)}
         roomOwnerId={room.hostId || room.creatorId || room.ownerId || (isContextOwnerMatch ? user?.userId : null)}
         admins={admins}
         seats={seats}
@@ -3803,7 +3918,7 @@ export default function VoiceRoomScreen() {
         onBanChat={(u) => toggleChatBan(String(u?.userId || u?.id || u?._id), u?.name)}
         onKickUser={(u) => kickFromRoom24h(String(u?.userId || u?.id || u?._id), u?.name)}
         onBanUser={handleOfficialBanUser}
-        canBanUser={Boolean(user?.officialPowers?.canBanUser || isEffectiveGlobalRoomManager)}
+        canBanUser={Boolean(canOfficialChatBanForThisRoom || user?.officialPowers?.canBanUser || isEffectiveGlobalRoomManager)}
         onRemoveFromSeat={(u) => removeFromSeat(String(u?.userId || u?.id || u?._id), u?.name)}
         onToggleSeatLock={(seatIdx) => toggleSeatLock(seatIdx)}
         onMuteSeat={(u) => toggleMuteUser(String(u?.userId || u?.id || u?._id), u?.name)}

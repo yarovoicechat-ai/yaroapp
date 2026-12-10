@@ -198,10 +198,20 @@ export const AuthProvider = ({ children }) => {
         commitCanonicalUser({ ...userRef.current, ...patch });
       }
     });
+    const officialPowerSub = DeviceEventEmitter.addListener('user:official_powers_updated', (data) => {
+      const current = userRef.current;
+      if (!current || !data?.officialPowers) return;
+      commitCanonicalUser({
+        ...current,
+        officialPowers: data.officialPowers,
+        isGlobalRoomManager: Boolean(data?.isGlobalRoomManager),
+      });
+    });
     return () => {
       subscription.remove();
       videoPermSub.remove();
       balanceSub.remove();
+      officialPowerSub.remove();
     };
   }, [commitCanonicalUser]);
 

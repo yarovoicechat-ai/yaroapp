@@ -3,10 +3,10 @@ import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'rea
 import Icon from 'react-native-vector-icons/Ionicons';
 
 const RULES = [
-  'VIP tiers are purchased using coins and remain active for the configured validity period.',
-  'Your permanent account numeric ID is never overwritten or affected by temporary VIP display tags.',
-  'When your VIP expires, benefits automatically stop and your profile safely reverts to default styling.',
-  'VIP grants immunity from public room kicks, high-priority entry notifications, and exclusive privileges.',
+  'Purchase or recharge Coins via Wallet or Official Coin Sellers to automatically unlock VIP and upgrade to higher VIP tiers!',
+  'Your VIP level automatically upgrades as your cumulative Coin recharges cross each VIP threshold (VIP+ to VIP 5).',
+  'Your permanent account numeric ID is never overwritten or affected by temporary VIP badges or display tags.',
+  'When your VIP validity expires, re-recharging Coins immediately restores your VIP nobility privileges and benefits.',
 ];
 
 export default function SvipHelpModal({ visible, onClose, styles }) {

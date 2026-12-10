@@ -44,6 +44,7 @@ export default function SVIPScreen() {
   const [planError, setPlanError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [vipProgress, setVipProgress] = useState(null);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -52,13 +53,19 @@ export default function SVIPScreen() {
       if (fetching || !active || AppState.currentState === 'background') return;
       fetching = true;
       try {
-        const response = await apiUtil.get('/svip-plans', { suppressGlobalError: true, params: { refresh: reloadKey } });
-        const plans = response?.data?.data?.plans;
+        const [plansRes, progressRes] = await Promise.all([
+          apiUtil.get('/svip-plans', { suppressGlobalError: true, params: { refresh: reloadKey } }),
+          apiUtil.get('/svip-plans/my-progress', { suppressGlobalError: true }).catch(() => null),
+        ]);
+        const plans = plansRes?.data?.data?.plans;
         if (!Array.isArray(plans)) throw new Error('VIP plans could not be loaded.');
         if (active) {
           const next = plans.map(presentVipTier);
           setTiers(next);
           setActiveTierId(previous => next.some(tier => tier.id === previous) ? previous : next[0]?.id || null);
+          if (progressRes?.data?.data) {
+            setVipProgress(progressRes.data.data);
+          }
           setPlanError('');
         }
       } catch (error) {
@@ -78,11 +85,28 @@ export default function SVIPScreen() {
   const [selectedPrivilege, setSelectedPrivilege] = useState(null);
   const [selectedAssetPreview, setSelectedAssetPreview] = useState(null);
   const [showHelpModal, setShowHelpModal] = useState(false);
-  const [isPurchasing, setIsPurchasing] = useState(false);
 
   const currentTier = tiers.find(tier => tier.id === activeTierId) || tiers[0];
-  const userCoins = Number(user?.coins || 0);
+  const totalRechargedCoins = Number(vipProgress?.vipRechargeCoins ?? user?.vipRechargeCoins ?? 0);
+  const currentActiveLevel = vipProgress?.isVipActive
+    ? Number(vipProgress.currentLevel ?? 0)
+    : (user?.isSvip && (!user?.equippedSvipExpiresAt || new Date(user.equippedSvipExpiresAt).getTime() > Date.now())
+      ? Number(user?.svipLevel ?? 0)
+      : -1);
   const tierPrivileges = currentTier?.privileges || [];
+
+  const fallbackThresholds = { 0: 50000, 1: 100000, 2: 250000, 3: 500000, 4: 1000000, 5: 2000000 };
+  const tierThreshold = currentTier
+    ? (Number(currentTier.rechargeThreshold) > 0
+      ? Number(currentTier.rechargeThreshold)
+      : (fallbackThresholds[Number(currentTier.level)] || Number(currentTier.price) || 0))
+    : 0;
+  const tierLevelNum = Number(currentTier?.level ?? 0);
+  const isTierUnlocked = tierThreshold > 0 && totalRechargedCoins >= tierThreshold;
+  const isCurrentActiveTier = currentActiveLevel >= 0 && tierLevelNum === currentActiveLevel;
+  const isHigherTier = currentActiveLevel >= 0 && tierLevelNum > currentActiveLevel;
+  const coinsNeeded = Math.max(0, tierThreshold - totalRechargedCoins);
+  const progressPercent = tierThreshold > 0 ? Math.min(100, Math.round((totalRechargedCoins / tierThreshold) * 100)) : 100;
 
   if (!currentTier) return (
     <View style={[styles.screen, { paddingTop: topSafeInset + 24, alignItems: 'center' }]}>
@@ -95,39 +119,8 @@ export default function SVIPScreen() {
     </View>
   );
 
-  const handlePurchase = async () => {
-    if (userCoins < currentTier.price) {
-      AlertService.show(
-        'Insufficient Coins',
-        `You need ${formatCompactBalance(currentTier.price)} Coins to activate ${currentTier.name}.`,
-        'error'
-      );
-      navigation.navigate('Wallet');
-      return;
-    }
-
-    setIsPurchasing(true);
-    try {
-      const res = await apiUtil.post('/svip-plans/purchase', {
-        planIdOrSlug: currentTier.slug,
-      });
-
-      AlertService.show(
-        'Royal Activation Successful! 👑',
-        res?.data?.message || `Welcome to ${currentTier.name}! Nobility privileges are now active.`,
-        'success'
-      );
-
-      if (fetchUserProfile) await fetchUserProfile();
-    } catch (err) {
-      AlertService.show(
-        'Purchase Failed',
-        err?.response?.data?.message || err?.message || 'Unable to complete transaction.',
-        'error'
-      );
-    } finally {
-      setIsPurchasing(false);
-    }
+  const handleGoRecharge = () => {
+    navigation.navigate('Wallet');
   };
 
   return (
@@ -210,6 +203,43 @@ export default function SVIPScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshPlans} tintColor="#D4AF37" />}
       >
         {planError ? <Text style={{ color: '#FCA5A5', textAlign: 'center', padding: 10 }}>{planError}</Text> : null}
+
+        {/* Recharge-to-VIP Progress Banner */}
+        <View style={styles.rechargeProgressCard}>
+          <View style={styles.rechargeProgressTop}>
+            <View>
+              <Text style={styles.rechargeProgressLabel}>
+                {isCurrentActiveTier
+                  ? `Active Tier: ${currentTier.ribbonLabel}`
+                  : currentActiveLevel >= 0
+                  ? `Your VIP: ${currentActiveLevel === 0 ? 'VIP+' : `VIP ${currentActiveLevel}`}`
+                  : 'Purchase Coins to Unlock VIP'}
+              </Text>
+              <Text style={styles.rechargeProgressNums}>
+                Recharged: {formatCompactBalance(totalRechargedCoins)} / {formatCompactBalance(tierThreshold)} Coins
+              </Text>
+            </View>
+            <View style={[styles.rechargeStatusPill, isTierUnlocked && styles.rechargeStatusPillDone]}>
+              <Text style={[styles.rechargeStatusPillText, isTierUnlocked && styles.rechargeStatusPillTextDone]}>
+                {isCurrentActiveTier ? 'ACTIVE' : isTierUnlocked ? 'UNLOCKED' : `${progressPercent}%`}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.rechargeBarTrack}>
+            <LinearGradient
+              colors={isTierUnlocked ? ['#10B981', '#34D399'] : ['#FBBF24', '#D97706']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={[styles.rechargeBarFill, { width: `${progressPercent}%` }]}
+            />
+          </View>
+          <Text style={styles.rechargeProgressHint}>
+            {coinsNeeded > 0
+              ? `Recharge ${formatCompactBalance(coinsNeeded)} more Coins to automatically ${isHigherTier ? 'upgrade' : 'unlock'} ${currentTier.ribbonLabel}!`
+              : `${currentTier.ribbonLabel} threshold reached via Coin Recharge. Further recharges auto-upgrade higher tiers!`}
+          </Text>
+        </View>
+
         <View style={styles.mascotEmblemContainer}>
           <View style={styles.heroBadgeBox}>
             {currentTier.badge?.animationUrl ? (
@@ -458,20 +488,21 @@ export default function SVIPScreen() {
         </View>
       </ScrollView>
 
-      {/* Floating Sticky Bottom Activate Bar */}
+      {/* Floating Sticky Bottom Recharge-to-VIP Bar */}
       <View style={[styles.bottomBar, { paddingBottom: Math.max(bottomPadding, 14) }]}>
         <View style={styles.priceCol}>
-          <Text style={styles.priceSub}>Price</Text>
+          <Text style={styles.priceSub}>
+            {coinsNeeded > 0 ? `Need ${formatCompactBalance(coinsNeeded)} more Coins` : 'Unlocked via Recharge'}
+          </Text>
           <Text style={styles.priceMain}>
-            {formatCompactBalance(currentTier.price)} Coins
+            {formatCompactBalance(tierThreshold)} Coins
             <Text style={styles.priceDuration}> / {currentTier.durationDays || 30}d</Text>
           </Text>
         </View>
 
         <TouchableOpacity
           style={styles.activateBtn}
-          onPress={handlePurchase}
-          disabled={isPurchasing}
+          onPress={handleGoRecharge}
           activeOpacity={0.88}
         >
           <LinearGradient
@@ -480,11 +511,13 @@ export default function SVIPScreen() {
             end={{ x: 1, y: 0 }}
             style={styles.activateGradient}
           >
-            {isPurchasing ? (
-              <ActivityIndicator size="small" color="#0F172A" />
-            ) : (
-              <Text style={styles.activateBtnText}>Activate {currentTier.tabLabel}</Text>
-            )}
+            <Text style={styles.activateBtnText}>
+              {isHigherTier
+                ? `Upgrade (${currentTier.tabLabel})`
+                : isTierUnlocked
+                ? 'Recharge Coins'
+                : `Recharge for ${currentTier.tabLabel}`}
+            </Text>
           </LinearGradient>
         </TouchableOpacity>
       </View>
@@ -1081,5 +1114,68 @@ const styles = StyleSheet.create({
     color: '#0F172A',
     fontSize: 13,
     fontWeight: '800',
+  },
+  rechargeProgressCard: {
+    width: '92%',
+    backgroundColor: 'rgba(30, 20, 10, 0.92)',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(251, 191, 36, 0.3)',
+    padding: 14,
+    marginBottom: 8,
+  },
+  rechargeProgressTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  rechargeProgressLabel: {
+    color: '#FDE047',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  rechargeProgressNums: {
+    color: '#E2E8F0',
+    fontSize: 11.5,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  rechargeStatusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    backgroundColor: 'rgba(245, 158, 11, 0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.5)',
+  },
+  rechargeStatusPillDone: {
+    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+    borderColor: 'rgba(16, 185, 129, 0.55)',
+  },
+  rechargeStatusPillText: {
+    color: '#FBBF24',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  rechargeStatusPillTextDone: {
+    color: '#34D399',
+  },
+  rechargeBarTrack: {
+    width: '100%',
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    overflow: 'hidden',
+  },
+  rechargeBarFill: {
+    height: '100%',
+    borderRadius: 4,
+  },
+  rechargeProgressHint: {
+    color: '#CBD5E1',
+    fontSize: 11,
+    marginTop: 8,
+    lineHeight: 15,
   },
 });

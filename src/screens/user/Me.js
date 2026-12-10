@@ -808,11 +808,17 @@ export default function MeScreen() {
               <View style={styles.vipCardHeader}>
                 <MaterialCommunityIcons name="crown" size={24} color="#FBBF24" />
                 <View style={styles.vipMiniBadge}>
-                  <Text style={styles.vipMiniBadgeText}>VIP 1-5</Text>
+                  <Text style={styles.vipMiniBadgeText}>
+                    {user?.isSvip && user?.equippedSvipId
+                      ? (Number(user?.svipLevel || 0) === 0 ? 'VIP+' : `VIP ${user?.svipLevel}`)
+                      : 'VIP 1-5'}
+                  </Text>
                 </View>
               </View>
               <Text style={styles.vipCardTitle}>VIP Center</Text>
-              <Text style={styles.vipCardSub}>+25% Beans Boost</Text>
+              <Text style={styles.vipCardSub}>
+                {user?.isSvip ? 'Recharge to Upgrade' : 'Recharge for VIP'}
+              </Text>
             </LinearGradient>
           </TouchableOpacity>
 

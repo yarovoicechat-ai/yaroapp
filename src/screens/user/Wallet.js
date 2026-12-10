@@ -119,13 +119,17 @@ const Wallet = ({ route } = {}) => {
         console.log(`[GP-BILLING] COMPLETE PURCHASE ${completeSuccess ? 'SUCCESS' : 'FAILED'} for SKU: ${productId}`);
 
         const coinsAdded = res.data.coinsAdded ?? res.data.diamondsAdded ?? GOOGLE_PLAY_PRODUCTS[productId]?.coins ?? GOOGLE_PLAY_PRODUCTS[productId]?.diamonds ?? 0;
+        const vipUpgrade = res.data.vipUpgrade;
+        const vipNote = vipUpgrade && (vipUpgrade.upgraded || vipUpgrade.unlocked) && vipUpgrade.tierName
+          ? `\n\n${vipUpgrade.upgraded ? 'VIP Upgraded' : 'VIP Unlocked'}: ${vipUpgrade.tierName}!`
+          : '';
         
         if (res.data.status === 'ALREADY_PROCESSED') {
           console.log('[GP-BILLING] Purchase was already processed previously');
         } else {
           AlertService.show(
             'Purchase Successful 🎉',
-            `${coinsAdded.toLocaleString()} Coins have been added to your wallet.`,
+            `${coinsAdded.toLocaleString()} Coins have been added to your wallet.${vipNote}`,
             'success'
           );
         }

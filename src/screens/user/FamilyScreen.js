@@ -14,14 +14,18 @@ import {
   RefreshControl,
   Dimensions,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { launchImageLibrary } from 'react-native-image-picker';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { AuthContext } from '../../context/AuthProvider';
-import { apiUtil } from '../../utils/apiUtil';
+import { useVoiceRoom } from '../../context/VoiceRoomContext';
+import { apiUtil, API_BASE_URL } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
+import { getInstallationDeviceId } from '../../utils/deviceIdentity';
 import { getAppTopSafeInset } from '../../utils/safeAreaUtils';
 import YaroCoinIcon from '../../components/YaroCoinIcon';
 import { getUserAvatar } from '../../utils/avatarUtil';
@@ -81,8 +85,10 @@ const CLAN_LEVELS = [
 
 export default function FamilyScreen() {
   const navigation = useNavigation();
+  const route = useRoute();
   const insets = useSafeAreaInsets();
-  const { user } = useContext(AuthContext);
+  const { user, fetchUserProfile } = useContext(AuthContext);
+  const { enterRoom } = useVoiceRoom();
 
   const [activeTab, setActiveTab] = useState('myFamily'); // 'myFamily' | 'ranking'
   const [loading, setLoading] = useState(true);
@@ -133,6 +139,22 @@ export default function FamilyScreen() {
   const [selectedMember, setSelectedMember] = useState(null);
   const [managing, setManaging] = useState(false);
 
+  // Edit Clan Modal (Leader / Co-Leader)
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editBadge, setEditBadge] = useState('');
+  const [editSlogan, setEditSlogan] = useState('');
+  const [editNotice, setEditNotice] = useState('');
+  const [editAvatar, setEditAvatar] = useState(PRESET_AVATARS[0]);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  // Inspect External / Selected Clan Modal
+  const [inspectedFamily, setInspectedFamily] = useState(null);
+  const [inspectedRooms, setInspectedRooms] = useState([]);
+  const [inspectModalVisible, setInspectModalVisible] = useState(false);
+  const [loadingInspect, setLoadingInspect] = useState(false);
+
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
@@ -180,6 +202,128 @@ export default function FamilyScreen() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const openInspectFamily = useCallback(async (familyIdToInspect) => {
+    if (!familyIdToInspect) return;
+    setInspectModalVisible(true);
+    setLoadingInspect(true);
+    try {
+      const res = await apiUtil.get(`/family/${familyIdToInspect}`, { suppressGlobalError: true });
+      const data = res?.data?.data || {};
+      if (data.family) {
+        setInspectedFamily(data.family);
+        setInspectedRooms(Array.isArray(data.activeRooms) ? data.activeRooms : []);
+      }
+    } catch (_) {
+      AlertService.show('Notice', 'Could not load family details.', 'info');
+    } finally {
+      setLoadingInspect(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const paramFamilyId = route?.params?.familyId;
+    if (paramFamilyId) {
+      openInspectFamily(paramFamilyId);
+    }
+  }, [route?.params?.familyId, openInspectFamily]);
+
+  const handleUploadFamilyAvatar = async (onUploaded) => {
+    try {
+      const result = await launchImageLibrary({
+        mediaType: 'photo',
+        quality: 0.85,
+        selectionLimit: 1,
+      });
+      if (result.didCancel || !result.assets?.[0]?.uri) return;
+      const asset = result.assets[0];
+      setUploadingAvatar(true);
+      const token = await AsyncStorage.getItem('accessToken');
+      const deviceId = await getInstallationDeviceId().catch(() => '');
+      const ext = String(asset.fileName || asset.uri || '').split('.').pop()?.toLowerCase() || 'jpg';
+      const formData = new FormData();
+      formData.append('file', {
+        uri: asset.uri,
+        type: asset.type || `image/${ext === 'png' ? 'png' : 'jpeg'}`,
+        name: asset.fileName || `family_avatar_${Date.now()}.${ext}`,
+      });
+      const headers = { Accept: 'application/json' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      if (deviceId) headers['x-device-id'] = deviceId;
+      const res = await fetch(`${API_BASE_URL}/upload/file`, {
+        method: 'POST',
+        headers,
+        body: formData,
+      });
+      const json = await res.json().catch(() => null);
+      const uploadedUrl = json?.data?.url || json?.url;
+      if (!res.ok || !uploadedUrl) {
+        throw new Error(json?.message || 'Upload failed');
+      }
+      onUploaded(uploadedUrl);
+      AlertService.show('Uploaded', 'Clan logo uploaded!', 'success');
+    } catch (err) {
+      AlertService.show('Upload Error', err?.message || 'Could not upload image', 'error');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleEnterClanRoom = (roomItem) => {
+    if (!roomItem) return;
+    const owner = roomItem.ownerId || {};
+    const canonical = String(roomItem.channelName || roomItem.roomId || roomItem.id || roomItem._id || '');
+    const myIds = [user?._id, user?.id, user?.userId].filter(Boolean).map(String);
+    const ownerIds = [owner?._id, owner?.id, owner?.userId, roomItem.hostId].filter(Boolean).map(String);
+    const isSelf = myIds.some((id) => ownerIds.includes(id));
+    const formatted = {
+      ...roomItem,
+      id: canonical,
+      roomId: canonical,
+      channelName: canonical,
+      displayRoomId: roomItem.displayRoomId || roomItem.customDisplayId || roomItem.uniqueId || canonical,
+      title: roomItem.title || `${owner?.name || 'Clan'}'s Party`,
+      hostName: roomItem.hostName || owner?.name || 'Host',
+      hostId: String(owner?.userId || owner?._id || roomItem.hostId || ''),
+      coverImage: roomItem.coverImage || owner?.image || owner?.avatar || '',
+      seatCount: roomItem.seatCount || 8,
+      isSelfHost: isSelf,
+    };
+    setInspectModalVisible(false);
+    enterRoom(formatted, isSelf, formatted.seatCount, user);
+    navigation.navigate('VoiceRoom', { room: formatted });
+  };
+
+  const openEditFamilyModal = () => {
+    if (!myFamilyData) return;
+    setEditName(myFamilyData.name || '');
+    setEditBadge(myFamilyData.badgeText || '');
+    setEditSlogan(myFamilyData.slogan || '');
+    setEditNotice(myFamilyData.notice || '');
+    setEditAvatar(myFamilyData.avatar || PRESET_AVATARS[0]);
+    setEditModalVisible(true);
+  };
+
+  const handleSaveEditFamily = async () => {
+    if (!myFamilyData?._id || savingEdit) return;
+    setSavingEdit(true);
+    try {
+      await apiUtil.put(`/family/${myFamilyData._id}`, {
+        ...(isLeader ? { name: editName.trim(), badgeText: editBadge.trim().toUpperCase() } : {}),
+        slogan: editSlogan.trim(),
+        notice: editNotice.trim(),
+        avatar: editAvatar,
+      });
+      AlertService.show('Updated! 👑', 'Family details updated successfully.', 'success');
+      setEditModalVisible(false);
+      loadData();
+      fetchUserProfile?.().catch?.(() => {});
+    } catch (err) {
+      AlertService.show('Update Error', err?.response?.data?.message || err?.message || 'Failed to update family', 'error');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -245,7 +389,7 @@ export default function FamilyScreen() {
         'Application Submitted! 👑',
         res?.data?.message ||
           'Your clan creation request with 10,000 Coins has been submitted to the Admin Panel. It will be activated once approved by the Admin team.',
-        [{ text: 'OK', onPress: () => loadData() }]
+        [{ text: 'OK', onPress: () => { loadData(); fetchUserProfile?.().catch?.(() => {}); } }]
       );
     } catch (err) {
       AlertService.show('Creation Error', err?.response?.data?.message || err?.message || 'Failed to create family', 'error');
@@ -313,6 +457,7 @@ export default function FamilyScreen() {
       });
       AlertService.show(action === 'accept' ? 'Joined Clan! 👑' : 'Declined', res?.data?.message || 'Response submitted.', 'success');
       loadData();
+      fetchUserProfile?.().catch?.(() => {});
     } catch (err) {
       AlertService.show('Notice', err?.response?.data?.message || err?.message || 'Failed to respond.', 'error');
     }
@@ -335,6 +480,7 @@ export default function FamilyScreen() {
               await apiUtil.post('/family/leave', {}, { suppressGlobalError: true });
               AlertService.show('Left Family', 'You have left the clan.', 'info');
               loadData();
+              fetchUserProfile?.().catch?.(() => {});
               setActiveTab('ranking');
             } catch (err) {
               AlertService.show('Error', err?.response?.data?.message || err?.message || 'Failed to leave family', 'error');
@@ -571,28 +717,46 @@ export default function FamilyScreen() {
                 </View>
               </LinearGradient>
 
-              {/* Clan Quick Actions (Leader/Co-Leader) */}
-              {(isLeader || isCoLeader) && (
-                <View style={styles.managementBar}>
-                  <TouchableOpacity
-                    onPress={() => setRequestsModalVisible(true)}
-                    style={styles.managePillBtn}
-                  >
-                    <MaterialCommunityIcons name="account-clock" size={18} color="#FBBF24" />
-                    <Text style={styles.managePillText}>
-                      Join Requests {pendingRequests.length > 0 ? `(${pendingRequests.length})` : ''}
-                    </Text>
-                  </TouchableOpacity>
+              {/* Clan Quick Actions */}
+              <View style={styles.managementBar}>
+                <TouchableOpacity
+                  onPress={() => navigation.navigate('TeamBlackScreen', { familyId: myFamilyData._id, family: myFamilyData })}
+                  style={[styles.managePillBtn, { backgroundColor: '#1E3A8A' }]}
+                >
+                  <Icon name="chatbubbles" size={16} color="#FFFFFF" />
+                  <Text style={styles.managePillText}>Family Chat</Text>
+                </TouchableOpacity>
 
-                  <TouchableOpacity
-                    onPress={() => setInviteModalVisible(true)}
-                    style={[styles.managePillBtn, { backgroundColor: '#4C1D95' }]}
-                  >
-                    <Icon name="person-add" size={16} color="#FFFFFF" />
-                    <Text style={styles.managePillText}>Invite by ID</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
+                {(isLeader || isCoLeader) && (
+                  <>
+                    <TouchableOpacity
+                      onPress={() => setRequestsModalVisible(true)}
+                      style={styles.managePillBtn}
+                    >
+                      <MaterialCommunityIcons name="account-clock" size={18} color="#FBBF24" />
+                      <Text style={styles.managePillText}>
+                        Requests {pendingRequests.length > 0 ? `(${pendingRequests.length})` : ''}
+                      </Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      onPress={() => setInviteModalVisible(true)}
+                      style={[styles.managePillBtn, { backgroundColor: '#4C1D95' }]}
+                    >
+                      <Icon name="person-add" size={16} color="#FFFFFF" />
+                      <Text style={styles.managePillText}>Invite</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      onPress={openEditFamilyModal}
+                      style={[styles.managePillBtn, { backgroundColor: '#334155' }]}
+                    >
+                      <Icon name="settings" size={16} color="#FFFFFF" />
+                      <Text style={styles.managePillText}>Edit</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+              </View>
 
               {/* DAILY CLAN ROLL CALL (CHECK-IN) */}
               <LinearGradient
@@ -659,7 +823,7 @@ export default function FamilyScreen() {
                         </Text>
                       </View>
                       <TouchableOpacity
-                        onPress={() => navigation.navigate('VoiceRoom', { room: roomItem })}
+                        onPress={() => handleEnterClanRoom(roomItem)}
                         style={styles.enterRoomBtn}
                       >
                         <Text style={styles.enterRoomBtnText}>Enter 🎙️</Text>
@@ -707,10 +871,14 @@ export default function FamilyScreen() {
 
               {/* Leader Card */}
               {myFamilyData.leader && (
-                <View style={styles.memberCard}>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => navigation.navigate('UserProfile', { userId: myFamilyData.leader?.userId || myFamilyData.leader?._id })}
+                  style={styles.memberCard}
+                >
                   <Image
                     source={getUserAvatar({
-                      avatar: myFamilyData.leader?.avatar,
+                      avatar: myFamilyData.leader?.avatar || myFamilyData.leader?.image,
                       gender: myFamilyData.leader?.gender,
                     })}
                     style={styles.memberAvatar}
@@ -727,15 +895,20 @@ export default function FamilyScreen() {
                   <View style={styles.lvlPill}>
                     <Text style={styles.lvlPillText}>Lv.{myFamilyData.leader?.level || 1}</Text>
                   </View>
-                </View>
+                </TouchableOpacity>
               )}
 
               {/* Co-Leaders */}
               {Array.isArray(myFamilyData.coLeaders) &&
                 myFamilyData.coLeaders.map((cl, i) => (
-                  <View key={cl._id || i} style={styles.memberCard}>
+                  <TouchableOpacity
+                    key={cl._id || i}
+                    activeOpacity={0.8}
+                    onPress={() => navigation.navigate('UserProfile', { userId: cl?.userId || cl?._id })}
+                    style={styles.memberCard}
+                  >
                     <Image
-                      source={getUserAvatar({ avatar: cl?.avatar, gender: cl?.gender })}
+                      source={getUserAvatar({ avatar: cl?.avatar || cl?.image, gender: cl?.gender })}
                       style={styles.memberAvatar}
                     />
                     <View style={{ flex: 1, marginLeft: 12 }}>
@@ -750,7 +923,7 @@ export default function FamilyScreen() {
                     <View style={styles.lvlPill}>
                       <Text style={styles.lvlPillText}>Lv.{cl?.level || 1}</Text>
                     </View>
-                  </View>
+                  </TouchableOpacity>
                 ))}
 
               {/* Member Roster */}
@@ -766,11 +939,19 @@ export default function FamilyScreen() {
                   const isUserCo = (myFamilyData.coLeaders || []).some(
                     (cl) => String(cl._id || cl) === String(m._id)
                   );
+                  const contrib = (myFamilyData.memberContributions || []).find(
+                    (c) => String(c.user?._id || c.user) === String(m._id)
+                  );
                   return (
-                    <View key={m._id || idx} style={styles.memberCard}>
+                    <TouchableOpacity
+                      key={m._id || idx}
+                      activeOpacity={0.8}
+                      onPress={() => navigation.navigate('UserProfile', { userId: m?.userId || m?._id })}
+                      style={styles.memberCard}
+                    >
                       <Text style={styles.memberRankNum}>#{idx + 1}</Text>
                       <Image
-                        source={getUserAvatar({ avatar: m?.avatar, gender: m?.gender })}
+                        source={getUserAvatar({ avatar: m?.avatar || m?.image, gender: m?.gender })}
                         style={styles.memberAvatar}
                       />
                       <View style={{ flex: 1, marginLeft: 12 }}>
@@ -790,7 +971,9 @@ export default function FamilyScreen() {
                             </View>
                           )}
                         </View>
-                        <Text style={styles.memberMeta}>ID: {m?.userId || '—'}</Text>
+                        <Text style={styles.memberMeta}>
+                          ID: {m?.userId || '—'}{contrib?.exp ? ` • +${Number(contrib.exp).toLocaleString()} EXP` : ''}
+                        </Text>
                       </View>
 
                       {isLeader && !isUserLeader && (
@@ -804,7 +987,7 @@ export default function FamilyScreen() {
                           <Icon name="ellipsis-vertical" size={18} color="#94A3B8" />
                         </TouchableOpacity>
                       )}
-                    </View>
+                    </TouchableOpacity>
                   );
                 })}
 
@@ -852,7 +1035,7 @@ export default function FamilyScreen() {
             {top3.length >= 3 && (
               <View style={styles.podiumContainer}>
                 {/* #2 Silver */}
-                <View style={[styles.podiumCol, { marginTop: 24 }]}>
+                <TouchableOpacity activeOpacity={0.85} onPress={() => openInspectFamily(top3[1]?._id)} style={[styles.podiumCol, { marginTop: 24 }]}>
                   <View style={styles.podiumAvatarWrap}>
                     <Image source={{ uri: top3[1]?.avatar }} style={styles.podiumAvatar} />
                     <View style={[styles.podiumRankBadge, { backgroundColor: '#94A3B8' }]}>
@@ -864,10 +1047,10 @@ export default function FamilyScreen() {
                     <Text style={styles.podiumScore}>{(top3[1]?.diamondsEarned || top3[1]?.coinsEarned || 0).toLocaleString()}</Text>
                     <YaroCoinIcon size={13} />
                   </View>
-                </View>
+                </TouchableOpacity>
 
                 {/* #1 Gold */}
-                <View style={styles.podiumCol}>
+                <TouchableOpacity activeOpacity={0.85} onPress={() => openInspectFamily(top3[0]?._id)} style={styles.podiumCol}>
                   <MaterialCommunityIcons name="crown" size={28} color="#F59E0B" style={{ marginBottom: -4 }} />
                   <View style={[styles.podiumAvatarWrap, { borderColor: '#F59E0B', borderWidth: 2.5 }]}>
                     <Image source={{ uri: top3[0]?.avatar }} style={[styles.podiumAvatar, { width: 68, height: 68 }]} />
@@ -882,10 +1065,10 @@ export default function FamilyScreen() {
                     <Text style={styles.podiumScore}>{(top3[0]?.diamondsEarned || top3[0]?.coinsEarned || 0).toLocaleString()}</Text>
                     <YaroCoinIcon size={14} />
                   </View>
-                </View>
+                </TouchableOpacity>
 
                 {/* #3 Bronze */}
-                <View style={[styles.podiumCol, { marginTop: 32 }]}>
+                <TouchableOpacity activeOpacity={0.85} onPress={() => openInspectFamily(top3[2]?._id)} style={[styles.podiumCol, { marginTop: 32 }]}>
                   <View style={styles.podiumAvatarWrap}>
                     <Image source={{ uri: top3[2]?.avatar }} style={styles.podiumAvatar} />
                     <View style={[styles.podiumRankBadge, { backgroundColor: '#D97706' }]}>
@@ -897,7 +1080,7 @@ export default function FamilyScreen() {
                     <Text style={styles.podiumScore}>{(top3[2]?.diamondsEarned || top3[2]?.coinsEarned || 0).toLocaleString()}</Text>
                     <YaroCoinIcon size={13} />
                   </View>
-                </View>
+                </TouchableOpacity>
               </View>
             )}
 
@@ -923,7 +1106,12 @@ export default function FamilyScreen() {
                 const rankNum = idx + 1;
                 const isCurrentMember = String(myFamilyData?._id) === String(fam._id);
                 return (
-                  <View key={fam._id || idx} style={styles.familyCard}>
+                  <TouchableOpacity
+                    key={fam._id || idx}
+                    activeOpacity={0.85}
+                    onPress={() => openInspectFamily(fam._id)}
+                    style={styles.familyCard}
+                  >
                     <View style={styles.rankPill}>
                       <Text style={styles.rankPillText}>#{rankNum}</Text>
                     </View>
@@ -968,7 +1156,7 @@ export default function FamilyScreen() {
                         )}
                       </TouchableOpacity>
                     )}
-                  </View>
+                  </TouchableOpacity>
                 );
               })
             )}
@@ -1010,8 +1198,19 @@ export default function FamilyScreen() {
                 </View>
               </LinearGradient>
 
-              <Text style={styles.inputLabel}>Clan Avatar</Text>
+              <Text style={styles.inputLabel}>Clan Avatar (Preset or Upload)</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
+                <TouchableOpacity
+                  onPress={() => handleUploadFamilyAvatar((url) => setSelectedAvatar(url))}
+                  disabled={uploadingAvatar}
+                  style={[styles.avatarPickWrapper, { justifyContent: 'center', alignItems: 'center', backgroundColor: '#26243A' }]}
+                >
+                  {uploadingAvatar ? (
+                    <ActivityIndicator size="small" color="#A855F7" />
+                  ) : (
+                    <Icon name="camera-outline" size={22} color="#C084FC" />
+                  )}
+                </TouchableOpacity>
                 {PRESET_AVATARS.map((url, i) => (
                   <TouchableOpacity
                     key={i}
@@ -1024,6 +1223,14 @@ export default function FamilyScreen() {
                     <Image source={{ uri: url }} style={styles.avatarPickImg} />
                   </TouchableOpacity>
                 ))}
+                {selectedAvatar && !PRESET_AVATARS.includes(selectedAvatar) && (
+                  <TouchableOpacity
+                    onPress={() => setSelectedAvatar(selectedAvatar)}
+                    style={[styles.avatarPickWrapper, styles.avatarPickSelected]}
+                  >
+                    <Image source={{ uri: selectedAvatar }} style={styles.avatarPickImg} />
+                  </TouchableOpacity>
+                )}
               </ScrollView>
 
               <Text style={styles.inputLabel}>Clan Name *</Text>
@@ -1275,6 +1482,200 @@ export default function FamilyScreen() {
                 <Text style={styles.submitModalBtnText}>Save Notice</Text>
               )}
             </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* EDIT CLAN DETAILS MODAL */}
+      <Modal
+        visible={editModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setEditModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalBox, { maxHeight: '90%' }]}>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalTitle}>Edit Family Profile ⚙️</Text>
+              <TouchableOpacity onPress={() => setEditModalVisible(false)}>
+                <Icon name="close" size={22} color="#94A3B8" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={styles.inputLabel}>Clan Avatar</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 14 }}>
+                <TouchableOpacity
+                  onPress={() => handleUploadFamilyAvatar((url) => setEditAvatar(url))}
+                  disabled={uploadingAvatar}
+                  style={[styles.avatarPickWrapper, { justifyContent: 'center', alignItems: 'center', backgroundColor: '#26243A' }]}
+                >
+                  {uploadingAvatar ? (
+                    <ActivityIndicator size="small" color="#A855F7" />
+                  ) : (
+                    <Icon name="camera-outline" size={22} color="#C084FC" />
+                  )}
+                </TouchableOpacity>
+                {PRESET_AVATARS.map((url, i) => (
+                  <TouchableOpacity
+                    key={i}
+                    onPress={() => setEditAvatar(url)}
+                    style={[styles.avatarPickWrapper, editAvatar === url && styles.avatarPickSelected]}
+                  >
+                    <Image source={{ uri: url }} style={styles.avatarPickImg} />
+                  </TouchableOpacity>
+                ))}
+                {editAvatar && !PRESET_AVATARS.includes(editAvatar) && (
+                  <View style={[styles.avatarPickWrapper, styles.avatarPickSelected]}>
+                    <Image source={{ uri: editAvatar }} style={styles.avatarPickImg} />
+                  </View>
+                )}
+              </ScrollView>
+              {isLeader && (
+                <>
+                  <Text style={styles.inputLabel}>Clan Name</Text>
+                  <TextInput
+                    style={styles.modalInput}
+                    value={editName}
+                    onChangeText={setEditName}
+                    placeholder="Clan Name"
+                    placeholderTextColor="#64748B"
+                  />
+                  <Text style={styles.inputLabel}>Badge Tag (Max 8 chars)</Text>
+                  <TextInput
+                    style={styles.modalInput}
+                    maxLength={8}
+                    value={editBadge}
+                    onChangeText={setEditBadge}
+                    placeholder="BADGE"
+                    placeholderTextColor="#64748B"
+                  />
+                </>
+              )}
+              <Text style={styles.inputLabel}>Clan Slogan</Text>
+              <TextInput
+                style={styles.modalInput}
+                value={editSlogan}
+                onChangeText={setEditSlogan}
+                placeholder="Clan slogan..."
+                placeholderTextColor="#64748B"
+              />
+              <Text style={styles.inputLabel}>Announcement</Text>
+              <TextInput
+                style={[styles.modalInput, { height: 80, textAlignVertical: 'top' }]}
+                multiline
+                value={editNotice}
+                onChangeText={setEditNotice}
+                placeholder="Clan notice..."
+                placeholderTextColor="#64748B"
+              />
+              <TouchableOpacity
+                onPress={handleSaveEditFamily}
+                disabled={savingEdit}
+                style={styles.submitModalBtn}
+              >
+                {savingEdit ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.submitModalBtnText}>Save Changes</Text>
+                )}
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* INSPECT CLAN DETAIL MODAL */}
+      <Modal
+        visible={inspectModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setInspectModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalBox, { maxHeight: '88%' }]}>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalTitle}>Family Details 🛡️</Text>
+              <TouchableOpacity onPress={() => setInspectModalVisible(false)}>
+                <Icon name="close" size={22} color="#94A3B8" />
+              </TouchableOpacity>
+            </View>
+            {loadingInspect || !inspectedFamily ? (
+              <ActivityIndicator size="large" color="#A855F7" style={{ marginVertical: 40 }} />
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
+                  <Image source={{ uri: inspectedFamily.avatar }} style={{ width: 64, height: 64, borderRadius: 32, borderWidth: 2, borderColor: '#F59E0B' }} />
+                  <View style={{ flex: 1, marginLeft: 12 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={styles.clanName}>{inspectedFamily.name}</Text>
+                      <View style={styles.badgePill}>
+                        <Text style={styles.badgePillText}>{inspectedFamily.badgeText || 'CLAN'}</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.clanSlogan}>{inspectedFamily.slogan || inspectedFamily.notice}</Text>
+                    <Text style={{ color: '#FBBF24', fontSize: 12, fontWeight: '700', marginTop: 4 }}>
+                      Lv.{inspectedFamily.level || 1} • Rank #{inspectedFamily.ranking || 1} • {inspectedFamily.memberCount || inspectedFamily.members?.length || 1}/{inspectedFamily.maxMembers || 20} Members
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.noticeCard}>
+                  <Text style={styles.noticeTitle}>Clan Announcement</Text>
+                  <Text style={styles.noticeBodyText}>{inspectedFamily.notice}</Text>
+                </View>
+
+                {inspectedRooms.length > 0 && (
+                  <View style={styles.liveRoomsCard}>
+                    <Text style={[styles.sectionHeading, { marginBottom: 8 }]}>Members On Air ({inspectedRooms.length})</Text>
+                    {inspectedRooms.map((r, idx) => (
+                      <View key={r._id || idx} style={styles.liveRoomRow}>
+                        <Image source={getUserAvatar({ avatar: r.ownerId?.avatar || r.coverImage, gender: r.ownerId?.gender })} style={styles.liveHostAvatar} />
+                        <View style={{ flex: 1, marginLeft: 10 }}>
+                          <Text style={styles.liveRoomTitle} numberOfLines={1}>{r.title}</Text>
+                          <Text style={styles.liveHostName}>Host: {r.hostName || r.ownerId?.name}</Text>
+                        </View>
+                        <TouchableOpacity onPress={() => handleEnterClanRoom(r)} style={styles.enterRoomBtn}>
+                          <Text style={styles.enterRoomBtnText}>Enter 🎙️</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
+                <Text style={[styles.sectionHeading, { marginBottom: 8 }]}>
+                  Members ({inspectedFamily.members?.length || 1})
+                </Text>
+                {(inspectedFamily.members || []).slice(0, 20).map((m, idx) => (
+                  <TouchableOpacity
+                    key={m._id || idx}
+                    style={styles.memberCard}
+                    onPress={() => {
+                      setInspectModalVisible(false);
+                      navigation.navigate('UserProfile', { userId: m.userId || m._id });
+                    }}
+                  >
+                    <Image source={getUserAvatar({ avatar: m.avatar || m.image, gender: m.gender })} style={styles.memberAvatar} />
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <Text style={styles.memberName}>{m.name}</Text>
+                      <Text style={styles.memberMeta}>ID: {m.userId || '—'} • Lv.{m.level || 1}</Text>
+                    </View>
+                    <Icon name="chevron-forward" size={16} color="#94A3B8" />
+                  </TouchableOpacity>
+                ))}
+
+                {String(myFamilyData?._id || '') !== String(inspectedFamily._id) && !myFamilyData && (
+                  <TouchableOpacity
+                    onPress={() => handleRequestJoin(inspectedFamily)}
+                    disabled={applyingId === inspectedFamily._id}
+                    style={[styles.submitModalBtn, { marginTop: 10 }]}
+                  >
+                    <Text style={styles.submitModalBtnText}>
+                      {applyingId === inspectedFamily._id ? 'Sending...' : 'Apply to Join Clan 🛡️'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </ScrollView>
+            )}
           </View>
         </View>
       </Modal>

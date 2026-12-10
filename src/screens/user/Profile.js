@@ -509,6 +509,53 @@ export default function ProfileScreen() {
               </LinearGradient>
             </View>
 
+            {/* Family Guild / Club Card */}
+            {(user?.family || user?.isFamilyGloballyEnabled !== false) && (
+              <TouchableOpacity
+                style={styles.infoCard}
+                activeOpacity={0.85}
+                onPress={() => navigation.navigate('Family', user?.family?._id ? { familyId: user.family._id } : undefined)}
+              >
+                <View style={styles.cardHeaderRow}>
+                  <MaterialCommunityIcons name="shield-crown" size={20} color="#7C3AED" />
+                  <Text style={styles.cardHeaderTitle}>Family Guild</Text>
+                </View>
+                {user?.family ? (
+                  <View style={styles.agencyRow}>
+                    <View style={[styles.agencyIconCircle, { backgroundColor: '#F3E8FF' }]}>
+                      {user.family.avatar ? (
+                        <Image source={{ uri: user.family.avatar }} style={{ width: 40, height: 40, borderRadius: 12 }} />
+                      ) : (
+                        <Text style={{ fontSize: 22 }}>🛡️</Text>
+                      )}
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 12 }}>
+                      <Text style={styles.agencyNameText}>
+                        {user.family.name} [{user.family.badgeText || 'CLAN'}]
+                      </Text>
+                      <Text style={styles.agencySubText}>
+                        Lv.{user.family.level || 1} • {Number(user.family.memberCount || 1)} members • Rank #{user.family.ranking || 1}
+                      </Text>
+                    </View>
+                    <View style={[styles.agencyStatusBadge, { backgroundColor: '#F3E8FF' }]}>
+                      <Text style={[styles.agencyStatusText, { color: '#7C3AED' }]}>Open ›</Text>
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.agencyRow}>
+                    <View style={[styles.agencyIconCircle, { backgroundColor: '#F3E8FF' }]}>
+                      <MaterialCommunityIcons name="shield-plus-outline" size={22} color="#7C3AED" />
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 12 }}>
+                      <Text style={styles.agencyNameText}>Join or Found a Family</Text>
+                      <Text style={styles.agencySubText}>Team up in voice rooms & climb the clan leaderboard</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color="#7C3AED" />
+                  </View>
+                )}
+              </TouchableOpacity>
+            )}
+
             {/* Talent Agency Card (If host/agency member) */}
             {(user?.agencyName || user?.agencyId) && <View style={styles.infoCard}>
               <View style={styles.cardHeaderRow}>

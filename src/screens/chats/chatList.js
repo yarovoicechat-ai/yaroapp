@@ -438,22 +438,25 @@ export default function ChatListScreen({ embedded = false, onNavigate, onClose }
         </View>
       </TouchableOpacity>
 
-      {/* 5. Family (only when in family) */}
-      {Boolean(hasFamily) && (
-        <TouchableOpacity
-          style={styles.contactCard}
-          activeOpacity={0.8}
-          onPress={() => openScreen('FamilyScreen')}
-        >
-          <View style={styles.contactLeft}>
-            <View style={[styles.contactIconCircle, { backgroundColor: '#ECFDF5' }]}>
-              <Icon name="home" size={20} color="#10B981" />
-            </View>
-            <Text style={styles.contactCardTitle}>Family</Text>
+      {/* 5. Family (Group when joined, or Explore Family Guilds when not yet joined) */}
+      <TouchableOpacity
+        style={styles.contactCard}
+        activeOpacity={0.8}
+        onPress={() => openScreen('FamilyScreen')}
+      >
+        <View style={styles.contactLeft}>
+          <View style={[styles.contactIconCircle, { backgroundColor: '#ECFDF5' }]}>
+            <Icon name="home" size={20} color="#10B981" />
           </View>
-          <Icon name="chevron-forward" size={18} color="#CBD5E1" />
-        </TouchableOpacity>
-      )}
+          <View>
+            <Text style={styles.contactCardTitle}>{hasFamily ? 'My Family Guild' : 'Family Guilds'}</Text>
+            <Text style={{ fontSize: 11, color: '#64748B', marginTop: 1 }}>
+              {hasFamily ? 'Members, check-in, rooms & rankings' : 'Explore clans, join or create a guild'}
+            </Text>
+          </View>
+        </View>
+        <Icon name="chevron-forward" size={18} color="#CBD5E1" />
+      </TouchableOpacity>
 
       {/* Floating Monthly Card Widget */}
       <TouchableOpacity

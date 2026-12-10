@@ -54,6 +54,14 @@ const THEMES = {
     unitName: 'Room Heat',
     desc: 'Top Party Lounges & Active Voice Clubs',
   },
+  Family: {
+    name: 'Family',
+    gradient: ['#3B0764', '#581C87', '#7C3AED'],
+    accent: '#C084FC',
+    unitIcon: '🪙',
+    unitName: 'Clan Coins',
+    desc: 'Top Family Guilds & Dynasty Rankings',
+  },
 };
 
 // Crown Frame for Rank 1 Podium
@@ -227,7 +235,7 @@ export default function Ranking() {
 
   const normalizeCat = (cat) => {
     if (cat === 'Honor' || cat === 'Wealth') return 'Wealth';
-    if (cat === 'Charm' || cat === 'Room') return cat;
+    if (cat === 'Charm' || cat === 'Room' || cat === 'Family') return cat;
     return 'Wealth';
   };
   const [activeCategory, setActiveCategory] = useState(normalizeCat(route?.params?.initialCategory)); // 'Wealth' | 'Charm' | 'Room'
@@ -249,6 +257,31 @@ export default function Ranking() {
   const fetchRanking = useCallback(async () => {
     try {
       setLoading(true);
+      if (activeCategory === 'Family') {
+        const res = await apiUtil.get('/family');
+        const famList = res.data?.data?.families || [];
+        if (Array.isArray(famList) && famList.length > 0) {
+          const mapped = famList.map((fam, index) => {
+            const score = Number(fam.diamondsEarned || fam.exp || 0);
+            return {
+              id: String(fam._id || fam.id || index + 1),
+              rank: fam.ranking || index + 1,
+              name: fam.name || 'Family Guild',
+              level: fam.level || 1,
+              equippedTag: fam.badgeText || fam.badge || 'CLAN',
+              role: 'family',
+              score,
+              scoreText: formatScore(score),
+              avatar: fam.avatar || null,
+              isFamily: true,
+            };
+          });
+          setRankingData(mapped);
+        } else {
+          setRankingData([]);
+        }
+        return;
+      }
       const metric = activeCategory === 'Wealth' ? 'coins' : activeCategory === 'Charm' ? 'beans' : 'rooms';
       const range = activePeriod.toLowerCase();
       const res = await apiUtil.get('/live/ranking', { params: { type: metric, range } });
@@ -361,9 +394,9 @@ export default function Ranking() {
           <Icon name="chevron-back" size={24} color="#FFF" />
         </TouchableOpacity>
 
-        {/* 1. Category Switcher (Wealth | Charm | Room) */}
+        {/* 1. Category Switcher (Wealth | Charm | Room | Family) */}
         <View style={styles.categoryPillContainer}>
-          {['Wealth', 'Charm', 'Room'].map((cat) => {
+          {['Wealth', 'Charm', 'Room', 'Family'].map((cat) => {
             const isActive = activeCategory === cat;
             return (
               <TouchableOpacity
@@ -554,7 +587,16 @@ export default function Ranking() {
             listRanks.map((item, index) => {
               const rankNum = item.rank || index + 4;
               return (
-                <View key={`rank-${item.id || index}`} style={styles.rankRowItem}>
+                <TouchableOpacity
+                  key={`rank-${item.id || index}`}
+                  style={styles.rankRowItem}
+                  activeOpacity={item.isFamily ? 0.78 : 1}
+                  onPress={() => {
+                    if (item.isFamily && item.id) {
+                      navigation.navigate('Family', { familyId: item.id });
+                    }
+                  }}
+                >
                   {/* Rank Number */}
                   <View style={styles.rankNumCol}>
                     <Text style={styles.rankNumText}>{rankNum}</Text>
@@ -588,7 +630,7 @@ export default function Ranking() {
                     {currentTheme.unitIcon === '🪙' ? <YaroCoinIcon size={14} style={{ marginRight: 4 }} /> : <Text style={styles.rowCoinIcon}>{currentTheme.unitIcon}</Text>}
                     <Text style={styles.rowScoreValue}>{item.scoreText}</Text>
                   </View>
-                </View>
+                </TouchableOpacity>
               );
             })
           )}

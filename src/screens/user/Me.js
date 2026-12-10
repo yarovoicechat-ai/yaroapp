@@ -50,6 +50,12 @@ export default function MeScreen() {
   const { user, fetchUserProfile, logout, loading, equippedFrame } = useContext(AuthContext);
   const [logoutLoading, setLogoutLoading] = useState(false);
   const [powerAccess, setPowerAccess] = useState(false);
+  const [appConfig, setAppConfig] = useState({
+    isFamilyEnabled: true,
+    isCpEnabled: true,
+    isInviteEarnEnabled: false,
+    isOfflineCoinEnabled: true,
+  });
 
   const lastFocusSyncRef = React.useRef({ profile: 0, config: 0, powers: 0 });
 
@@ -158,6 +164,37 @@ export default function MeScreen() {
     );
   };
 
+  useFocusEffect(
+    useCallback(() => {
+      const now = Date.now();
+      if (now - lastFocusSyncRef.current.config < 15000) return undefined;
+      lastFocusSyncRef.current.config = now;
+      let isMounted = true;
+      apiUtil.get('/system-config/public')
+        .then(res => {
+          if (isMounted && res.data?.data) {
+            const d = res.data.data;
+            const next = {
+              isFamilyEnabled: d.isFamilyEnabled !== undefined ? Boolean(d.isFamilyEnabled) : true,
+              isCpEnabled: Boolean(d.isCpEnabled),
+              isInviteEarnEnabled: Boolean(d.isInviteEarnEnabled),
+              isOfflineCoinEnabled: d.isOfflineCoinEnabled !== undefined ? Boolean(d.isOfflineCoinEnabled) : true,
+            };
+            setAppConfig(prev =>
+              prev.isFamilyEnabled === next.isFamilyEnabled &&
+              prev.isCpEnabled === next.isCpEnabled &&
+              prev.isInviteEarnEnabled === next.isInviteEarnEnabled &&
+              prev.isOfflineCoinEnabled === next.isOfflineCoinEnabled
+                ? prev
+                : next
+            );
+          }
+        })
+        .catch(() => {});
+      return () => { isMounted = false; };
+    }, [])
+  );
+
   if (loading) {
     return (
       <View style={[styles.screenContainer, { justifyContent: 'center', alignItems: 'center' }]}>
@@ -215,44 +252,6 @@ export default function MeScreen() {
     user?.appFeatures?.coinSeller
   );
 
-  const [appConfig, setAppConfig] = useState({
-    isFamilyEnabled: true,
-    isCpEnabled: true,
-    isInviteEarnEnabled: false,
-    isOfflineCoinEnabled: true,
-  });
-
-  useFocusEffect(
-    useCallback(() => {
-      const now = Date.now();
-      if (now - lastFocusSyncRef.current.config < 15000) return undefined;
-      lastFocusSyncRef.current.config = now;
-      let isMounted = true;
-      apiUtil.get('/system-config/public')
-        .then(res => {
-          if (isMounted && res.data?.data) {
-            const d = res.data.data;
-            const next = {
-              isFamilyEnabled: Boolean(d.isFamilyEnabled),
-              isCpEnabled: Boolean(d.isCpEnabled),
-              isInviteEarnEnabled: Boolean(d.isInviteEarnEnabled),
-              isOfflineCoinEnabled: d.isOfflineCoinEnabled !== undefined ? Boolean(d.isOfflineCoinEnabled) : true,
-            };
-            setAppConfig(prev =>
-              prev.isFamilyEnabled === next.isFamilyEnabled &&
-              prev.isCpEnabled === next.isCpEnabled &&
-              prev.isInviteEarnEnabled === next.isInviteEarnEnabled &&
-              prev.isOfflineCoinEnabled === next.isOfflineCoinEnabled
-                ? prev
-                : next
-            );
-          }
-        })
-        .catch(() => {});
-      return () => { isMounted = false; };
-    }, [])
-  );
-
   // 4 items in every line (Row 1: Tasks, Fan Club, Level, Apply Hosting)
   const serviceItems = [
     {
@@ -266,7 +265,7 @@ export default function MeScreen() {
     }] : []),
     ...(appConfig.isFamilyEnabled ? [{
       id: 'family',
-      label: 'Family Guild',
+      label: user?.family?.name ? `Family (${user.family.badgeText || user.family.name})` : 'Family Guild',
       icon: (
         <View style={[styles.serviceIconCircle, { backgroundColor: '#F3E8FF' }]}>
           <MaterialCommunityIcons name="shield-crown" size={26} color="#7C3AED" />

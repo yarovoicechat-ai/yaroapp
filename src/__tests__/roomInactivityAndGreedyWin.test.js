@@ -89,6 +89,29 @@ describe('Room 10-min inactivity auto-leave, Test/Fake ID display, and Greedy Wi
     ).toBe(false);
   });
 
+  it('never kicks an actively speaking user even if mute or seat sync lagged', () => {
+    const start = 5_000_000;
+    const now = start + ROOM_INACTIVITY_TIMEOUT_MS + 60_000;
+    expect(
+      evaluateRoomInactivity({
+        now,
+        isSeated: true,
+        isMuted: true,
+        seatedSince: start,
+        mutedSince: start,
+        lastSpokeAt: now - 15_000,
+      }).shouldKick
+    ).toBe(false);
+    expect(
+      evaluateRoomInactivity({
+        now,
+        isSeated: false,
+        unseatedSince: start,
+        lastSpokeAt: now - 30_000,
+      }).shouldKick
+    ).toBe(false);
+  });
+
   it('resolves display ID normally for test/fake accounts just like regular users', () => {
     expect(resolveDisplayId({ userId: 1000000999, isTestAccount: true })).toEqual({
       effectiveId: '1000000999',

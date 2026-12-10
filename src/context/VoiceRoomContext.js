@@ -176,6 +176,7 @@ export const VoiceRoomProvider = ({ children }) => {
           },
           silent: true,
           resync: true,
+          supportsSpeechActivity: true,
           stealth: Boolean(merged?.officialPowers?.ghostSettings?.stealthEnabled),
           hideEntryAndFrame: Boolean(merged?.officialPowers?.ghostSettings?.hideEntryAndFrame || merged?.officialPowers?.ghostSettings?.stealthEnabled),
         });
@@ -343,6 +344,7 @@ export const VoiceRoomProvider = ({ children }) => {
     const interval = setInterval(() => {
       if (!activeRoomIdRef.current) return;
       const tracker = inactivityTrackerRef.current;
+      if (tracker.roomKey !== activeRoomTrackerKey) return;
       const isSeatedNow = currentSeatIndexRef.current !== null && currentSeatIndexRef.current !== undefined;
       const result = evaluateRoomInactivity({
         now: Date.now(),
@@ -673,6 +675,8 @@ export const VoiceRoomProvider = ({ children }) => {
                 if ((spkUid === 0 || spkUid === currentLocalUidRef.current) && currentSeat !== null && !currentMuted) {
                   activeIndices.add(currentSeat);
                   inactivityTrackerRef.current.lastSpokeAt = now;
+                  inactivityTrackerRef.current.mutedSince = null;
+                  inactivityTrackerRef.current.unseatedSince = null;
                   if (now - inactivityTrackerRef.current.lastSpeechPingAt >= 15000) {
                     inactivityTrackerRef.current.lastSpeechPingAt = now;
                     const sock = socketRef.current || getSocket();
@@ -1312,6 +1316,7 @@ export const VoiceRoomProvider = ({ children }) => {
           roomTitle: roomData?.title,
           silent: true,
           resync: true,
+          supportsSpeechActivity: true,
           stealth: Boolean(latestUser?.officialPowers?.ghostSettings?.stealthEnabled),
           hideEntryAndFrame: Boolean(latestUser?.officialPowers?.ghostSettings?.hideEntryAndFrame || latestUser?.officialPowers?.ghostSettings?.stealthEnabled),
         });
@@ -1644,7 +1649,9 @@ export const VoiceRoomProvider = ({ children }) => {
           }
           if (data?.seats && Array.isArray(data.seats) && data.seats.length > 0) {
             reconcileMappedSeats(data.seats, {
-              preserveLocalMicOnSeat: false,
+              preserveLocalMicOnSeat: Boolean(
+                desiredLocalAudioRef.current.isOnSeat && !desiredLocalAudioRef.current.isMuted
+              ),
               forceMutedUsers: data?.mutedUsers || [],
               globalManagerFlag: Boolean(data?.isGlobalRoomManager),
               ownerFlag: serverSaysOwner,

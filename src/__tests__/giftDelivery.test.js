@@ -1,10 +1,12 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
-import { Animated } from 'react-native';
+import { Animated, Text, Image } from 'react-native';
 import { getSocket } from '../sockets';
 import { useGiftQueue } from '../components/gift/hooks/useGiftQueue';
 import { useGiftSocket } from '../components/gift/hooks/useGiftSocket';
 import GiftAnimationEngine from '../components/gift/GiftAnimationEngine';
+import GiftCombo from '../components/gift/GiftCombo';
+import GiftCard from '../components/gift/GiftCard';
 
 jest.mock('../sockets', () => ({ getSocket: jest.fn() }));
 jest.mock('../utils/apiUtil', () => ({ API_BASE_URL: 'https://api.yaroapp.in/api' }));
@@ -201,4 +203,95 @@ test('useGiftSocket ignores self gifts across all user ID formats (_id, userId, 
   });
   expect(onAnim).toHaveBeenCalledTimes(1);
   expect(onReceived).toHaveBeenCalledTimes(1);
+});
+
+test('GiftCombo and GiftCard never render gift URLs as Text', async () => {
+  const urlGift = {
+    _id: 'g_svga',
+    name: 'https://api.yaroapp.in/uploads/gifts/dragon.svga',
+    icon: 'https://api.yaroapp.in/uploads/gifts/dragon.svga',
+    image: 'https://api.yaroapp.in/uploads/gifts/dragon.svga',
+    price: 500,
+  };
+
+  let comboTree;
+  await act(async () => {
+    comboTree = renderer.create(
+      <GiftCombo
+        comboCount={3}
+        quantity={1}
+        gift={urlGift}
+        giftName={urlGift.name}
+        giftIcon={urlGift.icon}
+      />,
+    );
+  });
+  const comboTexts = comboTree.root.findAllByType(Text).map((n) => String(n.props.children));
+  expect(comboTexts.some((t) => /https?:\/\//i.test(t))).toBe(false);
+  expect(comboTexts).toContain('Dragon');
+  act(() => {
+    comboTree.unmount();
+  });
+
+  let cardTree;
+  await act(async () => {
+    cardTree = renderer.create(
+      <GiftCard gift={urlGift} isSelected={false} onSelect={jest.fn()} />,
+    );
+  });
+  const cardTexts = cardTree.root.findAllByType(Text).map((n) => String(n.props.children));
+  expect(cardTexts.some((t) => /https?:\/\//i.test(t))).toBe(false);
+  expect(cardTexts).toContain('Dragon');
+  act(() => {
+    cardTree.unmount();
+  });
+
+  const pngUrlGift = {
+    ...urlGift,
+    name: 'Rose Crown',
+    icon: 'https://api.yaroapp.in/uploads/gifts/rose.png',
+    image: 'https://api.yaroapp.in/uploads/gifts/rose.png',
+  };
+  let pngComboTree;
+  await act(async () => {
+    pngComboTree = renderer.create(
+      <GiftCombo
+        comboCount={2}
+        gift={pngUrlGift}
+        giftName={pngUrlGift.name}
+        giftIcon={pngUrlGift.icon}
+      />,
+    );
+  });
+  const pngComboImages = pngComboTree.root.findAllByType(Image);
+  expect(pngComboImages.length).toBeGreaterThan(0);
+  expect(pngComboImages[0].props.source).toEqual({ uri: pngUrlGift.image });
+  act(() => {
+    pngComboTree.unmount();
+  });
+});
+
+test('GiftAnimationEngine plays svga stored on gift.image without passing svga as fallbackSource', async () => {
+  await act(async () => {
+    tree = renderer.create(
+      <GiftAnimationEngine
+        animation={{
+          id: 'svga_img_only',
+          gift: {
+            id: 'g2',
+            name: 'Phoenix',
+            image: 'https://api.yaroapp.in/uploads/gifts/phoenix.svga',
+            icon: 'https://api.yaroapp.in/uploads/gifts/phoenix.svga',
+          },
+          sender: { name: 'Ayaan' },
+          receivers: [{ id: 'u2', name: 'Host' }],
+        }}
+        onAnimationComplete={jest.fn()}
+        fullScreen
+      />,
+    );
+  });
+  const media = tree.root.findByType('GiftMedia');
+  expect(media.props.source).toBe('https://api.yaroapp.in/uploads/gifts/phoenix.svga');
+  expect(media.props.fallbackSource).toBeUndefined();
 });

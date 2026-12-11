@@ -11,7 +11,7 @@ import {
 import LinearGradient from 'react-native-linear-gradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import GiftMedia from '../GiftMedia';
-import { resolveGiftVisual } from './giftMediaUtils';
+import { resolveGiftVisual, sanitizeGiftLabel } from './giftMediaUtils';
 import { formatCompactBalance } from '../../utils/numberUtil';
 
 const { width } = Dimensions.get('window');
@@ -93,19 +93,11 @@ function GiftCard({ gift, isSelected = false, onSelect }) {
   const isLuxury = gift.category === 'Luxury' || gift.isVip || badgeText === 'VIP';
   const isRomantic = gift.category === 'Romantic' || badgeText === 'HOT';
 
-  // For grid thumbnails, strictly render static thumbnails (PNG/JPG/WebP/GIF) or fallback to gift emoji/icon.
-  // NEVER instantiate NativeSvgaPlayer or Video for grid cards to keep UI thread at 60 FPS and memory usage low.
-  const staticCandidate = (giftVisual.giftImage && !giftVisual.giftImage.toLowerCase().endsWith('.svga'))
-    ? giftVisual.giftImage
-    : ((gift.image && !gift.image.toLowerCase().endsWith('.svga'))
-      ? gift.image
-      : ((gift.thumbnail && !gift.thumbnail.toLowerCase().endsWith('.svga'))
-        ? gift.thumbnail
-        : ((gift.iconUrl && !gift.iconUrl.toLowerCase().endsWith('.svga'))
-          ? gift.iconUrl
-          : ((gift.previewUrl && !gift.previewUrl.toLowerCase().endsWith('.svga'))
-            ? gift.previewUrl
-            : null))));
+  // For grid thumbnails, strictly render static thumbnails (PNG/JPG/WebP/GIF) or fallback to safe emoji/icon.
+  // NEVER render raw URLs as text or instantiate NativeSvgaPlayer/Video in grid cards.
+  const staticCandidate = giftVisual.staticImage || null;
+  const safeEmoji = giftVisual.giftIcon || '🎁';
+  const safeName = sanitizeGiftLabel(gift.name, 'Gift');
 
   return (
     <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
@@ -206,7 +198,7 @@ function GiftCard({ gift, isSelected = false, onSelect }) {
                   resizeMode="contain"
                 />
               ) : (
-                <Text style={styles.emojiIcon}>{giftVisual.giftIcon || gift.icon || gift.giftEmoji || '🎁'}</Text>
+                <Text style={styles.emojiIcon}>{safeEmoji}</Text>
               )}
             </Animated.View>
           </View>
@@ -216,7 +208,7 @@ function GiftCard({ gift, isSelected = false, onSelect }) {
             style={[styles.giftName, isSelectedBool && styles.giftNameSelected]}
             numberOfLines={1}
           >
-            {gift.name}
+            {safeName}
           </Text>
 
           {/* Price with Glowing Coin */}

@@ -143,7 +143,9 @@ export function useGiftSocket({
           senderName: payload.sender.name || 'User',
           senderAvatar: payload.sender.avatar || payload.sender.image,
           giftName: payload.gift.name,
-          giftIcon: payload.gift.icon,
+          giftIcon: /^https?:\/\/|\/uploads\/|uploads\//i.test(String(payload.gift.icon || '').trim())
+            ? (payload.gift.giftEmoji || payload.gift.emoji || '🎁')
+            : (payload.gift.icon || payload.gift.giftEmoji || '🎁'),
           giftImage,
           quantity: payload.quantity || 1,
           receiverText: rec.name || 'Recipient',

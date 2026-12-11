@@ -71,7 +71,7 @@ import {
   useGiftBalance,
   receiverPositionRegistry,
 } from '../../components/gift';
-import { resolveGiftVisual } from '../../components/gift/giftMediaUtils';
+import { resolveGiftVisual, isGiftImageUri } from '../../components/gift/giftMediaUtils';
 import { roomGiftRecipients } from '../../utils/giftRecipients';
 import RoomToolsModal from '../../components/room/RoomToolsModal';
 import RoomThreeDotModal from '../../components/room/RoomThreeDotModal';
@@ -2603,7 +2603,9 @@ export default function VoiceRoomScreen() {
                 Sent {flyingGiftBanner.giftName}
               </Text>
             </View>
-            <Text style={styles.flyingGiftEmoji}>{flyingGiftBanner.giftIcon || '💖'}</Text>
+            <Text style={styles.flyingGiftEmoji}>
+              {!isGiftImageUri(flyingGiftBanner.giftIcon) ? (flyingGiftBanner.giftIcon || '💖') : '🎁'}
+            </Text>
             <Text style={styles.flyingGiftMultiplier}>
               x{flyingGiftBanner.combo || 1}
             </Text>
@@ -3994,18 +3996,13 @@ export default function VoiceRoomScreen() {
         onComplete={handleEntryEffectComplete}
       />
 
-      {/* ENTERPRISE GIFT ANIMATION ENGINE (CENTER -> RECIPIENT AVATAR FLIGHT -> BURST) */}
-      <GiftAnimationEngine
-        animation={activeAnimation}
-        onAnimationComplete={completeAnimation}
-        fullScreen
-      />
-
       {/* GIFT COMBO POPUP BADGE */}
       <GiftCombo
         comboCount={giftHook.comboCount}
-        giftName={giftHook.lastSentGift?.gift?.name}
-        giftIcon={giftHook.lastSentGift?.gift?.icon}
+        gift={giftHook.lastSentGift?.gift}
+        giftName={sanitizeGiftName(giftHook.lastSentGift?.gift?.name)}
+        giftIcon={resolveGiftVisual(giftHook.lastSentGift?.gift || {}).giftIcon || '🎁'}
+        giftImage={resolveGiftVisual(giftHook.lastSentGift?.gift || {}).staticImage}
       />
 
       {/* ROOM GIFT NOTIFICATION BANNER */}
@@ -4173,6 +4170,13 @@ export default function VoiceRoomScreen() {
         }
         onClose={() => giftHook.setQuickSendVisible(false)}
         bottomInset={bottomSafePadding + 62}
+      />
+
+      {/* ENTERPRISE GIFT ANIMATION ENGINE (ABOVE GIFT PANEL & QUICK SEND) */}
+      <GiftAnimationEngine
+        animation={activeAnimation}
+        onAnimationComplete={completeAnimation}
+        fullScreen
       />
 
       <RoomAnnouncementModal

@@ -239,6 +239,7 @@ class SvgaPlayerViewManager : SimpleViewManager<SVGAImageView>() {
 
     if (sources[view] == source && rView?.lastVideoItem != null) {
       rView.resumeIfNeeded()
+      mainHandler.post { emit(view, "topPlaybackReady") }
       return
     }
     if (loadingSources[view] == source) return

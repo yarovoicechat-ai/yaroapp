@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  Modal,
   TouchableOpacity,
   ScrollView,
   FlatList,
@@ -310,14 +309,7 @@ export default function GiftPanel({
   });
 
   return (
-    <Modal
-      visible={mounted}
-      transparent
-      animationType="none"
-      statusBarTranslucent
-      onRequestClose={handleImmediateClose}
-    >
-      <View style={styles.modalBackdrop}>
+    <View style={styles.modalBackdrop} pointerEvents="box-none">
         {/* Backdrop touch to dismiss */}
         <Animated.View style={[styles.backdropTouch, { opacity: backdropOpacity }]}>
           <TouchableOpacity
@@ -540,14 +532,15 @@ export default function GiftPanel({
           visible={historyModalVisible}
           onClose={() => setHistoryModalVisible(false)}
         />
-      </View>
-    </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   modalBackdrop: {
-    flex: 1,
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 10200,
+    elevation: 12,
     justifyContent: 'flex-end',
   },
   backdropTouch: {
@@ -567,7 +560,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -8 },
     shadowOpacity: 0.5,
     shadowRadius: 18,
-    elevation: 20,
+    elevation: 12,
   },
   handleContainer: {
     width: '100%',

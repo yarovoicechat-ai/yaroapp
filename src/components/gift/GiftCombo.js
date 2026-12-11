@@ -1,12 +1,15 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated } from 'react-native';
+import { View, Text, StyleSheet, Animated, Image } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
+import { resolveGiftVisual, sanitizeGiftLabel } from './giftMediaUtils';
 
 export default function GiftCombo({
   comboCount = 1,
   quantity = 1,
   giftName = 'Gift',
   giftIcon = '🌹',
+  giftImage = '',
+  gift = null,
 }) {
   const scaleAnim = useRef(new Animated.Value(0.6)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
@@ -72,6 +75,15 @@ export default function GiftCombo({
     outputRange: ['-10deg', '0deg', '10deg'],
   });
 
+  const visual = resolveGiftVisual({
+    ...(gift && typeof gift === 'object' ? gift : {}),
+    icon: giftIcon,
+    image: giftImage || gift?.image,
+    giftImage: giftImage || gift?.giftImage,
+  });
+  const displayName = sanitizeGiftLabel(giftName || gift?.name, 'Gift');
+  const displayIcon = visual.giftIcon || (!visual.staticImage ? '🎁' : '');
+
   return (
     <Animated.View
       style={[
@@ -88,14 +100,18 @@ export default function GiftCombo({
         end={{ x: 1, y: 1 }}
         style={styles.gradient}
       >
-        <Text style={styles.icon}>{giftIcon}</Text>
+        {visual.staticImage ? (
+          <Image source={{ uri: visual.staticImage }} style={styles.iconImage} resizeMode="contain" />
+        ) : (
+          <Text style={styles.icon}>{displayIcon || '🎁'}</Text>
+        )}
 
         <View style={styles.textCol}>
           <Text style={styles.qtyMultiplier}>
             x{quantity > 1 ? quantity : comboCount}
           </Text>
           <Text style={styles.giftNameText} numberOfLines={1}>
-            {giftName}
+            {displayName}
           </Text>
           <View style={styles.comboRow}>
             <Text style={styles.comboLabel}>COMBO</Text>
@@ -138,6 +154,11 @@ const styles = StyleSheet.create({
   },
   icon: {
     fontSize: 28,
+  },
+  iconImage: {
+    width: 32,
+    height: 32,
+    borderRadius: 6,
   },
   textCol: {
     flexDirection: 'column',

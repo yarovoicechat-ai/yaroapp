@@ -11,7 +11,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import GiftMedia from '../GiftMedia';
 import { receiverPositionRegistry } from './constants/giftConfig';
-import { resolveGiftVisual } from './giftMediaUtils';
+import { resolveGiftVisual, sanitizeGiftLabel } from './giftMediaUtils';
 
 const { width, height } = Dimensions.get('window');
 const PREMIUM_TYPES = new Set(['SPECIAL', 'CENTER_STAGE', 'FULL_SCREEN', 'VIP', 'LUXURY']);
@@ -46,9 +46,13 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
   };
   const animationType = String(animation?.animationType || gift.animationType || 'NORMAL').toUpperCase();
   const animationUrl = gift.animationUrl || gift.mediaUrl || animation?.animationUrl || '';
-  const isSvga = String(gift.mediaType || '').toLowerCase() === 'svga' || /\.svga(?:[?#]|$)/i.test(animationUrl);
   const giftVisual = resolveGiftVisual(gift);
-  const visualUrl = animationUrl || (PREMIUM_TYPES.has(animationType) ? giftVisual.giftImage : '');
+  const isSvga =
+    String(gift.mediaType || '').toLowerCase() === 'svga' ||
+    [animationUrl, giftVisual.giftImage, gift.image, gift.icon].some(
+      (candidate) => /\.svga(?:[?#]|$)/i.test(String(candidate || ''))
+    );
+  const visualUrl = animationUrl || ((PREMIUM_TYPES.has(animationType) || isSvga) ? giftVisual.giftImage : '');
   const animationId = animation?.id || animation?.animationId || null;
   const receiver = firstReceiver(animation);
   const receiverId = receiver?.id || receiver?._id || receiver?.userId || receiver?.name;
@@ -263,6 +267,10 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
   }
 
   const stageSource = visualUrl || flightSource;
+  const safeFallback =
+    giftVisual.staticImage && giftVisual.staticImage !== stageSource
+      ? { uri: giftVisual.staticImage }
+      : undefined;
 
   return (
     <View style={styles.overlay} pointerEvents="none">
@@ -273,7 +281,7 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
           mediaType={gift.mediaType}
           style={styles.media}
           resizeMode="contain"
-          fallbackSource={giftVisual.giftImage ? { uri: giftVisual.giftImage } : undefined}
+          fallbackSource={safeFallback}
           repeat
           muted
           onLoad={markMediaReady}
@@ -288,7 +296,7 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
         >
           <Text style={styles.sender} numberOfLines={1}>{senderName}</Text>
           <Text style={styles.action}> sent </Text>
-          <Text style={styles.giftName} numberOfLines={1}>{gift.name || 'Gift'}</Text>
+          <Text style={styles.giftName} numberOfLines={1}>{sanitizeGiftLabel(gift.name, 'Gift')}</Text>
           <Text style={styles.action}> to </Text>
           <Text style={styles.receiver} numberOfLines={1}>{receiverName}</Text>
           <View style={styles.quantityPill}>
@@ -304,7 +312,7 @@ const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 10400,
-    elevation: 18,
+    elevation: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },

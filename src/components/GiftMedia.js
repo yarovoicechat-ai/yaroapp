@@ -4,6 +4,7 @@ import {
   StyleSheet,
   Pressable,
   Text,
+  View,
   requireNativeComponent,
 } from 'react-native';
 import { SvgUri } from 'react-native-svg';
@@ -41,7 +42,8 @@ const GiftMedia = ({
 }) => {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => { setFailed(false); setAttempt(0); }, [source]);
+  const [fallbackFailed, setFallbackFailed] = useState(false);
+  useEffect(() => { setFailed(false); setFallbackFailed(false); setAttempt(0); }, [source]);
   useEffect(() => {
     if (!failed || attempt >= 2) return undefined;
     const timer = setTimeout(() => { setAttempt(value => value + 1); setFailed(false); }, 1000 * (attempt + 1));
@@ -63,17 +65,30 @@ const GiftMedia = ({
     return resolveMediaUrl(trimmed);
   }, [source]);
   const type = useMemo(() => inferType(resolvedSource || source, mediaType), [resolvedSource, source, mediaType]);
+  const fallbackUri = typeof fallbackSource === 'object' ? fallbackSource?.uri : fallbackSource;
+  const usableFallback = Boolean(fallbackUri) && inferType(fallbackUri) !== 'svga' && !fallbackFailed;
   const flattenedStyle = StyleSheet.flatten(style) || {};
   const width = flattenedStyle.width || '100%';
   const height = flattenedStyle.height || '100%';
 
   if (!resolvedSource || failed) {
-    if (fallbackSource) {
-      return <AssetImage source={fallbackSource} style={style} resizeMode={resizeMode} onLoad={onLoad} />;
+    if (usableFallback) {
+      return (
+        <AssetImage
+          source={fallbackSource}
+          style={style}
+          resizeMode={resizeMode}
+          onLoad={onLoad}
+          onError={() => {
+            setFallbackFailed(true);
+            onLoad?.();
+          }}
+        />
+      );
     }
     return (
       <Pressable style={[styles.fallback, style]} accessibilityLabel="Retry media loading"
-        onPress={() => { setAttempt(value => value + 1); setFailed(false); }}>
+        onPress={() => { setAttempt(value => value + 1); setFailed(false); setFallbackFailed(false); }}>
         <Text style={{ color: '#94A3B8', fontSize: 22 }}>↻</Text>
       </Pressable>
     );
@@ -82,17 +97,21 @@ const GiftMedia = ({
   if (type === 'svga') {
     if (NativeSvgaPlayer) {
       return (
-        <NativeSvgaPlayer
-          key={`${resolvedSource}:${attempt}`}
-          source={resolvedSource}
-          style={style}
-          loops={repeat ? 0 : 1}
-          autoPlay
-          scaleMode={resizeMode === 'contain' ? 'aspectFit' : 'aspectFill'}
-          onPlaybackFinished={onFinish}
-          onPlaybackReady={onLoad}
-          onPlaybackError={fail}
-        />
+        <View style={[styles.svgaWrapper, style]} pointerEvents="none">
+          <NativeSvgaPlayer
+            key={`${resolvedSource}:${attempt}`}
+            source={resolvedSource}
+            style={styles.svgaNative}
+            loops={repeat ? 0 : 1}
+            autoPlay
+            muteBuiltInAudio={muted}
+            resizeMode={resizeMode}
+            scaleMode={resizeMode === 'contain' ? 'aspectFit' : 'aspectFill'}
+            onPlaybackFinished={onFinish}
+            onPlaybackReady={onLoad}
+            onPlaybackError={fail}
+          />
+        </View>
       );
     }
     return (
@@ -151,12 +170,20 @@ const GiftMedia = ({
       style={style}
       resizeMode={resizeMode}
       onLoad={onLoad}
-      onError={onError}
+      onError={fail}
     />
   );
 };
 
 const styles = StyleSheet.create({
+  svgaWrapper: {
+    backgroundColor: 'transparent',
+    overflow: 'hidden',
+  },
+  svgaNative: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'transparent',
+  },
   fallback: {
     alignItems: 'center',
     justifyContent: 'center',

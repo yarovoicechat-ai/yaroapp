@@ -31,6 +31,19 @@ import { getInstallationDeviceId } from '../../utils/deviceIdentity';
 import { getAppTopSafeInset } from '../../utils/safeAreaUtils';
 import YaroCoinIcon from '../../components/YaroCoinIcon';
 import { getUserAvatar } from '../../utils/avatarUtil';
+import FamilyHonorView from '../../components/family/FamilyHonorView';
+import FamilyMyDashboard from '../../components/family/FamilyMyDashboard';
+import {
+  CongratulationsJoinModal,
+  FamilyLevelModal,
+  FamilyTasksModal,
+  FamilySupportModal,
+  FamilyMembersModal,
+} from '../../components/family/FamilySubModals';
+import {
+  FAMILY_CREATION_COST,
+  FAMILY_FREE_WEALTH_LEVEL,
+} from '../../components/family/familyConfig';
 
 const { width } = Dimensions.get('window');
 
@@ -40,49 +53,6 @@ const PRESET_AVATARS = [
   'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200',
   'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=200',
   'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=200',
-];
-
-const CLAN_LEVELS = [
-  {
-    level: 1,
-    name: 'Bronze Clan',
-    badge: 'BRONZE',
-    expRequired: 0,
-    maxMembers: 20,
-    maxCoLeaders: 0,
-    perk: 'Basic Clan Badge & Clan Room Seats',
-    color: ['#B45309', '#78350F'],
-  },
-  {
-    level: 2,
-    name: 'Silver Clan',
-    badge: 'SILVER',
-    expRequired: 5000,
-    maxMembers: 40,
-    maxCoLeaders: 1,
-    perk: 'Silver Badge, 1 Co-Leader Slot & +5% Check-in Bonus',
-    color: ['#94A3B8', '#475569'],
-  },
-  {
-    level: 3,
-    name: 'Gold Clan',
-    badge: 'GOLD',
-    expRequired: 20000,
-    maxMembers: 70,
-    maxCoLeaders: 2,
-    perk: 'Gold Animated Badge, 2 Co-Leaders & Entrance Banner',
-    color: ['#F59E0B', '#B45309'],
-  },
-  {
-    level: 4,
-    name: 'Diamond Sovereign Clan',
-    badge: 'DIAMOND',
-    expRequired: 50000,
-    maxMembers: 100,
-    maxCoLeaders: 4,
-    perk: 'Diamond Royal Halo, 4 Co-Leaders & +20% Check-in Bonus',
-    color: ['#EC4899', '#8B5CF6'],
-  },
 ];
 
 export default function FamilyScreen() {
@@ -108,8 +78,20 @@ export default function FamilyScreen() {
 
   // Ranking / Explore Data
   const [families, setFamilies] = useState([]);
+  const [lastWeekFamilies, setLastWeekFamilies] = useState([]);
+  const [weekEndsAt, setWeekEndsAt] = useState(null);
+  const [weeklySupport, setWeeklySupport] = useState(null);
+  const [dailyTasks, setDailyTasks] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [applyingId, setApplyingId] = useState(null);
+
+  // Sub-Screen Modals
+  const [tasksModalVisible, setTasksModalVisible] = useState(false);
+  const [supportModalVisible, setSupportModalVisible] = useState(false);
+  const [membersModalVisible, setMembersModalVisible] = useState(false);
+  const [noticePopupVisible, setNoticePopupVisible] = useState(false);
+  const [moreMenuVisible, setMoreMenuVisible] = useState(false);
+  const [congratsFamily, setCongratsFamily] = useState(null);
 
   // Create Family Page State
   const [createModalVisible, setCreateModalVisible] = useState(false);
@@ -120,8 +102,8 @@ export default function FamilyScreen() {
   const [creating, setCreating] = useState(false);
 
   const userWealthLevel = Number(user?.wealthLevel || user?.level || 1);
-  const isFreeByWealth = userWealthLevel > 35;
-  const creationCost = isFreeByWealth ? 0 : 500000;
+  const isFreeByWealth = userWealthLevel > FAMILY_FREE_WEALTH_LEVEL;
+  const creationCost = isFreeByWealth ? 0 : FAMILY_CREATION_COST;
   const isCreateFormValid = Boolean(familyName.trim() && familyBadge.trim());
 
   // Join Requests Modal (Leader / Co-Leader)
@@ -179,6 +161,8 @@ export default function FamilyScreen() {
         setActiveRooms(myPayload.activeRooms || []);
         setPendingRequests(myPayload.pendingRequests || []);
         setMyInvitations(myPayload.myInvitations || []);
+        setWeeklySupport(myPayload.weeklySupport || null);
+        setDailyTasks(myPayload.dailyTasks || null);
         setActiveTab('myFamily');
       } else {
         setMyFamilyData(null);
@@ -188,6 +172,8 @@ export default function FamilyScreen() {
         setActiveRooms([]);
         setPendingRequests([]);
         setMyInvitations(myPayload?.myInvitations || []);
+        setWeeklySupport(null);
+        setDailyTasks(null);
         setActiveTab('ranking');
       }
 
@@ -198,6 +184,8 @@ export default function FamilyScreen() {
         ? listPayload.families
         : [];
       setFamilies(famList);
+      setLastWeekFamilies(Array.isArray(listPayload?.lastWeekFamilies) ? listPayload.lastWeekFamilies : []);
+      setWeekEndsAt(listPayload?.weekEndsAt || null);
     } catch (_) {
       // Graceful fallback
     } finally {
@@ -337,19 +325,31 @@ export default function FamilyScreen() {
     loadData();
   };
 
-  // Daily Check-in (Roll Call)
+  // Daily Check-in & Chest Claim
   const handleCheckin = async () => {
     if (isCheckedInToday || checkingIn) return;
     setCheckingIn(true);
     try {
       const res = await apiUtil.post('/family/checkin', {}, { suppressGlobalError: true });
-      AlertService.show('Roll Call Complete! 🌟', res?.data?.message || '+50 EXP & +10 Coins earned!', 'success');
+      AlertService.show('Signed In!', res?.data?.message || 'Family sign-in complete!', 'success');
       setIsCheckedInToday(true);
+      if (res?.data?.data?.dailyTasks) setDailyTasks(res.data.data.dailyTasks);
       loadData();
     } catch (err) {
-      AlertService.show('Notice', err?.response?.data?.message || err?.message || 'Check-in failed.', 'info');
+      AlertService.show('Notice', err?.response?.data?.message || err?.message || 'Sign-in failed.', 'info');
     } finally {
       setCheckingIn(false);
+    }
+  };
+
+  const handleClaimChest = async (tier) => {
+    try {
+      const res = await apiUtil.post('/family/tasks/chest', { tier });
+      AlertService.show('Chest Claimed!', res?.data?.message || 'Reward added to your wallet!', 'success');
+      if (res?.data?.data?.dailyTasks) setDailyTasks(res.data.data.dailyTasks);
+      fetchUserProfile?.().catch?.(() => {});
+    } catch (err) {
+      AlertService.show('Notice', err?.response?.data?.message || err?.message || 'Chest not unlocked yet.', 'info');
     }
   };
 
@@ -360,11 +360,11 @@ export default function FamilyScreen() {
       return;
     }
     if (!familyBadge.trim()) {
-      AlertService.show('Required', 'Please enter a Family label', 'error');
+      AlertService.show('Required', 'Please enter a Family tag', 'error');
       return;
     }
 
-    const currentCoins = Number(user?.coins || 0);
+    const currentCoins = Math.max(Number(user?.diamonds || 0), Number(user?.coins || 0));
     if (creationCost > 0 && currentCoins < creationCost) {
       Alert.alert(
         'Insufficient Coins',
@@ -461,13 +461,23 @@ export default function FamilyScreen() {
     }
   };
 
-  // Respond to incoming clan invitation
+  // Respond to incoming family invitation
   const handleRespondInvitation = async (invitation, action) => {
     try {
       const res = await apiUtil.post(`/family/invitations/${invitation.familyId}/${invitation.invitationId}/respond`, {
         action,
       });
-      AlertService.show(action === 'accept' ? 'Joined Clan! 👑' : 'Declined', res?.data?.message || 'Response submitted.', 'success');
+      if (action === 'accept') {
+        const joinedFam = res?.data?.data?.family || {
+          name: invitation.familyName,
+          badgeText: invitation.badgeText,
+          avatar: invitation.familyAvatar,
+          level: invitation.level || 1,
+        };
+        setCongratsFamily(joinedFam);
+      } else {
+        AlertService.show('Declined', res?.data?.message || 'Invitation declined.', 'info');
+      }
       loadData();
       fetchUserProfile?.().catch?.(() => {});
     } catch (err) {
@@ -536,26 +546,22 @@ export default function FamilyScreen() {
     }
   };
 
-  const currentLevelConfig = CLAN_LEVELS.find((l) => l.level === (myFamilyData?.level || 1)) || CLAN_LEVELS[0];
-  const nextLevelConfig = CLAN_LEVELS.find((l) => l.level === (myFamilyData?.level || 1) + 1);
-
-  const filteredFamilies = families.filter(
-    (f) =>
-      !searchQuery ||
-      f.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      f.badgeText?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      f.slogan?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
-  const top3 = families.slice(0, 3);
-
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        activeTab === 'ranking'
+          ? { backgroundColor: '#071235' }
+          : myFamilyData?.approvalStatus === 'approved'
+          ? { backgroundColor: '#F1F5F9' }
+          : null,
+      ]}
+    >
       <StatusBar translucent backgroundColor="transparent" barStyle="light-content" />
 
       {/* Royal Hero Header */}
       <LinearGradient
-        colors={['#1E1035', '#2E1065', '#4C1D95']}
+        colors={activeTab === 'ranking' ? ['#09143A', '#1E1B6F'] : ['#1E1035', '#2E1065', '#4C1D95']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={[styles.header, { paddingTop: getAppTopSafeInset(insets.top) + 8 }]}
@@ -564,7 +570,7 @@ export default function FamilyScreen() {
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconBtn}>
             <Icon name="chevron-back" size={24} color="#FFFFFF" />
           </TouchableOpacity>
-          <Text style={styles.navTitle}>Family Guilds</Text>
+          <Text style={styles.navTitle}>{activeTab === 'ranking' ? 'Family Honor' : 'My Family'}</Text>
           {!myFamilyData ? (
             <TouchableOpacity
               onPress={() => setCreateModalVisible(true)}
@@ -574,7 +580,9 @@ export default function FamilyScreen() {
               <Text style={styles.createPillText}>Create Family</Text>
             </TouchableOpacity>
           ) : (
-            <View style={{ width: 38 }} />
+            <TouchableOpacity onPress={() => setMoreMenuVisible(true)} style={styles.iconBtn}>
+              <Icon name="ellipsis-horizontal" size={20} color="#FFFFFF" />
+            </TouchableOpacity>
           )}
         </View>
 
@@ -585,7 +593,7 @@ export default function FamilyScreen() {
             style={[styles.tabBtn, activeTab === 'myFamily' && styles.tabBtnActive]}
           >
             <Text style={[styles.tabBtnText, activeTab === 'myFamily' && styles.tabBtnTextActive]}>
-              🛡️ My Clan
+              🛡️ My Family
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
@@ -593,7 +601,7 @@ export default function FamilyScreen() {
             style={[styles.tabBtn, activeTab === 'ranking' && styles.tabBtnActive]}
           >
             <Text style={[styles.tabBtnText, activeTab === 'ranking' && styles.tabBtnTextActive]}>
-              🏆 Hall of Fame
+              🏆 Family Honor
             </Text>
           </TouchableOpacity>
         </View>
@@ -707,368 +715,28 @@ export default function FamilyScreen() {
                 </View>
               </View>
             ) : (
-            /* ACTIVE MY FAMILY VIEW */
-            <View>
-              {/* Clan Hero Card */}
-              <LinearGradient
-                colors={['#3B0764', '#581C87', '#6B21A8']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.clanHeroCard}
-              >
-                <View style={styles.clanHeroTop}>
-                  <View style={styles.clanAvatarWrapper}>
-                    <Image source={{ uri: myFamilyData.avatar }} style={styles.clanAvatar} />
-                    <LinearGradient colors={currentLevelConfig.color} style={styles.clanLevelBadge}>
-                      <Text style={styles.clanLevelText}>Lv.{myFamilyData.level || 1}</Text>
-                    </LinearGradient>
-                  </View>
-
-                  <View style={styles.clanMetaCol}>
-                    <View style={styles.clanTitleRow}>
-                      <Text style={styles.clanName} numberOfLines={1}>{myFamilyData.name}</Text>
-                      <View style={styles.badgePill}>
-                        <Text style={styles.badgePillText}>{myFamilyData.badgeText || 'YARO'}</Text>
-                      </View>
-                    </View>
-                    <Text style={styles.clanSlogan} numberOfLines={2}>
-                      {myFamilyData.slogan || myFamilyData.notice || 'United we rise, together we conquer!'}
-                    </Text>
-                    <View style={styles.rankPillRow}>
-                      <TouchableOpacity
-                        onPress={() => setLevelInfoModalVisible(true)}
-                        style={styles.heroPill}
-                      >
-                        <MaterialCommunityIcons name="shield-star" size={13} color="#FBBF24" />
-                        <Text style={styles.heroPillText}>{currentLevelConfig.name}</Text>
-                      </TouchableOpacity>
-                      <View style={[styles.heroPill, { backgroundColor: 'rgba(236, 72, 153, 0.2)', gap: 4 }]}>
-                        <MaterialCommunityIcons name="diamond-stone" size={13} color="#F472B6" />
-                        <Text style={styles.heroPillText}>{(myFamilyData.diamondsEarned || myFamilyData.coinsEarned || 0).toLocaleString()}</Text>
-                        <YaroCoinIcon size={12} />
-                      </View>
-                    </View>
-                  </View>
-                </View>
-
-                {/* 4 Levels Progress Bar */}
-                <View style={styles.expBox}>
-                  <View style={styles.expHeaderRow}>
-                    <TouchableOpacity
-                      onPress={() => setLevelInfoModalVisible(true)}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-                    >
-                      <Text style={styles.expLabel}>Guild EXP (4 Levels)</Text>
-                      <Icon name="information-circle-outline" size={14} color="#D8B4FE" />
-                    </TouchableOpacity>
-                    <Text style={styles.expValue}>
-                      {myFamilyData.exp || 0} / {nextLevelConfig ? nextLevelConfig.expRequired : 50000}
-                    </Text>
-                  </View>
-                  <View style={styles.expTrack}>
-                    <LinearGradient
-                      colors={['#F59E0B', '#EC4899']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={[
-                        styles.expFill,
-                        {
-                          width: `${Math.min(
-                            100,
-                            Math.round(
-                              ((myFamilyData.exp || 0) / Math.max(1, nextLevelConfig ? nextLevelConfig.expRequired : 50000)) *
-                                100
-                            )
-                          )}%`,
-                        },
-                      ]}
-                    />
-                  </View>
-                </View>
-              </LinearGradient>
-
-              {/* Clan Quick Actions */}
-              <View style={styles.managementBar}>
-                <TouchableOpacity
-                  onPress={() => navigation.navigate('TeamBlackScreen', { familyId: myFamilyData._id, family: myFamilyData })}
-                  style={[styles.managePillBtn, { backgroundColor: '#1E3A8A' }]}
-                >
-                  <Icon name="chatbubbles" size={16} color="#FFFFFF" />
-                  <Text style={styles.managePillText}>Family Chat</Text>
-                </TouchableOpacity>
-
-                {(isLeader || isCoLeader) && (
-                  <>
-                    <TouchableOpacity
-                      onPress={() => setRequestsModalVisible(true)}
-                      style={styles.managePillBtn}
-                    >
-                      <MaterialCommunityIcons name="account-clock" size={18} color="#FBBF24" />
-                      <Text style={styles.managePillText}>
-                        Requests {pendingRequests.length > 0 ? `(${pendingRequests.length})` : ''}
-                      </Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      onPress={() => setInviteModalVisible(true)}
-                      style={[styles.managePillBtn, { backgroundColor: '#4C1D95' }]}
-                    >
-                      <Icon name="person-add" size={16} color="#FFFFFF" />
-                      <Text style={styles.managePillText}>Invite</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      onPress={openEditFamilyModal}
-                      style={[styles.managePillBtn, { backgroundColor: '#334155' }]}
-                    >
-                      <Icon name="settings" size={16} color="#FFFFFF" />
-                      <Text style={styles.managePillText}>Edit</Text>
-                    </TouchableOpacity>
-                  </>
-                )}
-              </View>
-
-              {/* DAILY CLAN ROLL CALL (CHECK-IN) */}
-              <LinearGradient
-                colors={['#1E1B4B', '#312E81']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.checkinCard}
-              >
-                <View style={styles.checkinLeft}>
-                  <MaterialCommunityIcons name="calendar-check" size={28} color="#FBBF24" />
-                  <View style={{ marginLeft: 12, flex: 1 }}>
-                    <Text style={styles.checkinHeading}>Daily Clan Roll Call</Text>
-                    <Text style={styles.checkinSub}>
-                      Earn +50 Guild EXP & +10 Clan Coins daily!
-                    </Text>
-                  </View>
-                </View>
-
-                <TouchableOpacity
-                  onPress={handleCheckin}
-                  disabled={isCheckedInToday || checkingIn}
-                  style={[
-                    styles.checkinBtn,
-                    isCheckedInToday ? styles.checkinBtnDisabled : styles.checkinBtnActive,
-                  ]}
-                >
-                  {checkingIn ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.checkinBtnText}>
-                      {isCheckedInToday ? '✓ Done Today' : 'Roll Call ⚡'}
-                    </Text>
-                  )}
-                </TouchableOpacity>
-              </LinearGradient>
-
-              {/* CLAN ACTIVE LIVE VOICE ROOMS ("kisne kisne room open kar rakha hai") */}
-              <View style={styles.liveRoomsCard}>
-                <View style={styles.sectionHeaderRow}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <MaterialCommunityIcons name="broadcast" size={20} color="#EF4444" />
-                    <Text style={[styles.sectionHeading, { marginLeft: 6 }]}>
-                      Members On Air 🎙️ ({activeRooms.length})
-                    </Text>
-                  </View>
-                </View>
-
-                {activeRooms.length > 0 ? (
-                  activeRooms.map((roomItem, idx) => (
-                    <View key={roomItem._id || idx} style={styles.liveRoomRow}>
-                      <Image
-                        source={getUserAvatar({
-                          avatar: roomItem.ownerId?.avatar,
-                          gender: roomItem.ownerId?.gender,
-                        })}
-                        style={styles.liveHostAvatar}
-                      />
-                      <View style={{ flex: 1, marginLeft: 10 }}>
-                        <Text style={styles.liveRoomTitle} numberOfLines={1}>
-                          {roomItem.title || `${roomItem.ownerId?.name}'s Party`}
-                        </Text>
-                        <Text style={styles.liveHostName}>
-                          Host: {roomItem.ownerId?.name} • ID: {roomItem.ownerId?.userId}
-                        </Text>
-                      </View>
-                      <TouchableOpacity
-                        onPress={() => handleEnterClanRoom(roomItem)}
-                        style={styles.enterRoomBtn}
-                      >
-                        <Text style={styles.enterRoomBtnText}>Enter 🎙️</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ))
-                ) : (
-                  <View style={styles.emptyLiveBox}>
-                    <Text style={styles.emptyLiveText}>
-                      No clan members are currently live. Start a voice room to represent our clan!
-                    </Text>
-                  </View>
-                )}
-              </View>
-
-              {/* Notice / Bulletin Board */}
-              <View style={styles.noticeCard}>
-                <View style={styles.noticeHeaderRow}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Icon name="megaphone" size={18} color="#F59E0B" />
-                    <Text style={styles.noticeTitle}>Clan Announcement</Text>
-                  </View>
-                  {(isLeader || isCoLeader) && (
-                    <TouchableOpacity
-                      onPress={() => {
-                        setNewNotice(myFamilyData.notice || '');
-                        setNoticeModalVisible(true);
-                      }}
-                      style={styles.noticeEditBtn}
-                    >
-                      <Icon name="pencil" size={14} color="#A855F7" />
-                      <Text style={styles.noticeEditText}>Edit</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-                <Text style={styles.noticeBodyText}>
-                  {myFamilyData.notice || 'Welcome to our Family! Let us conquer the leaderboards together.'}
-                </Text>
-              </View>
-
-              {/* Officers & Command Section */}
-              <View style={styles.sectionHeaderRow}>
-                <Text style={styles.sectionHeading}>Officers & Command 👑</Text>
-              </View>
-
-              {/* Leader Card */}
-              {myFamilyData.leader && (
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={() => navigation.navigate('UserProfile', { userId: myFamilyData.leader?.userId || myFamilyData.leader?._id })}
-                  style={styles.memberCard}
-                >
-                  <Image
-                    source={getUserAvatar({
-                      avatar: myFamilyData.leader?.avatar || myFamilyData.leader?.image,
-                      gender: myFamilyData.leader?.gender,
-                    })}
-                    style={styles.memberAvatar}
-                  />
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={styles.memberName}>{myFamilyData.leader?.name || 'Leader'}</Text>
-                      <LinearGradient colors={['#F59E0B', '#D97706']} style={styles.roleTag}>
-                        <Text style={styles.roleTagText}>Leader 👑</Text>
-                      </LinearGradient>
-                    </View>
-                    <Text style={styles.memberMeta}>ID: {myFamilyData.leader?.userId || '—'}</Text>
-                  </View>
-                  <View style={styles.lvlPill}>
-                    <Text style={styles.lvlPillText}>Lv.{myFamilyData.leader?.level || 1}</Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-
-              {/* Co-Leaders */}
-              {Array.isArray(myFamilyData.coLeaders) &&
-                myFamilyData.coLeaders.map((cl, i) => (
-                  <TouchableOpacity
-                    key={cl._id || i}
-                    activeOpacity={0.8}
-                    onPress={() => navigation.navigate('UserProfile', { userId: cl?.userId || cl?._id })}
-                    style={styles.memberCard}
-                  >
-                    <Image
-                      source={getUserAvatar({ avatar: cl?.avatar || cl?.image, gender: cl?.gender })}
-                      style={styles.memberAvatar}
-                    />
-                    <View style={{ flex: 1, marginLeft: 12 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={styles.memberName}>{cl?.name || 'Co-Leader'}</Text>
-                        <LinearGradient colors={['#8B5CF6', '#6D28D9']} style={styles.roleTag}>
-                          <Text style={styles.roleTagText}>Co-Leader ⭐</Text>
-                        </LinearGradient>
-                      </View>
-                      <Text style={styles.memberMeta}>ID: {cl?.userId || '—'}</Text>
-                    </View>
-                    <View style={styles.lvlPill}>
-                      <Text style={styles.lvlPillText}>Lv.{cl?.level || 1}</Text>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-
-              {/* Member Roster */}
-              <View style={[styles.sectionHeaderRow, { marginTop: 20 }]}>
-                <Text style={styles.sectionHeading}>
-                  Guild Members ({myFamilyData.members?.length || 1}/{myFamilyData.maxMembers || currentLevelConfig.maxMembers})
-                </Text>
-              </View>
-
-              {Array.isArray(myFamilyData.members) &&
-                myFamilyData.members.map((m, idx) => {
-                  const isUserLeader = String(myFamilyData.leader?._id || myFamilyData.leader) === String(m._id);
-                  const isUserCo = (myFamilyData.coLeaders || []).some(
-                    (cl) => String(cl._id || cl) === String(m._id)
-                  );
-                  const contrib = (myFamilyData.memberContributions || []).find(
-                    (c) => String(c.user?._id || c.user) === String(m._id)
-                  );
-                  return (
-                    <TouchableOpacity
-                      key={m._id || idx}
-                      activeOpacity={0.8}
-                      onPress={() => navigation.navigate('UserProfile', { userId: m?.userId || m?._id })}
-                      style={styles.memberCard}
-                    >
-                      <Text style={styles.memberRankNum}>#{idx + 1}</Text>
-                      <Image
-                        source={getUserAvatar({ avatar: m?.avatar || m?.image, gender: m?.gender })}
-                        style={styles.memberAvatar}
-                      />
-                      <View style={{ flex: 1, marginLeft: 12 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Text style={styles.memberName}>{m?.name || 'Clan Warrior'}</Text>
-                          {isUserLeader ? (
-                            <View style={[styles.roleTag, { backgroundColor: '#F59E0B' }]}>
-                              <Text style={styles.roleTagText}>Leader 👑</Text>
-                            </View>
-                          ) : isUserCo ? (
-                            <View style={[styles.roleTag, { backgroundColor: '#8B5CF6' }]}>
-                              <Text style={styles.roleTagText}>Co-Leader ⭐</Text>
-                            </View>
-                          ) : (
-                            <View style={[styles.roleTag, { backgroundColor: '#475569' }]}>
-                              <Text style={styles.roleTagText}>Member</Text>
-                            </View>
-                          )}
-                        </View>
-                        <Text style={styles.memberMeta}>
-                          ID: {m?.userId || '—'}{contrib?.exp ? ` • +${Number(contrib.exp).toLocaleString()} EXP` : ''}
-                        </Text>
-                      </View>
-
-                      {isLeader && !isUserLeader && (
-                        <TouchableOpacity
-                          onPress={() => {
-                            setSelectedMember(m);
-                            setManageModalVisible(true);
-                          }}
-                          style={styles.manageIconBtn}
-                        >
-                          <Icon name="ellipsis-vertical" size={18} color="#94A3B8" />
-                        </TouchableOpacity>
-                      )}
-                    </TouchableOpacity>
-                  );
-                })}
-
-              {/* Clan Actions */}
-              <View style={styles.clanActionsRow}>
-                <TouchableOpacity onPress={handleLeaveFamily} style={styles.leaveClanBtn}>
-                  <Icon name="exit-outline" size={18} color="#EF4444" />
-                  <Text style={styles.leaveClanBtnText}>Leave Family</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
+            /* ACTIVE MY FAMILY DASHBOARD */
+            <FamilyMyDashboard
+              myFamilyData={myFamilyData}
+              isLeader={isLeader}
+              isCoLeader={isCoLeader}
+              isCheckedInToday={isCheckedInToday}
+              activeRooms={activeRooms}
+              pendingRequests={pendingRequests}
+              weeklySupport={weeklySupport}
+              onOpenLevelModal={() => setLevelInfoModalVisible(true)}
+              onOpenHonorTab={() => setActiveTab('ranking')}
+              onOpenTasksModal={() => setTasksModalVisible(true)}
+              onOpenMembersModal={() => setMembersModalVisible(true)}
+              onOpenInviteModal={() => setMembersModalVisible(true)}
+              onOpenRequestsModal={() => setRequestsModalVisible(true)}
+              onOpenEditModal={openEditFamilyModal}
+              onOpenNoticePopup={() => setNoticePopupVisible(true)}
+              onOpenSupportModal={() => setSupportModalVisible(true)}
+              onOpenChat={() => navigation.navigate('TeamBlackScreen', { familyId: myFamilyData._id, family: myFamilyData })}
+              onOpenMoreMenu={() => setMoreMenuVisible(true)}
+              onEnterRoom={handleEnterClanRoom}
+            />
             )
           ) : (
             /* EMPTY MY FAMILY VIEW */
@@ -1100,138 +768,19 @@ export default function FamilyScreen() {
             </View>
           )
         ) : (
-          /* RANKING & EXPLORE VIEW */
-          <View>
-            {/* Top 3 Podium */}
-            {top3.length >= 3 && (
-              <View style={styles.podiumContainer}>
-                {/* #2 Silver */}
-                <TouchableOpacity activeOpacity={0.85} onPress={() => openInspectFamily(top3[1]?._id)} style={[styles.podiumCol, { marginTop: 24 }]}>
-                  <View style={styles.podiumAvatarWrap}>
-                    <Image source={{ uri: top3[1]?.avatar }} style={styles.podiumAvatar} />
-                    <View style={[styles.podiumRankBadge, { backgroundColor: '#94A3B8' }]}>
-                      <Text style={styles.podiumRankText}>2</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.podiumName} numberOfLines={1}>{top3[1]?.name}</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Text style={styles.podiumScore}>{(top3[1]?.diamondsEarned || top3[1]?.coinsEarned || 0).toLocaleString()}</Text>
-                    <YaroCoinIcon size={13} />
-                  </View>
-                </TouchableOpacity>
-
-                {/* #1 Gold */}
-                <TouchableOpacity activeOpacity={0.85} onPress={() => openInspectFamily(top3[0]?._id)} style={styles.podiumCol}>
-                  <MaterialCommunityIcons name="crown" size={28} color="#F59E0B" style={{ marginBottom: -4 }} />
-                  <View style={[styles.podiumAvatarWrap, { borderColor: '#F59E0B', borderWidth: 2.5 }]}>
-                    <Image source={{ uri: top3[0]?.avatar }} style={[styles.podiumAvatar, { width: 68, height: 68 }]} />
-                    <View style={[styles.podiumRankBadge, { backgroundColor: '#F59E0B' }]}>
-                      <Text style={styles.podiumRankText}>1</Text>
-                    </View>
-                  </View>
-                  <Text style={[styles.podiumName, { fontWeight: '700', color: '#FDE047' }]} numberOfLines={1}>
-                    {top3[0]?.name}
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Text style={styles.podiumScore}>{(top3[0]?.diamondsEarned || top3[0]?.coinsEarned || 0).toLocaleString()}</Text>
-                    <YaroCoinIcon size={14} />
-                  </View>
-                </TouchableOpacity>
-
-                {/* #3 Bronze */}
-                <TouchableOpacity activeOpacity={0.85} onPress={() => openInspectFamily(top3[2]?._id)} style={[styles.podiumCol, { marginTop: 32 }]}>
-                  <View style={styles.podiumAvatarWrap}>
-                    <Image source={{ uri: top3[2]?.avatar }} style={styles.podiumAvatar} />
-                    <View style={[styles.podiumRankBadge, { backgroundColor: '#D97706' }]}>
-                      <Text style={styles.podiumRankText}>3</Text>
-                    </View>
-                  </View>
-                  <Text style={styles.podiumName} numberOfLines={1}>{top3[2]?.name}</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <Text style={styles.podiumScore}>{(top3[2]?.diamondsEarned || top3[2]?.coinsEarned || 0).toLocaleString()}</Text>
-                    <YaroCoinIcon size={13} />
-                  </View>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {/* Search Input */}
-            <View style={styles.searchBar}>
-              <Icon name="search" size={18} color="#94A3B8" />
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Search clans by name or badge..."
-                placeholderTextColor="#64748B"
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-              />
-            </View>
-
-            {/* Families List */}
-            {filteredFamilies.length === 0 ? (
-              <View style={styles.emptyContainer}>
-                <Text style={styles.emptySub}>No families match your search query.</Text>
-              </View>
-            ) : (
-              filteredFamilies.map((fam, idx) => {
-                const rankNum = idx + 1;
-                const isCurrentMember = String(myFamilyData?._id) === String(fam._id);
-                return (
-                  <TouchableOpacity
-                    key={fam._id || idx}
-                    activeOpacity={0.85}
-                    onPress={() => openInspectFamily(fam._id)}
-                    style={styles.familyCard}
-                  >
-                    <View style={styles.rankPill}>
-                      <Text style={styles.rankPillText}>#{rankNum}</Text>
-                    </View>
-
-                    <Image source={{ uri: fam.avatar }} style={styles.famAvatar} />
-
-                    <View style={{ flex: 1, marginLeft: 12 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <Text style={styles.famName}>{fam.name}</Text>
-                        <View style={styles.badgePill}>
-                          <Text style={styles.badgePillText}>{fam.badgeText || 'YARO'}</Text>
-                        </View>
-                      </View>
-                      <Text style={styles.famSlogan} numberOfLines={1}>
-                        {fam.slogan || fam.notice || 'United we rise, together we conquer!'}
-                      </Text>
-                      <View style={styles.famStatsRow}>
-                        <Text style={styles.famMembers}>
-                          👥 {fam.memberCount || 1}/{fam.maxMembers || 20} (Lv.{fam.level || 1})
-                        </Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <YaroCoinIcon size={12} />
-                          <Text style={styles.famDiamonds}>{(fam.diamondsEarned || fam.coinsEarned || 0).toLocaleString()}</Text>
-                        </View>
-                      </View>
-                    </View>
-
-                    {isCurrentMember ? (
-                      <View style={styles.joinedPill}>
-                        <Text style={styles.joinedPillText}>Joined ✓</Text>
-                      </View>
-                    ) : (
-                      <TouchableOpacity
-                        onPress={() => handleRequestJoin(fam)}
-                        disabled={applyingId === fam._id}
-                        style={styles.joinBtn}
-                      >
-                        {applyingId === fam._id ? (
-                          <ActivityIndicator size="small" color="#FFFFFF" />
-                        ) : (
-                          <Text style={styles.joinBtnText}>Apply</Text>
-                        )}
-                      </TouchableOpacity>
-                    )}
-                  </TouchableOpacity>
-                );
-              })
-            )}
-          </View>
+          /* FAMILY HONOR LEADERBOARD VIEW */
+          <FamilyHonorView
+            families={families}
+            lastWeekFamilies={lastWeekFamilies}
+            weekEndsAt={weekEndsAt}
+            myFamilyData={myFamilyData}
+            searchQuery={searchQuery}
+            onChangeSearch={setSearchQuery}
+            applyingId={applyingId}
+            onRequestJoin={handleRequestJoin}
+            onInspectFamily={openInspectFamily}
+            onOpenCreate={() => setCreateModalVisible(true)}
+          />
         )}
       </ScrollView>
 
@@ -1284,35 +833,32 @@ export default function FamilyScreen() {
                   </>
                 ) : (
                   <>
-                    <Icon name="camera" size={34} color="#1F2937" />
-                    <Text style={styles.createAvatarLabel}>Add Family Avatar</Text>
+                    <Icon name="add-circle" size={38} color="#EC4899" />
+                    <Text style={styles.createAvatarLabel}>* Upload a Family cover</Text>
                   </>
                 )}
               </TouchableOpacity>
 
               {/* Family Name */}
-              <Text style={styles.createFieldTitle}>Family Name</Text>
+              <Text style={styles.createFieldTitle}><Text style={{ color: '#EF4444' }}>* </Text>Family name</Text>
               <View style={styles.createInputBox}>
                 <TextInput
                   style={styles.createInputField}
-                  placeholder="Name your family"
+                  placeholder="Create a name for your family"
                   placeholderTextColor="#9CA3AF"
-                  maxLength={8}
+                  maxLength={20}
                   value={familyName}
                   onChangeText={setFamilyName}
                 />
-                <Text style={styles.createCounterText}>{familyName.length}/8</Text>
+                <Text style={styles.createCounterText}>{familyName.length}/20</Text>
               </View>
 
-              {/* Family Label */}
-              <Text style={styles.createFieldTitle}>Family Label</Text>
-              <Text style={styles.createFieldHelper}>
-                A label is a short name for your family; it will be shown in family rooms and on family members.
-              </Text>
+              {/* Family Tag */}
+              <Text style={styles.createFieldTitle}><Text style={{ color: '#EF4444' }}>* </Text>Family tag</Text>
               <View style={styles.createInputBox}>
                 <TextInput
                   style={styles.createInputField}
-                  placeholder="Tag your family"
+                  placeholder="Set a tag for your family"
                   placeholderTextColor="#9CA3AF"
                   maxLength={8}
                   value={familyBadge}
@@ -1322,31 +868,30 @@ export default function FamilyScreen() {
               </View>
 
               {/* Family Announcement */}
-              <Text style={styles.createFieldTitle}>Family Announcement</Text>
+              <Text style={styles.createFieldTitle}>Family announcement</Text>
               <View style={styles.createTextAreaBox}>
                 <TextInput
                   style={styles.createTextAreaField}
-                  placeholder="Write an announcement for your family"
+                  placeholder="Welcome to our family!"
                   placeholderTextColor="#9CA3AF"
                   multiline
-                  maxLength={500}
+                  maxLength={300}
                   value={familyNotice}
                   onChangeText={setFamilyNotice}
                 />
-                <Text style={styles.createAreaCounterText}>{familyNotice.length}/500</Text>
+                <Text style={styles.createAreaCounterText}>{familyNotice.length}/300</Text>
               </View>
 
-              {/* Orange Tips Block */}
+              {/* Family Rules Block */}
               <View style={styles.createTipsBox}>
-                <Text style={styles.createTipsHeading}>Tips:</Text>
                 <Text style={styles.createTipLine}>
-                  1. Leader can get rewards when your Family meets certain conditions in monthly ranking. (settled monthly)
+                  1. Cost 500,000 coins to create family.
                 </Text>
                 <Text style={styles.createTipLine}>
-                  2. There is a limit on how many times you can change your family's avatar, name and label, so choose wisely.
+                  2. Free create for Wealth Lv.35 or above.
                 </Text>
                 <Text style={styles.createTipLine}>
-                  3. You can create a family for free if your wealth level is greater than Lv.35.
+                  3. Submitted family enters Under Review by Admin before activation.
                 </Text>
               </View>
             </ScrollView>
@@ -1367,8 +912,8 @@ export default function FamilyScreen() {
                 ) : (
                   <Text style={styles.createBottomPillText}>
                     {isFreeByWealth
-                      ? `Create for Free (Lv.${userWealthLevel})`
-                      : `Create with ${creationCost} Coins`}
+                      ? `CREATE FOR FREE (Lv.${userWealthLevel})`
+                      : `CREATE (500,000 Coins)`}
                   </Text>
                 )}
               </TouchableOpacity>
@@ -1377,54 +922,161 @@ export default function FamilyScreen() {
         </View>
       </Modal>
 
-      {/* 4 CLAN LEVELS & UPGRADE GUIDE MODAL */}
-      <Modal
+      {/* FAMILY LEVEL MODAL (Lv.1-16, Identity Rewards & Privileges + Rules) */}
+      <FamilyLevelModal
         visible={levelInfoModalVisible}
+        myFamilyData={myFamilyData}
+        onClose={() => setLevelInfoModalVisible(false)}
+      />
+
+      {/* FAMILY TASKS & TREASURE CHEST MODAL */}
+      <FamilyTasksModal
+        visible={tasksModalVisible}
+        myFamilyData={myFamilyData}
+        dailyTasks={dailyTasks}
+        isCheckedInToday={isCheckedInToday}
+        checkingIn={checkingIn}
+        onSignIn={handleCheckin}
+        onClaimChest={handleClaimChest}
+        onGoRooms={() => {
+          setTasksModalVisible(false);
+          if (activeRooms.length > 0) handleEnterClanRoom(activeRooms[0]);
+          else navigation.navigate('Home');
+        }}
+        onClose={() => setTasksModalVisible(false)}
+      />
+
+      {/* FAMILY SUPPORT MODAL */}
+      <FamilySupportModal
+        visible={supportModalVisible}
+        myFamilyData={myFamilyData}
+        weeklySupport={weeklySupport}
+        currentUser={user}
+        onClose={() => setSupportModalVisible(false)}
+      />
+
+      {/* FAMILY MEMBERS & INVITATION MODAL */}
+      <FamilyMembersModal
+        visible={membersModalVisible}
+        myFamilyData={myFamilyData}
+        isLeader={isLeader}
+        isCoLeader={isCoLeader}
+        onSelectManageMember={(m) => {
+          setSelectedMember(m);
+          setManageModalVisible(true);
+        }}
+        onOpenUserProfile={(m) => {
+          setMembersModalVisible(false);
+          navigation.navigate('UserProfile', { userId: m?.userId || m?._id });
+        }}
+        onInviteSent={(u) => {
+          AlertService.show('Invitation Sent', `Invited ${u.name || 'user'} to ${myFamilyData?.name}!`, 'success');
+        }}
+        onClose={() => setMembersModalVisible(false)}
+      />
+
+      {/* CONGRATULATIONS JOINED FAMILY MODAL */}
+      <CongratulationsJoinModal
+        visible={Boolean(congratsFamily)}
+        family={congratsFamily}
+        onCheck={() => {
+          setCongratsFamily(null);
+          setActiveTab('myFamily');
+        }}
+        onClose={() => setCongratsFamily(null)}
+      />
+
+      {/* FAMILY NOTIFICATION POPUP */}
+      <Modal
+        visible={noticePopupVisible}
         transparent
-        animationType="slide"
-        onRequestClose={() => setLevelInfoModalVisible(false)}
+        animationType="fade"
+        onRequestClose={() => setNoticePopupVisible(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalBox}>
-            <View style={styles.modalHeaderRow}>
-              <Text style={styles.modalTitle}>4 Clan Levels & How to Upgrade ℹ️</Text>
-              <TouchableOpacity onPress={() => setLevelInfoModalVisible(false)}>
-                <Icon name="close" size={22} color="#94A3B8" />
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', justifyContent: 'center', padding: 28 }}>
+          <View style={{ backgroundColor: '#FFFFFF', borderRadius: 18, padding: 20, alignItems: 'center' }}>
+            <Text style={{ color: '#0F172A', fontSize: 17, fontWeight: '800', marginBottom: 10 }}>
+              Family notification
+            </Text>
+            <Text style={{ color: '#475569', fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: 18 }}>
+              {myFamilyData?.notice || 'Welcome to our Family!'}
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 10, width: '100%' }}>
+              {(isLeader || isCoLeader) && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setNoticePopupVisible(false);
+                    setNewNotice(myFamilyData?.notice || '');
+                    setNoticeModalVisible(true);
+                  }}
+                  style={{ flex: 1, backgroundColor: '#F1F5F9', paddingVertical: 11, borderRadius: 22, alignItems: 'center' }}
+                >
+                  <Text style={{ color: '#334155', fontWeight: '700' }}>Edit</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                onPress={() => setNoticePopupVisible(false)}
+                style={{ flex: 1, backgroundColor: '#10B981', paddingVertical: 11, borderRadius: 22, alignItems: 'center' }}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>Confirm</Text>
               </TouchableOpacity>
             </View>
-
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <Text style={styles.levelGuideSub}>
-                Upgrade your Clan Level by earning Guild EXP through daily roll calls and voice room gifting!
-              </Text>
-
-              {CLAN_LEVELS.map((lvl) => (
-                <View key={lvl.level} style={styles.levelCardItem}>
-                  <LinearGradient colors={lvl.color} style={styles.levelCardBadge}>
-                    <Text style={styles.levelCardBadgeText}>Lv.{lvl.level}</Text>
-                  </LinearGradient>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text style={styles.levelCardName}>{lvl.name}</Text>
-                    <Text style={styles.levelCardReq}>
-                      Required EXP: {lvl.expRequired.toLocaleString()} • Max Members: {lvl.maxMembers}
-                    </Text>
-                    <Text style={styles.levelCardPerk}>Perk: {lvl.perk}</Text>
-                  </View>
-                </View>
-              ))}
-
-              <View style={styles.howToEarnBox}>
-                <Text style={styles.howToEarnTitle}>⚡ How to Gain Clan EXP:</Text>
-                <Text style={styles.howToEarnItem}>
-                  1. <Text style={{ fontWeight: '700', color: '#FBBF24' }}>Daily Member Roll Call:</Text> Each member check-in adds +50 Guild EXP daily.
-                </Text>
-                <Text style={styles.howToEarnItem}>
-                  2. <Text style={{ fontWeight: '700', color: '#EC4899' }}>Voice Room Gifting:</Text> 10% of coin gifts sent in live rooms converts to Clan EXP & Clan Coins.
-                </Text>
-              </View>
-            </ScrollView>
           </View>
         </View>
+      </Modal>
+
+      {/* MORE (...) ACTION SHEET MODAL */}
+      <Modal
+        visible={moreMenuVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setMoreMenuVisible(false)}
+      >
+        <TouchableOpacity
+          activeOpacity={1}
+          onPress={() => setMoreMenuVisible(false)}
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }}
+        >
+          <View style={{ backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 22 }}>
+            {(isLeader || isCoLeader) && (
+              <>
+                <TouchableOpacity
+                  onPress={() => {
+                    setMoreMenuVisible(false);
+                    setInviteModalVisible(true);
+                  }}
+                  style={{ paddingVertical: 16, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}
+                >
+                  <Text style={{ color: '#0F172A', fontSize: 15, fontWeight: '600' }}>Invite by ID</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    setMoreMenuVisible(false);
+                    openEditFamilyModal();
+                  }}
+                  style={{ paddingVertical: 16, alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}
+                >
+                  <Text style={{ color: '#0F172A', fontSize: 15, fontWeight: '600' }}>Edit Family</Text>
+                </TouchableOpacity>
+              </>
+            )}
+            <TouchableOpacity
+              onPress={() => {
+                setMoreMenuVisible(false);
+                handleLeaveFamily();
+              }}
+              style={{ paddingVertical: 16, alignItems: 'center', borderBottomWidth: 6, borderBottomColor: '#F1F5F9' }}
+            >
+              <Text style={{ color: '#EF4444', fontSize: 15, fontWeight: '700' }}>Leave the family</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setMoreMenuVisible(false)}
+              style={{ paddingVertical: 15, alignItems: 'center' }}
+            >
+              <Text style={{ color: '#64748B', fontSize: 15, fontWeight: '600' }}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
       </Modal>
 
       {/* JOIN REQUESTS MODAL (Leader/Co-Leader) */}

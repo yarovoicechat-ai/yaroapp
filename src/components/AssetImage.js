@@ -43,7 +43,7 @@ export default function AssetImage({ source, fallbackSource, style, onError, onL
       ) : null}
       <Image
         {...props}
-        resizeMethod={isGif ? 'auto' : props.resizeMethod}
+        resizeMethod={props.resizeMethod || (isGif ? 'auto' : 'resize')}
         key={`${uri}:${current.attempt}`}
         source={{
           ...(typeof source === 'object' ? source : {}),

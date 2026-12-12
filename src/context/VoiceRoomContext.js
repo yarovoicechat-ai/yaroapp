@@ -2164,7 +2164,7 @@ export const VoiceRoomProvider = ({ children }) => {
                 );
                 if (recentSame) return prev;
               }
-              return [...prev, msg];
+              return [...prev.slice(-79), msg];
             });
           }
         });

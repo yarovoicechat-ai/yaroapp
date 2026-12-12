@@ -57,7 +57,7 @@ class ResumableSVGAImageView(context: Context) : SVGAImageView(context) {
   }
 
   fun resumeIfNeeded() {
-    if (!isAutoPlaying) return
+    if (!isAutoPlaying || !isAttachedToWindow || visibility != View.VISIBLE) return
     if (drawable != null && isAnimating && callback != null) {
       applyDesiredScaleType()
       return
@@ -66,7 +66,7 @@ class ResumableSVGAImageView(context: Context) : SVGAImageView(context) {
     resumeScheduled = true
     post {
       resumeScheduled = false
-      if (!isAutoPlaying) return@post
+      if (!isAutoPlaying || !isAttachedToWindow || visibility != View.VISIBLE) return@post
       ensureDurationScale()
       val item = lastVideoItem
       if (callback == null && savedCallback != null) {
@@ -96,6 +96,9 @@ class ResumableSVGAImageView(context: Context) : SVGAImageView(context) {
 
   override fun onDetachedFromWindow() {
     resumeScheduled = false
+    if (isAnimating) {
+      stopAnimation(false)
+    }
     super.onDetachedFromWindow()
   }
 
@@ -251,17 +254,18 @@ class SvgaPlayerViewManager : SimpleViewManager<SVGAImageView>() {
     val callback = object : SVGAParser.ParseCompletion {
       override fun onComplete(videoItem: SVGAVideoEntity) {
         mainHandler.post {
-          android.util.Log.i("SvgaPlayerViewManager", "onComplete: view=${view.hashCode()}, frames=${videoItem.frames}, fps=${videoItem.FPS}")
+          if (BuildConfig.DEBUG) {
+            android.util.Log.i("SvgaPlayerViewManager", "onComplete: view=${view.hashCode()}, frames=${videoItem.frames}, fps=${videoItem.FPS}")
+          }
           if (sources[view] != source) return@post
           loadingSources.remove(view)
           rView?.lastVideoItem = videoItem
           view.setVideoItem(videoItem)
           rView?.applyDesiredScaleType()
           emit(view, "topPlaybackReady")
-          if (rView?.isAutoPlaying != false) {
+          if (rView?.isAutoPlaying != false && view.isAttachedToWindow) {
             ResumableSVGAImageView.ensureDurationScale()
             view.startAnimation()
-            android.util.Log.i("SvgaPlayerViewManager", "startAnimation: view=${view.hashCode()}, isAnimating=${view.isAnimating}")
           }
         }
       }

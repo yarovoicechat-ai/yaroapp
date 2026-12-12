@@ -330,7 +330,7 @@ export default function BottomTabsNavigator() {
         detachInactiveScreens={false}
         screenOptions={{
           lazy: true,
-          freezeOnBlur: false,
+          freezeOnBlur: true,
           animation: "none",
           headerShown: false,
           tabBarStyle: {

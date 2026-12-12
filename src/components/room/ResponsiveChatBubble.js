@@ -12,7 +12,7 @@ import { getRoomBubbleWidth, getDecoratedBubbleInsets, getEquippedBubbleWidth } 
 const { width } = Dimensions.get('window');
 const MAX_BUBBLE_WIDTH = Math.floor(width * 0.78);
 
-export default function ResponsiveChatBubble({
+function ResponsiveChatBubble({
   message,
   sender,
   isVip = false,
@@ -935,6 +935,20 @@ export default function ResponsiveChatBubble({
     </View>
   );
 }
+
+const MemoizedResponsiveChatBubble = React.memo(ResponsiveChatBubble, (prev, next) => (
+  prev.message?.id === next.message?.id &&
+  prev.message?.text === next.message?.text &&
+  prev.message?.content === next.message?.content &&
+  prev.availableWidth === next.availableWidth &&
+  prev.isVip === next.isVip &&
+  prev.isSvip === next.isSvip &&
+  prev.sender?.name === next.sender?.name &&
+  prev.sender?.avatar === next.sender?.avatar &&
+  prev.bubbleConfig === next.bubbleConfig
+));
+
+export default MemoizedResponsiveChatBubble;
 
 const styles = StyleSheet.create({
   whatsappReplyBox: {

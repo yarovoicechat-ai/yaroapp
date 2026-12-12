@@ -252,6 +252,10 @@ export default function AdminBannerCarousel({
         ref={listRef}
         data={carouselData}
         horizontal
+        initialNumToRender={2}
+        maxToRenderPerBatch={2}
+        windowSize={3}
+        removeClippedSubviews={true}
         showsHorizontalScrollIndicator={false}
         snapToInterval={slideWidth}
         decelerationRate="fast"
@@ -286,6 +290,7 @@ export default function AdminBannerCarousel({
               source={{ uri: item.image, cache: 'force-cache' }}
               style={styles.image}
               resizeMode="cover"
+              resizeMethod="resize"
               fadeDuration={0}
             />
             {(!compactHero || !item.image) && (

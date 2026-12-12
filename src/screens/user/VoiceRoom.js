@@ -1056,9 +1056,14 @@ export default function VoiceRoomScreen() {
   };
 
   useEffect(() => {
-    chatMessages.forEach((message) => {
+    const recentSlice = chatMessages.slice(-8);
+    recentSlice.forEach((message) => {
       if (!message?.id || handledBulletMessageIdsRef.current.has(String(message.id))) return;
       handledBulletMessageIdsRef.current.add(String(message.id));
+      if (handledBulletMessageIdsRef.current.size > 160) {
+        const oldest = handledBulletMessageIdsRef.current.values().next().value;
+        handledBulletMessageIdsRef.current.delete(oldest);
+      }
       if (!message.isBullet) return;
 
       triggerBulletMessage({
@@ -2197,15 +2202,97 @@ export default function VoiceRoomScreen() {
     }, 100);
   };
 
+  const lastScrolledCountRef = useRef(0);
+
   // Handle mentioning user
-  const handleMentionUser = (targetUser) => {
+  const handleMentionUser = useCallback((targetUser) => {
     setProfileModalVisible(false);
     setInputText(prev => appendRoomMention(prev, targetUser));
     setIsChatBarExpanded(true);
     setTimeout(() => {
       textInputRef.current?.focus();
     }, 200);
-  };
+  }, []);
+
+  const handlePressChatUser = useCallback((u) => {
+    setSelectedProfileUser(u);
+    setProfileModalVisible(true);
+  }, []);
+
+  const renderChatItem = useCallback(({ item }) => {
+    if (item.type === 'system') {
+      return (
+        <View style={styles.systemChatBubble}>
+          <Text style={styles.systemChatText}>{item.text}</Text>
+        </View>
+      );
+    }
+    if (item.type === 'welcome') {
+      const isJoinerSelf = Boolean(
+        currentUserId &&
+        (String(item.targetUserId) === String(currentUserId) ||
+         (item.targetUserName && user?.name && String(item.targetUserName).toLowerCase() === String(user.name).toLowerCase()))
+      );
+      if (!isJoinerSelf || isRoomOwner) {
+        return null;
+      }
+
+      return (
+        <View style={{ marginBottom: 4 }}>
+          <ResponsiveChatBubble
+            availableWidth={chatContentWidth}
+            message={item}
+            sender={{ name: item.roomHostName, avatar: item.avatar }}
+            onPressUser={handlePressChatUser}
+            onMention={handleMentionUser}
+          />
+          <TouchableOpacity
+            style={styles.comeOnMicBanner}
+            activeOpacity={0.85}
+            onPress={() => {
+              const emptySeat = seats.find((s) => s.seatIndex > 0 && !s.user && !s.isLocked);
+              if (emptySeat) {
+                handleSeatPress(emptySeat);
+              } else {
+                AlertService.show('Seats Full', 'All seats are currently occupied.', 'info');
+              }
+            }}
+          >
+            <LinearGradient
+              colors={['#A855F7', '#C084FC']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.comeOnMicGradient}
+            >
+              <Text style={styles.comeOnMicText}>Come on mic and chat together~</Text>
+              <View style={styles.comeOnMicIconWrapper}>
+                <MaterialCommunityIcons name="microphone-variant" size={17} color="#FEF08A" />
+                <Text style={{ fontSize: 12, marginLeft: 2 }}>🎁</Text>
+              </View>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+    return (
+      <TouchableOpacity
+        activeOpacity={0.88}
+        onLongPress={() => {
+          setSelectedChatMessage(item);
+        }}
+      >
+        <ResponsiveChatBubble
+          availableWidth={chatContentWidth}
+          message={item}
+          sender={{ name: item.user, avatar: item.avatar }}
+          isVip={Boolean(item.isVip || item.vipLevel)}
+          isSvip={Boolean(item.isSvip || item.svipLevel)}
+          bubbleConfig={item.bubbleConfig}
+          onPressUser={handlePressChatUser}
+        />
+      </TouchableOpacity>
+    );
+  }, [chatContentWidth, currentUserId, handleMentionUser, handlePressChatUser, handleSeatPress, isRoomOwner, seats, user?.name]);
 
   // Handle reactions
   const handleSendReaction = (emojiOrItem) => {
@@ -2843,97 +2930,25 @@ export default function VoiceRoomScreen() {
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
           style={styles.chatFlatList}
+          initialNumToRender={12}
+          maxToRenderPerBatch={6}
+          windowSize={5}
+          updateCellsBatchingPeriod={50}
+          removeClippedSubviews={true}
           onContentSizeChange={() => {
-            chatListRef.current?.scrollToEnd({ animated: true });
+            if (chatMessages.length !== lastScrolledCountRef.current) {
+              lastScrolledCountRef.current = chatMessages.length;
+              chatListRef.current?.scrollToEnd({ animated: true });
+            }
           }}
           onLayout={({ nativeEvent }) => {
             const nextWidth = nativeEvent.layout.width;
-            if (nextWidth > 0) setChatContentWidth(nextWidth);
+            if (nextWidth > 0 && Math.abs(nextWidth - chatContentWidth) > 2) {
+              setChatContentWidth(nextWidth);
+            }
             chatListRef.current?.scrollToEnd({ animated: false });
           }}
-          renderItem={({ item }) => {
-            if (item.type === 'system') {
-              return (
-                <View style={styles.systemChatBubble}>
-                  <Text style={styles.systemChatText}>{item.text}</Text>
-                </View>
-              );
-            }
-            if (item.type === 'welcome') {
-              // User requirement: "image me jo hai vo sirf jo join karega sirf usko hi show karega"
-              // Welcome greeting card & "Come on mic" banner must ONLY be visible to the user who joined!
-              const isJoinerSelf = Boolean(
-                currentUserId &&
-                (String(item.targetUserId) === String(currentUserId) ||
-                 (item.targetUserName && user?.name && String(item.targetUserName).toLowerCase() === String(user.name).toLowerCase()))
-              );
-              if (!isJoinerSelf || isRoomOwner) {
-                return null;
-              }
-
-              return (
-                <View style={{ marginBottom: 4 }}>
-                  <ResponsiveChatBubble
-                    availableWidth={chatContentWidth}
-                    message={item}
-                    sender={{ name: item.roomHostName, avatar: item.avatar }}
-                    onPressUser={(u) => {
-                      setSelectedProfileUser(u);
-                      setProfileModalVisible(true);
-                    }}
-                    onMention={handleMentionUser}
-                  />
-                  {/* Come on mic and chat together~ Banner (Directly below welcome card) */}
-                  <TouchableOpacity
-                    style={styles.comeOnMicBanner}
-                    activeOpacity={0.85}
-                    onPress={() => {
-                      const emptySeat = seats.find((s) => s.seatIndex > 0 && !s.user && !s.isLocked);
-                      if (emptySeat) {
-                        handleSeatPress(emptySeat);
-                      } else {
-                        AlertService.show('Seats Full', 'All seats are currently occupied.', 'info');
-                      }
-                    }}
-                  >
-                    <LinearGradient
-                      colors={['#A855F7', '#C084FC']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={styles.comeOnMicGradient}
-                    >
-                      <Text style={styles.comeOnMicText}>Come on mic and chat together~</Text>
-                      <View style={styles.comeOnMicIconWrapper}>
-                        <MaterialCommunityIcons name="microphone-variant" size={17} color="#FEF08A" />
-                        <Text style={{ fontSize: 12, marginLeft: 2 }}>🎁</Text>
-                      </View>
-                    </LinearGradient>
-                  </TouchableOpacity>
-                </View>
-              );
-            }
-            return (
-              <TouchableOpacity
-                activeOpacity={0.88}
-                onLongPress={() => {
-                  setSelectedChatMessage(item);
-                }}
-              >
-                <ResponsiveChatBubble
-                  availableWidth={chatContentWidth}
-                  message={item}
-                  sender={{ name: item.user, avatar: item.avatar }}
-                  isVip={Boolean(item.isVip || item.vipLevel)}
-                  isSvip={Boolean(item.isSvip || item.svipLevel)}
-                  bubbleConfig={item.bubbleConfig}
-                  onPressUser={(u) => {
-                    setSelectedProfileUser(u);
-                    setProfileModalVisible(true);
-                  }}
-                />
-              </TouchableOpacity>
-            );
-          }}
+          renderItem={renderChatItem}
         />
 
         {/* Floating reward bag and quick chat controls */}

@@ -365,19 +365,6 @@ function AvatarWithFrame({
           },
         ]}
       >
-        <Image
-          source={defaultAvatar}
-          style={[
-            styles.avatarImage,
-            StyleSheet.absoluteFillObject,
-            {
-              width: size,
-              height: size,
-              borderRadius: size / 2,
-            },
-          ]}
-          resizeMode="cover"
-        />
         <AssetImage
           source={avatar}
           fallbackSource={defaultAvatar}
@@ -406,6 +393,8 @@ function AvatarWithFrame({
           return (
             <Image
               source={rankFrameSource}
+              resizeMethod="resize"
+              fadeDuration={0}
               style={{
                 position: 'absolute',
                 top: Math.round((size - fH) / 2),
@@ -444,6 +433,7 @@ function AvatarWithFrame({
       ) : frameOverlaySource ? (
         <AssetImage
           source={typeof frameOverlaySource === 'string' ? { uri: frameOverlaySource } : frameOverlaySource}
+          resizeMethod="resize"
           style={{
             position: 'absolute',
             top: (size - frameSize) / 2,

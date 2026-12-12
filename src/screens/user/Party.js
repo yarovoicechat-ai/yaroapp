@@ -1417,7 +1417,7 @@ const PartyGridRoomCard = React.memo(function PartyGridRoomCard({ item, width, h
       ]}
       onPress={() => onPress(item)}
     >
-      <Image source={{ uri: item.coverImage }} style={styles.cardCoverImg} resizeMode="cover" fadeDuration={0} />
+      <Image source={{ uri: item.coverImage }} style={styles.cardCoverImg} resizeMode="cover" resizeMethod="resize" fadeDuration={0} />
 
       {/* Bottom Gradient overlay */}
       <LinearGradient
@@ -1477,6 +1477,7 @@ const PartyListRoomCard = React.memo(function PartyListRoomCard({ item, horizont
           { width: coverSize, height: coverSize },
         ]}
         resizeMode="cover"
+        resizeMethod="resize"
         fadeDuration={0}
       />
 
@@ -1505,6 +1506,7 @@ const PartyListRoomCard = React.memo(function PartyListRoomCard({ item, horizont
                   source={{ uri: avatarUrl }}
                   style={styles.listParticipantAvatar}
                   resizeMode="cover"
+                  resizeMethod="resize"
                   fadeDuration={0}
                 />
               ))}

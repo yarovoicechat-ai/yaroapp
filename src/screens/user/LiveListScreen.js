@@ -314,6 +314,8 @@ export default function LiveListScreen({ navigation }) {
                 <Image
                   source={{ uri: item.banner.image || item.banner.imageUrl }}
                   style={styles.banner}
+                  resizeMethod="resize"
+                  fadeDuration={0}
                 />
               </TouchableOpacity>
             ) : (
@@ -333,6 +335,8 @@ export default function LiveListScreen({ navigation }) {
                       )}
                       style={StyleSheet.absoluteFill}
                       resizeMode="cover"
+                      resizeMethod="resize"
+                      fadeDuration={0}
                     />
                     <LinearGradient
                       colors={['transparent', '#0009']}
@@ -357,6 +361,8 @@ export default function LiveListScreen({ navigation }) {
                       <Image
                         source={getUserAvatar(room.host)}
                         style={styles.avatar}
+                        resizeMethod="resize"
+                        fadeDuration={0}
                       />
                       <View style={{ flex: 1 }}>
                         <Text style={styles.name} numberOfLines={1}>

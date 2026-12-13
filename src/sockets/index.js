@@ -9,6 +9,7 @@ import { jwtDecode } from "jwt-decode";
 import axios from "axios";
 import { clearAuthSession } from '../utils/authSession';
 import { getInstallationDeviceId } from '../utils/deviceIdentity';
+import { recordSocketSignal } from '../performance/adaptiveRuntime';
 
 const ACTIVE_SOCKET_URL = (SOCKET_URL || 'https://api.yaroapp.in').replace(/\/$/, '');
 
@@ -81,15 +82,20 @@ export const initSocket = async () => {
     auth: { token, deviceId },
     reconnection: true, // auto reconnect
     reconnectionAttempts: Infinity,
-    reconnectionDelay: 2000,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 30000,
+    randomizationFactor: 0.5,
+    timeout: 20000,
   });
 
   socket.on("connect", () => {
+    recordSocketSignal('connect');
     console.log(`[SOCKET] CONNECT id=${socket.id}`);
     console.log("✅ Connected to socket:", socket.id);
   });
 
   socket.io.on("reconnect", attempt => {
+    recordSocketSignal('reconnect');
     console.log(`[SOCKET] RECONNECT attempt=${attempt}`);
   });
 
@@ -98,6 +104,7 @@ export const initSocket = async () => {
   });
 
   socket.on("connect_error", async (err) => {
+    recordSocketSignal('connect_error');
     console.log("⚠️ Socket connect error:", err.message);
 
     if (err.message.includes("Token expired")) {
@@ -122,6 +129,7 @@ export const initSocket = async () => {
       }
     }
   });
+  socket.io.on('reconnect_error', () => recordSocketSignal('reconnect_error'));
 
   // Single-device logout event handler from server
   socket.on("force_logout", async (data) => {

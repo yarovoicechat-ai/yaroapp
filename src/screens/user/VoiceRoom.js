@@ -1488,19 +1488,7 @@ export default function VoiceRoomScreen() {
     return () => { alive = false; };
   }, []);
 
-  const hasVideoAccess = Boolean(
-    dynamicVideoAccess ||
-    user?.hasVideoAccess ||
-    user?.canWatchTogether ||
-    user?.videoAccess ||
-    user?.permissions?.hasVideoAccess ||
-    user?.officialPowers?.canWatchTogether ||
-    user?.officialPowers?.hasVideoAccess ||
-    isRoomOwner ||
-    isCurrentUserAdmin ||
-    room?.hasVideoAccess ||
-    room?.canWatchTogether
-  );
+  const hasVideoAccess = Boolean(isRoomOwner || isContextOwnerMatch || isCurrentUserAdmin || isEffectiveGlobalRoomManager);
 
   useEffect(() => {
     try {
@@ -2765,6 +2753,7 @@ export default function VoiceRoomScreen() {
 
       <RoomPKPanel
         roomId={currentRoomId || room?.id || room?.roomId}
+        isAdmin={Boolean(isCurrentUserAdmin || isEffectiveGlobalRoomManager)}
         isOwner={Boolean(
           isRoomOwner ||
           isContextOwnerMatch ||

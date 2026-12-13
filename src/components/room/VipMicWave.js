@@ -1,7 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import { View, StyleSheet, Animated } from 'react-native';
+import { useAdaptiveSelector } from '../../performance/adaptiveRuntime';
 
 const DEFAULT_WAVE_COLORS = ['#FFFFFF', '#FFFFFF', '#FFFFFF'];
+const selectProfile = runtime => runtime.profile;
 
 export default function VipMicWave({
   state = 'IDLE', // 'IDLE' | 'SPEAKING' | 'MUTED' | 'DISCONNECTED'
@@ -10,6 +12,7 @@ export default function VipMicWave({
   size = 64,
   children,
 }) {
+  const profile = useAdaptiveSelector(selectProfile);
   const pulse1 = useRef(new Animated.Value(1)).current;
   const opacity1 = useRef(new Animated.Value(0)).current;
   const pulse2 = useRef(new Animated.Value(1)).current;
@@ -53,17 +56,19 @@ export default function VipMicWave({
       animLoop1 = createRipple(pulse1, opacity1, 0.28, 0.85);
       animLoop1.start();
 
-      // Ring 2 (Staggered by 350ms)
-      timer2 = setTimeout(() => {
-        animLoop2 = createRipple(pulse2, opacity2, 0.48, 0.65);
-        animLoop2.start();
-      }, 350);
+      if (profile !== 'low') {
+        timer2 = setTimeout(() => {
+          animLoop2 = createRipple(pulse2, opacity2, 0.48, 0.65);
+          animLoop2.start();
+        }, 350);
+      }
 
-      // Ring 3 (Staggered by 700ms)
-      timer3 = setTimeout(() => {
-        animLoop3 = createRipple(pulse3, opacity3, 0.68, 0.45);
-        animLoop3.start();
-      }, 700);
+      if (profile === 'high') {
+        timer3 = setTimeout(() => {
+          animLoop3 = createRipple(pulse3, opacity3, 0.68, 0.45);
+          animLoop3.start();
+        }, 700);
+      }
     } else {
       pulse1.setValue(1);
       opacity1.setValue(0);
@@ -80,7 +85,7 @@ export default function VipMicWave({
       if (animLoop2) animLoop2.stop();
       if (animLoop3) animLoop3.stop();
     };
-  }, [state, intensity, pulse1, opacity1, pulse2, opacity2, pulse3, opacity3]);
+  }, [state, intensity, pulse1, opacity1, pulse2, opacity2, pulse3, opacity3, profile]);
 
   const activeColors = Array.isArray(waveColors) && waveColors.length > 0 ? waveColors : DEFAULT_WAVE_COLORS;
   const primaryColor = activeColors[0] || '#FFFFFF';
@@ -90,7 +95,7 @@ export default function VipMicWave({
   return (
     <View style={[styles.container, { width: size, height: size }]}>
       {/* Outer Pulse Wave Ring 3 */}
-      {state === 'SPEAKING' && (
+      {state === 'SPEAKING' && profile === 'high' && (
         <Animated.View
           pointerEvents="none"
           style={[
@@ -109,7 +114,7 @@ export default function VipMicWave({
       )}
 
       {/* Mid Pulse Wave Ring 2 */}
-      {state === 'SPEAKING' && (
+      {state === 'SPEAKING' && profile !== 'low' && (
         <Animated.View
           pointerEvents="none"
           style={[
@@ -147,7 +152,7 @@ export default function VipMicWave({
       )}
 
       {/* Base Avatar Speaking Glow Ring */}
-      {state === 'SPEAKING' && (
+      {state === 'SPEAKING' && profile === 'high' && (
         <View
           pointerEvents="none"
           style={[

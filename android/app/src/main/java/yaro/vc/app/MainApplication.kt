@@ -24,6 +24,7 @@ class MainApplication : Application(), ReactApplication {
               add(SystemBarsPackage())
               add(InAppReviewPackage())
               add(yaro.vc.app.ar.YaroARPackage())
+              add(YaroDeviceRuntimePackage())
             }
 
         override fun getJSMainModuleName(): String = "index"

@@ -857,7 +857,13 @@ export default function RoomPKPanel({
       <Modal visible={visible} transparent animationType="slide" onRequestClose={() => setVisible(false)}>
         <View style={styles.backdrop}>
           <TouchableOpacity style={styles.dismissOverlay} activeOpacity={1} onPress={() => setVisible(false)} />
-          <View style={[styles.sheetContainer, { paddingBottom: Math.max(bottomSafePadding, 16) }]}>
+          <ScrollView
+            style={[styles.sheetContainer, { maxHeight: '50%' }]}
+            contentContainerStyle={{ paddingBottom: Math.max(bottomSafePadding, 16) }}
+            showsVerticalScrollIndicator
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+          >
 
             {/* Header with Title (cut icon removed per user request) */}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 }}>
@@ -1302,7 +1308,7 @@ export default function RoomPKPanel({
               </LinearGradient>
             </TouchableOpacity>
 
-          </View>
+          </ScrollView>
         </View>
       </Modal>
 

@@ -1,7 +1,6 @@
 import { getRoomSeatConfig } from '../utils/roomSeats';
 import { resolveRoomMicMute, getAgoraAudioSyncPlan } from '../utils/roomMicState';
 import { mergeCanonicalUser } from '../utils/cosmeticResolver';
-import { evaluateRoomInactivity } from '../utils/roomInactivity';
 import { AUTH_SESSION_EXPIRED_EVENT } from '../utils/authSession';
 import React, { createContext, useContext, useState, useRef, useEffect, useMemo } from 'react';
 import { AppState, DeviceEventEmitter, InteractionManager, NativeModules } from 'react-native';
@@ -271,117 +270,18 @@ export const VoiceRoomProvider = ({ children }) => {
   const isGlobalRoomManagerRef = useRef(isGlobalRoomManager);
   isGlobalRoomManagerRef.current = isGlobalRoomManager;
   const leaveRoomRef = useRef(null);
-  const inactivityTrackerRef = useRef({
-    roomKey: null,
-    unseatedSince: null,
-    seatedSince: null,
-    mutedSince: null,
-    lastSpokeAt: null,
-    lastSpeechPingAt: 0,
-    prevSeated: false,
-    prevMuted: true,
-  });
-
-  // Sync ref with current seat
   currentSeatIndexRef.current = currentSeatIndex;
-
-  // Reset / transition inactivity timestamps on room, seat, and mute changes
-  const activeRoomTrackerKey = activeRoom?.id || activeRoom?.roomId || activeRoom?._id || null;
-  useEffect(() => {
-    const now = Date.now();
-    const tracker = inactivityTrackerRef.current;
-    if (!activeRoomTrackerKey) {
-      tracker.roomKey = null;
-      tracker.unseatedSince = null;
-      tracker.seatedSince = null;
-      tracker.mutedSince = null;
-      tracker.lastSpokeAt = null;
-      tracker.lastSpeechPingAt = 0;
-      tracker.prevSeated = false;
-      tracker.prevMuted = true;
-      return;
-    }
-
-    const isSeatedNow = currentSeatIndex !== null && currentSeatIndex !== undefined;
-    const isMutedNow = Boolean(isMuted);
-
-    if (tracker.roomKey !== activeRoomTrackerKey) {
-      tracker.roomKey = activeRoomTrackerKey;
-      tracker.prevSeated = isSeatedNow;
-      tracker.prevMuted = isMutedNow;
-      tracker.unseatedSince = isSeatedNow ? null : now;
-      tracker.seatedSince = isSeatedNow ? now : null;
-      tracker.mutedSince = isSeatedNow && isMutedNow ? now : null;
-      tracker.lastSpokeAt = isSeatedNow ? now : null;
-      tracker.lastSpeechPingAt = 0;
-      return;
-    }
-
-    if (isSeatedNow && !tracker.prevSeated) {
-      tracker.unseatedSince = null;
-      tracker.seatedSince = now;
-      tracker.lastSpokeAt = now;
-      tracker.mutedSince = isMutedNow ? now : null;
-    } else if (!isSeatedNow && tracker.prevSeated) {
-      tracker.unseatedSince = now;
-      tracker.seatedSince = null;
-      tracker.mutedSince = null;
-      tracker.lastSpokeAt = null;
-    } else if (isSeatedNow) {
-      if (isMutedNow && !tracker.prevMuted) {
-        tracker.mutedSince = now;
-      } else if (!isMutedNow && tracker.prevMuted) {
-        tracker.mutedSince = null;
-      } else if (isMutedNow && !tracker.mutedSince) {
-        tracker.mutedSince = now;
-      }
-    }
-
-    tracker.prevSeated = isSeatedNow;
-    tracker.prevMuted = isMutedNow;
-  }, [activeRoomTrackerKey, currentSeatIndex, isMuted]);
-
-  // Enforce 10-minute room inactivity auto-leave (no seat / muted > 10m / silent > 10m)
-  useEffect(() => {
-    if (!activeRoomTrackerKey) return undefined;
-    const interval = setInterval(() => {
-      if (!activeRoomIdRef.current) return;
-      const tracker = inactivityTrackerRef.current;
-      if (tracker.roomKey !== activeRoomTrackerKey) return;
-      const isSeatedNow = currentSeatIndexRef.current !== null && currentSeatIndexRef.current !== undefined;
-      const result = evaluateRoomInactivity({
-        now: Date.now(),
-        isExempt: Boolean(isOwnerRef.current || isGlobalRoomManagerRef.current),
-        isSeated: isSeatedNow,
-        isMuted: Boolean(isMutedRef.current),
-        unseatedSince: tracker.unseatedSince,
-        seatedSince: tracker.seatedSince,
-        mutedSince: tracker.mutedSince,
-        lastSpokeAt: tracker.lastSpokeAt,
-        supportsSpeechCheck: true,
-      });
-
-      if (result.shouldKick) {
-        clearInterval(interval);
-        const exitMsg = result.message || 'Room inactivity timeout reached.';
-        leaveRoomRef.current?.(currentUserRef.current);
-        AlertService.show('Removed from Room', exitMsg, 'info');
-      }
-    }, 10000);
-
-    return () => clearInterval(interval);
-  }, [activeRoomTrackerKey]);
 
   // AppState Listener (Background / Foreground transition safety)
   useEffect(() => {
     const handleAppStateChange = (nextAppState) => {
-      console.log('📡 [VoiceRoomContext] AppState change:', nextAppState);
+      console.log('ðŸ“¡ [VoiceRoomContext] AppState change:', nextAppState);
       if (nextAppState === 'active' && activeRoomIdRef.current) {
         // App returned to foreground - reconcile audio & socket
         const sock = socketRef.current || getSocket();
         if (sock) {
           if (!sock.connected) {
-            console.log('📡 [VoiceRoomContext] Reconnecting socket on app foreground...');
+            console.log('ðŸ“¡ [VoiceRoomContext] Reconnecting socket on app foreground...');
             sock.connect();
           } else {
             // Re-sync room state silently without replaying entrance effects
@@ -660,7 +560,7 @@ export const VoiceRoomProvider = ({ children }) => {
             try { InCallManager.stop(); } catch (_) {}
             return;
           }
-          console.warn('🎙️ [VoiceRoom] Agora Voice joined successfully! Channel:', conn?.channelId, 'UID:', conn?.localUid);
+          console.warn('ðŸŽ™ï¸ [VoiceRoom] Agora Voice joined successfully! Channel:', conn?.channelId, 'UID:', conn?.localUid);
           setAgoraStatus('connected');
           setAgoraErrorMessage(null);
           try {
@@ -696,17 +596,6 @@ export const VoiceRoomProvider = ({ children }) => {
               if (vol > 12) {
                 if ((spkUid === 0 || spkUid === currentLocalUidRef.current) && currentSeat !== null && !currentMuted) {
                   activeIndices.add(currentSeat);
-                  inactivityTrackerRef.current.lastSpokeAt = now;
-                  inactivityTrackerRef.current.mutedSince = null;
-                  inactivityTrackerRef.current.unseatedSince = null;
-                  if (now - inactivityTrackerRef.current.lastSpeechPingAt >= 15000) {
-                    inactivityTrackerRef.current.lastSpeechPingAt = now;
-                    const sock = socketRef.current || getSocket();
-                    const activeRid = activeRoomIdRef.current;
-                    if (sock?.connected && activeRid) {
-                      sock.emit('voice_room:speaking_activity', { roomId: activeRid });
-                    }
-                  }
                 } else if (spkUid > 0) {
                   const matchedSeat = currentSeatsRef.current.find((s) => {
                     if (!s.user) return false;
@@ -746,13 +635,13 @@ export const VoiceRoomProvider = ({ children }) => {
           });
         },
         onUserJoined: (conn, remoteUid) => {
-          console.warn('🎙️ [VoiceRoom] Remote speaker joined voice channel:', remoteUid);
+          console.warn('ðŸŽ™ï¸ [VoiceRoom] Remote speaker joined voice channel:', remoteUid);
         },
         onUserOffline: (conn, remoteUid, reason) => {
-          console.warn('🎙️ [VoiceRoom] Remote speaker offline from channel:', remoteUid, reason);
+          console.warn('ðŸŽ™ï¸ [VoiceRoom] Remote speaker offline from channel:', remoteUid, reason);
         },
         onUserMuteAudio: (conn, remoteUid, muted) => {
-          console.warn('🎙️ [VoiceRoom] Remote user audio mute state:', remoteUid, muted);
+          console.warn('ðŸŽ™ï¸ [VoiceRoom] Remote user audio mute state:', remoteUid, muted);
         },
         onAudioMixingFinished: () => {
           if (!isCurrentSession() || agoraEngineRef.current !== engine || musicIntentRef.current === 'stopped') return;
@@ -824,7 +713,7 @@ export const VoiceRoomProvider = ({ children }) => {
         },
         onError: (err, msg) => {
           if (!isCurrentSession() || agoraEngineRef.current !== engine) return;
-          console.error('🎙️ [VoiceRoom] Agora engine event:', err, msg);
+          console.error('ðŸŽ™ï¸ [VoiceRoom] Agora engine event:', err, msg);
           setAgoraErrorMessage(`Agora Code ${err}: ${msg || 'Error'}`);
           if (err === 109 || err === 110) {
             if (agoraTokenRetryInFlightRef.current) return;
@@ -836,7 +725,7 @@ export const VoiceRoomProvider = ({ children }) => {
             agoraTokenRetrySessionRef.current = roomSessionId;
             agoraTokenRetryInFlightRef.current = true;
             setAgoraStatus('connecting');
-            setAgoraErrorMessage('Refreshing room voice authorization…');
+            setAgoraErrorMessage('Refreshing room voice authorizationâ€¦');
             refreshAgoraAuthorization(roomId, roomSessionId, true)
               .catch((retryError) => {
                 if (!isCurrentSession() || agoraEngineRef.current !== engine) return;
@@ -866,7 +755,7 @@ export const VoiceRoomProvider = ({ children }) => {
         publishMicrophoneTrack: canPublish,
         autoSubscribeAudio: true,
       });
-      console.warn('🎙️ [VoiceRoom] joinChannel res code:', joinRes);
+      console.warn('ðŸŽ™ï¸ [VoiceRoom] joinChannel res code:', joinRes);
       if (joinRes !== 0) throw new Error(`Agora could not join the room voice channel (code ${joinRes}).`);
       if (!isCurrentSession() || agoraEngineRef.current !== engine) {
         if (agoraEngineRef.current === engine) agoraEngineRef.current = null;
@@ -879,7 +768,7 @@ export const VoiceRoomProvider = ({ children }) => {
       syncLocalMicState(desiredNow.isOnSeat, desiredNow.isMuted);
       engine.muteAllRemoteAudioStreams(false);
     } catch (err) {
-      console.warn('⚠️ Agora voice init warning:', err?.message);
+      console.warn('âš ï¸ Agora voice init warning:', err?.message);
       if (isCurrentSession()) {
         setAgoraStatus('error');
         setAgoraErrorMessage(err?.message || 'Init error');
@@ -1304,7 +1193,7 @@ export const VoiceRoomProvider = ({ children }) => {
     const previousRoomId = activeRoomIdRef.current;
     if (previousRoomId && (previousRoomId === roomId || isSameRoom(previousRoomId, roomData) || isSameRoom(activeRoomRef.current, roomData))) {
       // Returning to current active room (e.g. from minimized floating state or other screens)
-      console.log('📡 [VoiceRoomContext] Already inside active room session:', previousRoomId);
+      console.log('ðŸ“¡ [VoiceRoomContext] Already inside active room session:', previousRoomId);
       const latestUser = mergeCanonicalUser(currentUserRef.current, currentUser);
       if (latestUser) {
         currentUserRef.current = latestUser;
@@ -1329,6 +1218,30 @@ export const VoiceRoomProvider = ({ children }) => {
       const sock = socketRef.current || getSocket();
       const nowMs = Date.now();
       const joinedJustNow = previousRoomId === roomId && nowMs - lastRoomJoinEmitAtRef.current < 2500;
+      if (sock && !sock.connected) {
+        try { sock.connect(); } catch (_) {}
+      }
+      if (sock?.connected && (sock !== socketRef.current || !sock.hasListeners?.('voice_room:state'))) {
+        sock.emit('voice_room:join', {
+          roomId: previousRoomId,
+          user: {
+            id: latestUser?._id || latestUser?.id || '',
+            userId: currentUserId,
+            name: latestUser?.name || (userIsHost ? 'Host' : 'Guest'),
+            image: latestUser?.image || latestUser?.avatar || '',
+            avatar: latestUser?.image || latestUser?.avatar || '',
+            equippedFrame: latestUser?.equippedFrameAsset || latestUser?.equippedFrame || null,
+            equippedFrameAsset: latestUser?.equippedFrameAsset || null,
+            equippedEntry: latestUser?.equippedEntryAsset || latestUser?.equippedEntry || null,
+            equippedEntryAsset: latestUser?.equippedEntryAsset || null,
+          },
+          isHost: Boolean(userIsHost || roomData?.isSelfHost),
+          customSeats,
+          roomTitle: roomData?.title,
+          silent: true,
+          resync: true,
+        });
+      }
       if (sock?.connected && !joinedJustNow) {
         lastRoomJoinEmitAtRef.current = nowMs;
         sock.emit('voice_room:join', {
@@ -1639,7 +1552,7 @@ export const VoiceRoomProvider = ({ children }) => {
         sock.on('voice_room:state', (data) => {
           if (!isCurrentRoomEvent(data)) return;
           if (data?.seatCount) setSeatCount(Number(data.seatCount));
-          console.log('📡 [VoiceRoom] Initial state received from server:', data?.roomId);
+          console.log('ðŸ“¡ [VoiceRoom] Initial state received from server:', data?.roomId);
           const hasServerOwnership = typeof data?.isOwner === 'boolean' || typeof data?.isHost === 'boolean';
           const serverSaysOwner = hasServerOwnership
             ? Boolean(data.isOwner ?? data.isHost)
@@ -1773,7 +1686,7 @@ export const VoiceRoomProvider = ({ children }) => {
         // 1.1 Reaction received broadcast
         const handleReactionReceived = (data) => {
           if (!isCurrentRoomEvent(data)) return;
-          console.log('📡 [VoiceRoom] Reaction received:', data?.emoji, data?.user, data?.seatIndex);
+          console.log('ðŸ“¡ [VoiceRoom] Reaction received:', data?.emoji, data?.user, data?.seatIndex);
           if (data?.emoji) {
             const rawUser = data.user;
             const parsedName = typeof rawUser === 'object' ? (rawUser?.userName || rawUser?.name || rawUser?.user) : rawUser;
@@ -1809,7 +1722,7 @@ export const VoiceRoomProvider = ({ children }) => {
         sock.on('voice_room:seat_invitation', (data) => {
           if (!isCurrentRoomEvent(data)) return;
           AlertService.show(
-            'Seat Invitation 🎤',
+            'Seat Invitation ðŸŽ¤',
             `${data.hostName || 'The Host'} invited you to speak on Seat ${Number(data.seatIndex || 0) + 1}.`,
             'info',
             [
@@ -1838,7 +1751,7 @@ export const VoiceRoomProvider = ({ children }) => {
         // 1.3 Room Details (DP / Title / About) updated broadcast
         sock.on('voice_room:details_updated', (data) => {
           if (!isCurrentRoomEvent(data)) return;
-          console.log('📡 [VoiceRoom] Room details updated from server:', data);
+          console.log('ðŸ“¡ [VoiceRoom] Room details updated from server:', data);
           if (data) {
             if (data.seatCount) setSeatCount(Number(data.seatCount));
             if (Array.isArray(data.seats)) {
@@ -1859,7 +1772,7 @@ export const VoiceRoomProvider = ({ children }) => {
 
         // 1.4 Co-Host Live Seat Requests & Decisions
         sock.on('voice_room:live_seat_request', (data) => {
-          console.log('📡 [VoiceRoom] Live seat request received from:', data?.requester?.name);
+          console.log('ðŸ“¡ [VoiceRoom] Live seat request received from:', data?.requester?.name);
           setPendingLiveRequests((prev) => [...prev.filter((r) => r.requestId !== data.requestId), data]);
         });
 
@@ -1868,17 +1781,17 @@ export const VoiceRoomProvider = ({ children }) => {
         });
 
         sock.on('voice_room:live_request_approved', (data) => {
-          console.log('📡 [VoiceRoom] Live request approved:', data);
+          console.log('ðŸ“¡ [VoiceRoom] Live request approved:', data);
           if (data?.targetUserId && currentUserId && String(data.targetUserId) === String(currentUserId)) {
             setCurrentSeatIndex(data.seatIndex);
             setIsMuted(false);
             syncLocalMicState(true, false);
-            AlertService.show('Approved! 🎉', `Host approved your application for Live seat #${data.seatIndex + 1}!`, 'success');
+            AlertService.show('Approved! ðŸŽ‰', `Host approved your application for Live seat #${data.seatIndex + 1}!`, 'success');
           }
         });
 
         sock.on('voice_room:live_request_rejected', (data) => {
-          console.log('📡 [VoiceRoom] Live request rejected:', data);
+          console.log('ðŸ“¡ [VoiceRoom] Live request rejected:', data);
           if (data?.targetUserId && currentUserId && String(data.targetUserId) === String(currentUserId)) {
             AlertService.show('Application Declined', data?.message || 'Your application was declined by the room host.', 'warning');
           }
@@ -1888,7 +1801,7 @@ export const VoiceRoomProvider = ({ children }) => {
         sock.on('voice_room:seat_updated', (data) => {
           if (!isCurrentRoomEvent(data)) return;
           if (data?.seatCount) setSeatCount(Number(data.seatCount));
-          console.log('📡 [VoiceRoom] Real-time seat update:', data?.seatIndex, data?.user?.name);
+          console.log('ðŸ“¡ [VoiceRoom] Real-time seat update:', data?.seatIndex, data?.user?.name);
           if (data?.seats && Array.isArray(data.seats)) {
             reconcileMappedSeats(data.seats, { preserveLocalMicOnSeat: true });
           }
@@ -1905,8 +1818,11 @@ export const VoiceRoomProvider = ({ children }) => {
             setSeats((prev) => prev.map((s) => (s.seatIndex === data.seatIndex ? { ...s, isMuted: data.isMuted } : s)));
           }
           if (currentSeatIndexRef.current === data.seatIndex) {
-            setIsMuted(Boolean(data.isMuted));
-            syncLocalMicState(true, Boolean(data.isMuted));
+            const nextMuted = Boolean(data.isMuted);
+            isMutedRef.current = nextMuted;
+            desiredLocalAudioRef.current = { ...desiredLocalAudioRef.current, isOnSeat: true, isMuted: nextMuted };
+            setIsMuted(nextMuted);
+            syncLocalMicState(true, nextMuted);
             scheduleAgoraAuthorizationRefresh();
           }
         });
@@ -1928,6 +1844,8 @@ export const VoiceRoomProvider = ({ children }) => {
           const isMe = Boolean(targetStr && (actorIds.includes(targetStr) || actorIds.some((id) => normalizeRoomId(id) === normalizeRoomId(targetStr))));
           if (!isMe) return;
           const nextMuted = Boolean(data.isMuted);
+          isMutedRef.current = nextMuted;
+          desiredLocalAudioRef.current = { ...desiredLocalAudioRef.current, isOnSeat: currentSeatIndexRef.current !== null, isMuted: nextMuted };
           setMutedUsers((prev) => {
             const cleaned = prev.filter((id) => !actorIds.includes(String(id)) && normalizeRoomId(id) !== normalizeRoomId(targetStr));
             return nextMuted ? [...cleaned, targetStr] : cleaned;
@@ -1955,7 +1873,7 @@ export const VoiceRoomProvider = ({ children }) => {
         // 4.1 Real-time Room Theme Updated (All users update instantly)
         sock.on('voice_room:theme_updated', (data) => {
           if (!isCurrentRoomEvent(data)) return;
-          console.log('📡 [VoiceRoom] Room theme updated:', data?.themeId);
+          console.log('ðŸ“¡ [VoiceRoom] Room theme updated:', data?.themeId);
           if (data && Object.prototype.hasOwnProperty.call(data, 'themeId')) {
             setCurrentRoomTheme(data.themeAsset || data.themeId || null);
           }
@@ -1964,16 +1882,16 @@ export const VoiceRoomProvider = ({ children }) => {
         // 4.2 Real-time Seat Skin Updated (All seats update instantly)
         sock.on('voice_room:seat_skin_updated', (data) => {
           if (!isCurrentRoomEvent(data)) return;
-          console.log('📡 [VoiceRoom] Room seat skin updated:', data?.seatSkinId);
+          console.log('ðŸ“¡ [VoiceRoom] Room seat skin updated:', data?.seatSkinId);
           if (data && Object.prototype.hasOwnProperty.call(data, 'seatSkinId')) {
             setCurrentSeatSkin(data.seatSkinAsset || data.seatSkinId || null);
           }
         });
 
-        // 4.3 Real-time Seat Charm (Flower 🌸) Updated
+        // 4.3 Real-time Seat Charm (Flower ðŸŒ¸) Updated
         sock.on('voice_room:seat_charm_updated', (data) => {
           if (!isCurrentRoomEvent(data)) return;
-          console.log('📡 [VoiceRoom] Room seat charm updated:', data?.showSeatCharm);
+          console.log('ðŸ“¡ [VoiceRoom] Room seat charm updated:', data?.showSeatCharm);
           if (data && typeof data.showSeatCharm === 'boolean') {
             setShowSeatCharm(data.showSeatCharm);
           }
@@ -1991,7 +1909,7 @@ export const VoiceRoomProvider = ({ children }) => {
         // 5. User Joined Room
         sock.on('voice_room:user_joined', (data) => {
           if (!isCurrentRoomEvent(data)) return;
-          console.log('📡 [VoiceRoom] User joined room:', data?.user?.name);
+          console.log('ðŸ“¡ [VoiceRoom] User joined room:', data?.user?.name);
           if (data?.onlineCount !== undefined) setOnlineCount(data.onlineCount);
           const joinedUserIds = new Set(
             [data?.user?.userId, data?.user?.id, data?.user?._id].filter(Boolean).map(String),
@@ -2070,7 +1988,7 @@ export const VoiceRoomProvider = ({ children }) => {
               seenLeaveEventsRef.current.delete(seenLeaveEventsRef.current.values().next().value);
             }
           }
-          console.log('📡 [VoiceRoom] User left room:', data?.user?.name);
+          console.log('ðŸ“¡ [VoiceRoom] User left room:', data?.user?.name);
           if (data?.onlineCount !== undefined) setOnlineCount(data.onlineCount);
           const leavingUserIds = new Set(
             [data?.user?.userId, data?.user?.id, data?.user?._id].filter(Boolean).map(String),
@@ -2176,7 +2094,7 @@ export const VoiceRoomProvider = ({ children }) => {
         // 8. Reconnect recovery: re-emit voice_room:join if connection was interrupted
         const reconnectHandler = () => {
           if (activeRoomIdRef.current) {
-            console.log('📡 [VoiceRoom] Socket reconnected, re-joining room channel:', activeRoomIdRef.current);
+            console.log('ðŸ“¡ [VoiceRoom] Socket reconnected, re-joining room channel:', activeRoomIdRef.current);
             const latestUser = currentUserRef.current || currentUser;
             sock.emit('voice_room:join', {
               roomId: activeRoomIdRef.current,
@@ -2269,7 +2187,7 @@ export const VoiceRoomProvider = ({ children }) => {
           }
           const isRichEffect = Boolean(data?.entry || data?.effect || data?.entrance || data?.hasEntry);
           if (!rememberEntryEvent(data, isRichEffect)) return;
-          console.warn(`📡 [VoiceRoom] ${eventName} received in Context:`, data?.entryId, data?.user?.name);
+          console.warn(`ðŸ“¡ [VoiceRoom] ${eventName} received in Context:`, data?.entryId, data?.user?.name);
           if (data?.user) {
             const entryUserIds = [data.user.userId, data.userId, data.user.id, data.user._id].filter(Boolean).map(String);
             entryUserIds.forEach((id) => roomMemberIdsRef.current.add(id));
@@ -2305,7 +2223,7 @@ export const VoiceRoomProvider = ({ children }) => {
           acceptEntryEffect(data, 'room:entry');
         });
         sock.on('room:vip-entry', (data) => {
-          console.log('📡 [VoiceRoom] room:vip-entry received:', data?.vipId, data?.user?.name);
+          console.log('ðŸ“¡ [VoiceRoom] room:vip-entry received:', data?.vipId, data?.user?.name);
           if (data?.effect || data?.entry || data?.entrance) {
             acceptEntryEffect(data, 'room:vip-entry');
             return;
@@ -2395,8 +2313,25 @@ export const VoiceRoomProvider = ({ children }) => {
       if (sock && !sock.connected) {
         try { sock.connect(); } catch (_) {}
       }
-      AlertService.show('Seat unavailable', 'Connecting to the room... Please try again in a moment.', 'warning');
-      return false;
+      if (sock && !sock.connected) {
+        await new Promise((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            sock.off?.('connect', finish);
+            resolve(null);
+          };
+          const timer = setTimeout(finish, 10000);
+          sock.once?.('connect', finish);
+          try { sock.connect(); } catch (_) { finish(); }
+        });
+      }
+      if (!sock?.connected || !roomId) {
+        AlertService.show('Room reconnecting', 'Connection is taking longer than usual. Please tap the seat again in a moment.', 'warning');
+        return false;
+      }
     }
     const optimisticSeatUser = {
       id: currentUser?._id || currentUser?.id || '',
@@ -2826,6 +2761,8 @@ export const VoiceRoomProvider = ({ children }) => {
     }
 
     const next = !isMutedRef.current;
+    isMutedRef.current = next;
+    desiredLocalAudioRef.current = { ...desiredLocalAudioRef.current, isOnSeat: true, isMuted: next };
     setIsMuted(next);
     syncLocalMicState(true, next);
     setSeats((seatList) => seatList.map((s) =>
@@ -2896,7 +2833,7 @@ export const VoiceRoomProvider = ({ children }) => {
     }
   };
 
-  // Update Room Seat Charm / Flower 🌸 Visibility (Tool toggle - updates real time)
+  // Update Room Seat Charm / Flower ðŸŒ¸ Visibility (Tool toggle - updates real time)
   const updateSeatCharm = (visible) => {
     const nextVal = Boolean(visible);
     setShowSeatCharm(nextVal);
@@ -3089,7 +3026,7 @@ export const VoiceRoomProvider = ({ children }) => {
     setOnlineUsers((prev) => prev.filter((u) => String(u.userId) !== String(targetUserId)));
     setChatMessages((prev) => [
       ...prev,
-      { id: 'kick-' + Date.now(), type: 'system', text: `🚫 ${targetName} was kicked from the room by Administrator (24 Hours Ban).` },
+      { id: 'kick-' + Date.now(), type: 'system', text: `ðŸš« ${targetName} was kicked from the room by Administrator (24 Hours Ban).` },
     ]);
 
     const roomId = activeRoomIdRef.current || activeRoom?.id || activeRoom?.roomId;

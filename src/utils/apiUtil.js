@@ -7,6 +7,7 @@ import i18next from "i18next";
 import { clearAuthSession } from './authSession';
 import { getInstallationDeviceId } from './deviceIdentity';
 import { DeviceEventEmitter } from 'react-native';
+import { recordNetworkRequest } from '../performance/adaptiveRuntime';
 
 const PRODUCTION_BASE_URL = 'https://api.yaroapp.in/api';
 const normalizeApiBaseUrl = rawUrl => {
@@ -19,6 +20,7 @@ const normalizeApiBaseUrl = rawUrl => {
 const API_BASE_URL = normalizeApiBaseUrl(BASE_URL || PRODUCTION_BASE_URL);
 const NETWORK_TIMEOUT_MS = 15000;
 const INVALID_REFRESH_STATUSES = [400, 401, 403, 404];
+let privateGetAuthEpoch = 0;
 
 // Public instance (no tokens, no interceptors)
 const apiPublic = axios.create({
@@ -36,14 +38,45 @@ const apiUtil = axios.create({
 
 const addNetworkRetry = (client) => {
   client.interceptors.response.use(
-    response => response,
+    response => {
+      const config = response?.config;
+      if (config) {
+        recordNetworkRequest({
+          durationMs: Date.now() - (config.__networkStartedAt || Date.now()),
+          success: true,
+          method: config.method,
+          url: config.url,
+          retry: Number(config.__networkRetryCount) > 0,
+        });
+      }
+      return response;
+    },
     async error => {
       const config = error.config;
+      if (config) {
+        recordNetworkRequest({
+          durationMs: Date.now() - (config.__networkStartedAt || Date.now()),
+          success: false,
+          method: config.method,
+          url: config.url,
+          retry: Number(config.__networkRetryCount) > 0,
+        });
+      }
       const retryable = !error.response || [502, 503, 504].includes(error.response?.status);
       const readOnly = ['get', 'head', 'options'].includes(String(config?.method || 'get').toLowerCase());
-      if (config && readOnly && config.networkRetry !== false && retryable && !config.__networkRetried) {
-        config.__networkRetried = true;
-        await new Promise(resolve => setTimeout(resolve, 700));
+      const retryCount = Number(config?.__networkRetryCount) || 0;
+      const maxRetries = error.response ? 2 : 1;
+      if (
+        config && readOnly && config.networkRetry !== false && retryable &&
+        error.code !== 'ERR_CANCELED' && retryCount < maxRetries
+      ) {
+        config.__networkRetryCount = retryCount + 1;
+        if (error.code === 'ECONNABORTED') {
+          config.timeout = Math.max(5000, Math.min(Number(config.timeout) || NETWORK_TIMEOUT_MS, 8000));
+        }
+        const baseDelay = Math.min(2500, 500 * (2 ** retryCount));
+        const jitter = Math.floor(Math.random() * Math.max(100, baseDelay * 0.25));
+        await new Promise(resolve => setTimeout(resolve, baseDelay + jitter));
         return client.request(config);
       }
       return Promise.reject(error);
@@ -53,6 +86,54 @@ const addNetworkRetry = (client) => {
 
 addNetworkRetry(apiPublic);
 addNetworkRetry(apiUtil);
+
+const installReadDeduplication = (client, authenticated) => {
+  const originalGet = client.get.bind(client);
+  const pending = new Map();
+  client.get = (url, config = {}) => {
+    if (config.dedupe === false || config.signal || config.cancelToken) return originalGet(url, config);
+    let paramsKey;
+    try {
+      const params = config.params || {};
+      paramsKey = JSON.stringify(Object.keys(params).sort().reduce((result, key) => {
+        result[key] = params[key];
+        return result;
+      }, {}));
+    } catch (_) {
+      return originalGet(url, config);
+    }
+    const authScope = authenticated ? privateGetAuthEpoch : 'public';
+    const key = `${authScope}:${String(url)}:${paramsKey}:${config.timeout || NETWORK_TIMEOUT_MS}`;
+    const existing = pending.get(key);
+    if (existing) return existing;
+    const request = originalGet(url, config);
+    pending.set(key, request);
+    const release = () => { if (pending.get(key) === request) pending.delete(key); };
+    request.then(release, release);
+    return request;
+  };
+  return () => pending.clear();
+};
+
+installReadDeduplication(apiPublic, false);
+const clearPrivatePendingGets = installReadDeduplication(apiUtil, true);
+DeviceEventEmitter.addListener('auth-session-expired', () => {
+  privateGetAuthEpoch += 1;
+  clearPrivatePendingGets();
+});
+DeviceEventEmitter.addListener('auth-tokens-updated', () => {
+  privateGetAuthEpoch += 1;
+  clearPrivatePendingGets();
+});
+
+apiPublic.interceptors.request.use(req => {
+  req.__networkStartedAt = Date.now();
+  return req;
+});
+apiUtil.interceptors.request.use(req => {
+  req.__networkStartedAt = Date.now();
+  return req;
+});
 
 apiPublic.interceptors.request.use(async (req) => {
   try {
@@ -134,13 +215,21 @@ let memoryAccessToken = null;
 let memoryRefreshToken = null;
 
 export const setMemoryAuthTokens = (accessToken, refreshToken) => {
+  const changed = (accessToken !== undefined && (accessToken || null) !== memoryAccessToken) ||
+    (refreshToken !== undefined && (refreshToken || null) !== memoryRefreshToken);
   if (accessToken !== undefined) memoryAccessToken = accessToken || null;
   if (refreshToken !== undefined) memoryRefreshToken = refreshToken || null;
+  if (changed) {
+    privateGetAuthEpoch += 1;
+    clearPrivatePendingGets();
+  }
 };
 
 export const clearMemoryAuthTokens = () => {
   memoryAccessToken = null;
   memoryRefreshToken = null;
+  privateGetAuthEpoch += 1;
+  clearPrivatePendingGets();
 };
 
 DeviceEventEmitter.addListener('auth-session-expired', clearMemoryAuthTokens);

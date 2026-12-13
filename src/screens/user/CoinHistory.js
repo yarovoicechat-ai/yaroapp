@@ -30,8 +30,6 @@ const coinImg = require('../../assets/icons/coin.png');
 const TYPE_CONFIG = {
   gift_sent: { label: 'Gift Sent', icon: 'card-giftcard', color: '#FF4B4B', sign: '-' },
   gift_received: { label: 'Gift Received', icon: 'card-giftcard', color: '#10B981', sign: '+' },
-  call: { label: 'Audio/Video Call', icon: 'call', color: '#3B82F6', sign: '-' },
-  call_earning: { label: 'Call Earning', icon: 'call', color: '#10B981', sign: '+' },
   message: { label: 'Chat Message', icon: 'chat', color: '#A855F7', sign: '-' },
   recharge: { label: 'Beans Recharge', icon: 'account-balance-wallet', color: '#10B981', sign: '+' },
   default: { label: 'Transaction', icon: 'swap-horiz', color: '#F59E0B', sign: '-' },
@@ -86,22 +84,21 @@ const CoinHistory = () => {
       const type = (item.type || '').toString().toLowerCase();
       const amt = Number(item.coinsSpent || item.coins || 0);
       if (type.includes('gift') && type.includes('sent')) acc.gift += amt;
-      else if (type.includes('call') && !type.includes('earning')) acc.call += amt;
       else if (type.includes('message')) acc.message += amt;
       acc.totalSpent += amt;
       return acc;
     },
-    { gift: 0, call: 0, message: 0, totalSpent: 0 }
+    { gift: 0, message: 0, totalSpent: 0 }
   );
 
+  const supportedHistory = history.filter((item) => !String(item?.type || '').toLowerCase().includes('call'));
   const filtered = activeFilter === 'all'
-    ? history
-    : history.filter(item => (item.type || '').toLowerCase().includes(activeFilter));
+    ? supportedHistory
+    : supportedHistory.filter(item => (item.type || '').toLowerCase().includes(activeFilter));
 
   const filters = [
     { key: 'all', label: 'All' },
     { key: 'gift', label: 'Gifts' },
-    { key: 'call', label: 'Calls' },
     { key: 'message', label: 'Messages' },
   ];
 
@@ -158,12 +155,6 @@ const CoinHistory = () => {
                     <View style={[styles.statDot, { backgroundColor: '#FF6B6B' }]} />
                     <Text style={styles.statBoxLbl}>Gifts</Text>
                     <Text style={styles.statBoxVal}>{stats.gift}</Text>
-                  </View>
-                  <View style={styles.statBoxDivider} />
-                  <View style={styles.statBox}>
-                    <View style={[styles.statDot, { backgroundColor: '#3B82F6' }]} />
-                    <Text style={styles.statBoxLbl}>Calls</Text>
-                    <Text style={styles.statBoxVal}>{stats.call}</Text>
                   </View>
                   <View style={styles.statBoxDivider} />
                   <View style={styles.statBox}>

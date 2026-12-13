@@ -170,7 +170,7 @@ const AnimatedSplash = ({ onFinish }) => {
       {/* Unique Progress Bar & Tagline Section at Bottom */}
       <View style={styles.loaderSection}>
         <Text style={styles.brandTitle}>Yaro</Text>
-        <Text style={styles.taglineText}>Voice • Video • Live • Club</Text>
+        <Text style={styles.taglineText}>Chat • Voice Rooms • Live</Text>
 
         {/* 5-Second Animated Progress Bar */}
       </View>

@@ -24,7 +24,7 @@ import {
 import { isActivityNotification, showActivityNotification, handleActivityNotificationEvent } from './src/utils/ActivityNotificationService';
 
 notifee.onBackgroundEvent(async event => {
-  if (isActivityNotification(event.detail?.notification?.data)) {
+  if (event.detail?.notification?.data?.type !== 'message' && isActivityNotification(event.detail?.notification?.data)) {
     return handleActivityNotificationEvent(event);
   }
   if (event.detail?.notification?.data?.type === 'message') {
@@ -37,14 +37,17 @@ notifee.onBackgroundEvent(async event => {
 // Headless task for FCM messages while app is killed/background
 messaging().setBackgroundMessageHandler(async remoteMessage => {
   if (['call', 'call_state', 'missed_call'].includes(remoteMessage?.data?.type)) return;
-  if (isActivityNotification(remoteMessage?.data) || remoteMessage?.notification) {
+  if (remoteMessage?.data?.type === 'message') {
+    // Notification payloads are displayed by Android while the app is backgrounded.
+    if (!remoteMessage.notification) await showMessageNotification(remoteMessage.data);
+  } else if (isActivityNotification(remoteMessage?.data) || remoteMessage?.notification) {
+    if (remoteMessage.notification) return;
     await showActivityNotification({
       ...(remoteMessage?.data || {}),
       title: remoteMessage?.data?.title || remoteMessage?.notification?.title,
       body: remoteMessage?.data?.body || remoteMessage?.notification?.body,
     });
-  } else if (remoteMessage?.data?.type === 'message') {
-    await showMessageNotification(remoteMessage.data);
+
   }
 });
 

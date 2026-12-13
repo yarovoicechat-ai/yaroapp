@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { resolveMediaUrl } from '../utils/assetUrl';
+import { useAdaptiveSelector } from '../performance/adaptiveRuntime';
+
+const selectNetworkProfile = runtime => runtime.networkProfile;
 
 // Retry the requested asset itself. Never replace a failed custom asset with
 // an unrelated default avatar or seat, but smoothly show fallbackSource underneath with 0ms delay.
 export default function AssetImage({ source, fallbackSource, style, onError, onLoad, ...props }) {
+  const networkProfile = useAdaptiveSelector(selectNetworkProfile);
   const uri = resolveMediaUrl(source);
   const [state, setState] = useState({ uri, attempt: 0, status: 'loading' });
   const current = state.uri === uri ? state : { uri, attempt: 0, status: 'loading' };
@@ -12,6 +16,12 @@ export default function AssetImage({ source, fallbackSource, style, onError, onL
   useEffect(() => {
     setState({ uri, attempt: 0, status: 'loading' });
   }, [uri]);
+
+  useEffect(() => {
+    if (networkProfile === 'good' && current.status === 'error') {
+      setState({ uri, attempt: 0, status: 'loading' });
+    }
+  }, [networkProfile, current.status, uri]);
 
   useEffect(() => {
     if (current.status !== 'retry') return undefined;
@@ -30,6 +40,7 @@ export default function AssetImage({ source, fallbackSource, style, onError, onL
   const flattened = StyleSheet.flatten(style) || {};
   const borderRadius = flattened.borderRadius;
   const isGif = /\.gif(?:[?#]|$)/i.test(uri) || /^data:image\/gif/i.test(uri);
+  const maxRetries = networkProfile === 'offline' ? 0 : (['poor', 'veryPoor'].includes(networkProfile) ? 1 : 2);
 
   return (
     <View style={style}>
@@ -44,6 +55,7 @@ export default function AssetImage({ source, fallbackSource, style, onError, onL
       <Image
         {...props}
         resizeMethod={props.resizeMethod || (isGif ? 'auto' : 'resize')}
+        resizeMultiplier={props.resizeMultiplier || (['poor', 'veryPoor'].includes(networkProfile) ? 0.72 : undefined)}
         key={`${uri}:${current.attempt}`}
         source={{
           ...(typeof source === 'object' ? source : {}),
@@ -58,7 +70,7 @@ export default function AssetImage({ source, fallbackSource, style, onError, onL
         }}
         onError={event => {
           setState(previous => (previous.uri === uri
-            ? { ...previous, status: previous.attempt < 2 ? 'retry' : 'error' }
+            ? { ...previous, status: previous.attempt < maxRetries ? 'retry' : 'error' }
             : previous));
           onError?.(event);
         }}

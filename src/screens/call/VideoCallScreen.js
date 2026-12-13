@@ -49,10 +49,13 @@ import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/saf
 import { resolveGiftVisual } from '../../components/gift/giftMediaUtils';
 import GiftMedia from '../../components/GiftMedia';
 import { FloatingCallBridge } from '../../services/FloatingCallBridge';
+import { useAdaptiveSelector } from '../../performance/adaptiveRuntime';
+import { getAdaptiveVideoConfig, shouldReduceVideoForQuality } from '../../utils/adaptiveVideoConfig';
 
 const { width, height } = Dimensions.get('window');
 const VideoRenderer = RtcSurfaceView;
 const QUANTITIES = [1, 5, 10, 52, 99, 520];
+const selectPerformanceProfile = runtime => runtime.profile;
 
 export default function VideoCallScreen() {
   const navigation = useNavigation();
@@ -60,6 +63,9 @@ export default function VideoCallScreen() {
   const insets = useSafeAreaInsets();
   const topSafeInset = getAppTopSafeInset(insets.top);
   const bottomPadding = getStackScreenBottomPadding(insets.bottom, 24);
+  const performanceProfile = useAdaptiveSelector(selectPerformanceProfile);
+  const performanceProfileRef = useRef(performanceProfile);
+  performanceProfileRef.current = performanceProfile;
   const { user, fetchUserProfile } = useContext(AuthContext);
   const { clearCall, setActiveCall } = useCall();
   const { activeRoom, leaveRoom } = useVoiceRoom();
@@ -124,9 +130,28 @@ export default function VideoCallScreen() {
   const [submittingReport, setSubmittingReport] = useState(false);
 
   const agoraEngineRef = useRef(null);
+  const videoNetworkLimitedRef = useRef(false);
+  const videoQualityRecoverySamplesRef = useRef(0);
+  const videoEncoderModeRef = useRef('normal');
   const timerRef = useRef(null);
   const isLeavingRef = useRef(false);
   const giftBannerTimerRef = useRef(null);
+
+  const applyAdaptiveVideoMode = useCallback(() => {
+    const engine = agoraEngineRef.current;
+    if (!engine) return;
+    const nextMode = videoNetworkLimitedRef.current || performanceProfileRef.current !== 'high' ? 'reduced' : 'normal';
+    if (videoEncoderModeRef.current === nextMode) return;
+    try {
+      const result = engine.setVideoEncoderConfiguration(getAdaptiveVideoConfig(nextMode));
+      if (typeof result === 'number' && result < 0) return;
+      videoEncoderModeRef.current = nextMode;
+    } catch (error) {
+      console.warn('[VideoCall] Could not adapt encoder profile:', error?.message || error);
+    }
+  }, []);
+
+  useEffect(() => { applyAdaptiveVideoMode(); }, [applyAdaptiveVideoMode, performanceProfile]);
 
   // Timer: starts once remoteUid is connected
   useEffect(() => {
@@ -365,6 +390,7 @@ export default function VideoCallScreen() {
         const prep = AgoraClientService.prepareEngineForAppId(appId, createAgoraRtcEngine);
         engine = prep.engine;
         agoraEngineRef.current = engine;
+        videoEncoderModeRef.current = 'normal';
 
         engine.initialize({ appId });
         engine.enableVideo();
@@ -377,6 +403,7 @@ export default function VideoCallScreen() {
         engine.muteLocalAudioStream(false);
         engine.muteAllRemoteVideoStreams(false);
         engine.muteAllRemoteAudioStreams(false);
+        applyAdaptiveVideoMode();
         engine.setDefaultAudioRouteToSpeakerphone(true);
         engine.setEnableSpeakerphone(true);
         engine.adjustPlaybackSignalVolume(150);
@@ -413,6 +440,25 @@ export default function VideoCallScreen() {
               setRemoteVideoActive(true);
             } else if (state === 0 && reason === 5) {
               setRemoteVideoActive(false);
+            }
+          },
+          onNetworkQuality: (_connection, remote, txQuality, rxQuality) => {
+            if (remote !== 0 || isLeavingRef.current) return;
+            if (shouldReduceVideoForQuality(txQuality) || Number(rxQuality) >= 4) {
+              videoNetworkLimitedRef.current = true;
+              videoQualityRecoverySamplesRef.current = 0;
+              applyAdaptiveVideoMode();
+              return;
+            }
+            if (Number(txQuality) > 0 && Number(txQuality) <= 2 && Number(rxQuality) > 0 && Number(rxQuality) <= 2) {
+              videoQualityRecoverySamplesRef.current += 1;
+              if (videoQualityRecoverySamplesRef.current >= 5) {
+                videoNetworkLimitedRef.current = false;
+                videoQualityRecoverySamplesRef.current = 0;
+                applyAdaptiveVideoMode();
+              }
+            } else {
+              videoQualityRecoverySamplesRef.current = 0;
             }
           },
           onUserMuteVideo: (connection, u, muted) => {

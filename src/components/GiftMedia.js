@@ -12,6 +12,10 @@ import Video from 'react-native-video';
 import { SvgaPlayer } from '@dasimems/react-native-svga';
 import AssetImage from './AssetImage';
 import { resolveMediaUrl } from '../utils/assetUrl';
+import { reserveDecorativeEffect, useAdaptiveSelector } from '../performance/adaptiveRuntime';
+
+const selectProfile = runtime => runtime.profile;
+const selectNetworkProfile = runtime => runtime.networkProfile;
 
 export const NativeSvgaPlayer = Platform.OS === 'android'
   ? requireNativeComponent('SvgaPlayerView')
@@ -40,6 +44,8 @@ const GiftMedia = ({
   onLoad,
   onError,
 }) => {
+  const profile = useAdaptiveSelector(selectProfile);
+  const networkProfile = useAdaptiveSelector(selectNetworkProfile);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [fallbackFailed, setFallbackFailed] = useState(false);
@@ -65,8 +71,28 @@ const GiftMedia = ({
     return resolveMediaUrl(trimmed);
   }, [source]);
   const type = useMemo(() => inferType(resolvedSource || source, mediaType), [resolvedSource, source, mediaType]);
+  const [effectAllowed, setEffectAllowed] = useState(true);
   const fallbackUri = typeof fallbackSource === 'object' ? fallbackSource?.uri : fallbackSource;
   const usableFallback = Boolean(fallbackUri) && inferType(fallbackUri) !== 'svga' && !fallbackFailed;
+  const reducedEffects = profile !== 'high';
+  const networkConstrained = ['poor', 'veryPoor', 'offline'].includes(networkProfile);
+
+  useEffect(() => {
+    if (type !== 'svga') {
+      setEffectAllowed(true);
+      return undefined;
+    }
+    const release = reserveDecorativeEffect(profile);
+    setEffectAllowed(Boolean(release));
+    return release || undefined;
+  }, [resolvedSource, type, profile]);
+
+  if (type === 'svga' && (!effectAllowed || (networkConstrained && /^https?:/i.test(resolvedSource)))) {
+    if (usableFallback) {
+      return <AssetImage source={fallbackSource} style={style} resizeMode={resizeMode} onLoad={onLoad} />;
+    }
+    return null;
+  }
   const flattenedStyle = StyleSheet.flatten(style) || {};
   const width = flattenedStyle.width || '100%';
   const height = flattenedStyle.height || '100%';
@@ -102,8 +128,8 @@ const GiftMedia = ({
             key={`${resolvedSource}:${attempt}`}
             source={resolvedSource}
             style={styles.svgaNative}
-            loops={repeat ? 0 : 1}
-            autoPlay
+            loops={!reducedEffects && repeat ? 0 : 1}
+            autoPlay={effectAllowed}
             muteBuiltInAudio={muted}
             resizeMode={resizeMode}
             scaleMode={resizeMode === 'contain' ? 'aspectFit' : 'aspectFill'}
@@ -119,8 +145,8 @@ const GiftMedia = ({
         key={`${resolvedSource}:${attempt}`}
         source={resolvedSource}
         style={style}
-        loops={repeat ? 0 : 1}
-        autoPlay
+        loops={!reducedEffects && repeat ? 0 : 1}
+        autoPlay={effectAllowed}
         muteBuiltInAudio={muted}
         scaleMode={resizeMode === 'contain' ? 'aspectFit' : 'aspectFill'}
         onFinish={onFinish}
@@ -150,9 +176,9 @@ const GiftMedia = ({
         source={{ uri: source }}
         style={style}
         resizeMode={resizeMode}
-        repeat={repeat}
+        repeat={!reducedEffects && repeat}
         muted={muted}
-        paused={false}
+        paused={reducedEffects || networkConstrained}
         playInBackground={false}
         playWhenInactive={false}
         ignoreSilentSwitch="ignore"

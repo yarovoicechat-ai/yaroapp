@@ -4,6 +4,10 @@ import { NavigationContext } from '@react-navigation/native';
 import GiftMedia, { NativeSvgaPlayer as NativeSvga } from './GiftMedia';
 import AssetImage from './AssetImage';
 import { resolveMediaUrl } from '../utils/assetUrl';
+import { reserveDecorativeEffect, useAdaptiveSelector } from '../performance/adaptiveRuntime';
+
+const selectProfile = runtime => runtime.profile;
+const selectNetworkProfile = runtime => runtime.networkProfile;
 
 const normalizeUrl = (url) => {
   if (!url) return '';
@@ -48,6 +52,9 @@ function SvgaView({
 }) {
   const [failed, setFailed] = React.useState(false);
   const [attempt, setAttempt] = React.useState(0);
+  const [effectAllowed, setEffectAllowed] = React.useState(true);
+  const profile = useAdaptiveSelector(selectProfile);
+  const networkProfile = useAdaptiveSelector(selectNetworkProfile);
   const navigation = React.useContext(NavigationContext);
   const [isFocused, setIsFocused] = React.useState(() => (navigation?.isFocused ? navigation.isFocused() : true));
 
@@ -68,6 +75,18 @@ function SvgaView({
   const src = normalizeUrl(source);
   const normalizedFallback = normalizeUrl(fallbackImage);
 
+  const isSvga = typeof source !== 'number' && /\.svga(?:[?#]|$)/i.test(src);
+
+  React.useEffect(() => {
+    if (!isSvga || !autoPlay || !isFocused) {
+      setEffectAllowed(true);
+      return undefined;
+    }
+    const release = reserveDecorativeEffect(profile);
+    setEffectAllowed(Boolean(release));
+    return release || undefined;
+  }, [src, isSvga, autoPlay, isFocused, profile]);
+
   React.useEffect(() => {
     setFailed(false);
     setAttempt(0);
@@ -82,7 +101,12 @@ function SvgaView({
     return null;
   }
 
-  const isSvga = /\.svga(?:[?#]|$)/i.test(src);
+  const networkConstrained = ['poor', 'veryPoor', 'offline'].includes(networkProfile);
+  if (isSvga && ((!effectAllowed && autoPlay && isFocused) || (networkConstrained && /^https?:/i.test(src) && !normalizedFallback))) {
+    return normalizedFallback
+      ? <AssetImage source={{ uri: normalizedFallback }} style={style} resizeMode={resizeMode} />
+      : <View style={[{ backgroundColor: 'transparent' }, style]} />;
+  }
 
   if (isSvga && NativeSvga) {
     return (
@@ -97,8 +121,8 @@ function SvgaView({
         <NativeSvga
           key={`${src}:${attempt}`}
           source={src}
-          loops={loops}
-          autoPlay={autoPlay && isFocused}
+          loops={profile === 'high' ? loops : (loops === 0 ? 1 : Math.min(loops, 1))}
+          autoPlay={autoPlay && isFocused && effectAllowed && networkProfile !== 'offline'}
           scaleMode={scaleMode || (resizeMode === 'cover' ? 'aspectFill' : resizeMode === 'stretch' ? 'fill' : 'aspectFit')}
           resizeMode={resizeMode}
           muteBuiltInAudio={muteBuiltInAudio}

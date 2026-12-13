@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useContext, useMemo } from 'react';
+import React, { useState, useCallback, useContext, useMemo, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -27,6 +27,23 @@ import CountryPickerModal from '../../components/party/CountryPickerModal';
 import { countries } from '../../constants/countries';
 import { AuthContext } from '../../context/AuthProvider';
 import RoomLockModal from '../../components/room/RoomLockModal';
+import { readLocalReadCache, writeLocalReadCache } from '../../utils/localReadCache';
+import { getAdaptiveRuntimeState, useAdaptiveSelector } from '../../performance/adaptiveRuntime';
+
+const selectNetworkProfile = runtime => runtime.networkProfile;
+const removeSensitiveCacheFields = value => {
+  if (Array.isArray(value)) return value.map(removeSensitiveCacheFields);
+  if (!value || typeof value !== 'object') return value;
+  const privateKeys = new Set([
+    'pin', 'password', 'token', 'accessToken', 'refreshToken', 'coins', 'diamonds', 'beans',
+    'walletBalance', 'sellerCoins', 'withdrawableBeans', 'transactions', 'paymentDetails',
+    'phone', 'phoneNumber', 'email', 'deviceId', 'privateData',
+  ]);
+  return Object.entries(value).reduce((safe, [key, item]) => {
+    if (!privateKeys.has(key)) safe[key] = removeSensitiveCacheFields(item);
+    return safe;
+  }, {});
+};
 
 const POPULAR_COUNTRY_CHIPS = [
   { id: 'all', name: '', label: 'All', flag: '🔥' },
@@ -50,6 +67,7 @@ export default function LiveListScreen({ navigation }) {
   const [countrySearch, setCountrySearch] = useState('');
   const [rooms, setRooms] = useState([]);
   const [banners, setBanners] = useState([]);
+  const [hasLoadedRooms, setHasLoadedRooms] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -57,6 +75,10 @@ export default function LiveListScreen({ navigation }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [selectedLockedRoom, setSelectedLockedRoom] = useState(null);
   const [lockModalVisible, setLockModalVisible] = useState(false);
+  const roomsRef = useRef([]);
+  const warmedRoomCacheRef = useRef(new Set());
+  const networkProfile = useAdaptiveSelector(selectNetworkProfile);
+  useEffect(() => { roomsRef.current = rooms; }, [rooms]);
 
   const handleRoomPress = useCallback((room) => {
     const isHost = String(room.host?._id || room.host?.userId || room.host) === String(user?._id || user?.userId || user?.id);
@@ -83,17 +105,42 @@ export default function LiveListScreen({ navigation }) {
     });
   }, [navigation, selectedLockedRoom]);
   const fetchRooms = useCallback(async () => {
+    const cacheKey = `live-rooms:${selectedCountry || 'all'}`;
+    if (!warmedRoomCacheRef.current.has(cacheKey)) {
+      warmedRoomCacheRef.current.add(cacheKey);
+      const cached = await readLocalReadCache(cacheKey);
+      if (cached?.value) {
+        const cachedRooms = Array.isArray(cached.value) ? cached.value : [];
+        roomsRef.current = cachedRooms;
+        setRooms(cachedRooms);
+        setLoading(false);
+      }
+      if (!cached?.value) setHasLoadedRooms(true);
+    }
+    if (getAdaptiveRuntimeState().networkProfile === 'offline') {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       const params = {};
       if (selectedCountry) params.country = selectedCountry;
       const res = await apiUtil.get('/live/rooms', { params });
-      setRooms(res.data.data || []);
+      const nextRooms = Array.isArray(res.data?.data) ? res.data.data : [];
+      roomsRef.current = nextRooms;
+      setRooms(nextRooms);
+      setHasLoadedRooms(true);
+      const publicCache = nextRooms
+        .filter(room => room && room.isPrivate !== true)
+        .slice(0, 100)
+        .map(removeSensitiveCacheFields);
+      void writeLocalReadCache(cacheKey, publicCache, { ttlMs: 2 * 60 * 1000 });
       setError('');
     } catch (e) {
-      setError(
-        e.response?.data?.message ||
-          'Unable to load live rooms. Pull down to retry.',
-      );
+      setHasLoadedRooms(true);
+      if (roomsRef.current.length === 0) {
+        setError(e.response?.data?.message || 'Unable to load live rooms. Pull down to retry.');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -118,9 +165,11 @@ export default function LiveListScreen({ navigation }) {
           })
           .catch(() => {});
       }
-      const timer = setInterval(fetchRooms, 15000);
-      return () => clearInterval(timer);
-    }, [fetchRooms]),
+      const timer = networkProfile === 'offline'
+        ? null
+        : setInterval(fetchRooms, ['poor', 'veryPoor'].includes(networkProfile) ? 60000 : 15000);
+      return () => { if (timer) clearInterval(timer); };
+    }, [fetchRooms, networkProfile]),
   );
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -250,7 +299,7 @@ export default function LiveListScreen({ navigation }) {
           })}
         </ScrollView>
       </View>
-      {loading ? (
+      {loading && !hasLoadedRooms ? (
         <ActivityIndicator style={{ marginTop: 60 }} color="#E11D48" />
       ) : (
         <FlatList

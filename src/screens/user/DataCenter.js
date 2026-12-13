@@ -22,14 +22,6 @@ import { formatCompactBalance } from '../../utils/numberUtil';
 
 const { width } = Dimensions.get('window');
 
-const formatDuration = (seconds = 0) => {
-  const value = Math.max(0, Number(seconds) || 0);
-  const hours = Math.floor(value / 3600);
-  const minutes = Math.floor((value % 3600) / 60);
-  const remainingSeconds = value % 60;
-  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m ${remainingSeconds}s`;
-};
-
 export default function DataCenter() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
@@ -39,8 +31,6 @@ export default function DataCenter() {
 
   const [liveAgency, setLiveAgency] = useState(null);
   const [roomSessions, setRoomSessions] = useState([]);
-  const [voiceCalls, setVoiceCalls] = useState([]);
-  const [videoCalls, setVideoCalls] = useState([]);
   const [receivedGifts, setReceivedGifts] = useState([]);
   const [activityLoading, setActivityLoading] = useState(true);
 
@@ -72,14 +62,10 @@ export default function DataCenter() {
           ? giftResult.value.data?.data?.transactions || []
           : [];
         if (isMounted) {
-          setVoiceCalls([]);
-          setVideoCalls([]);
           setReceivedGifts(Array.isArray(giftRows) ? giftRows : []);
         }
       } catch (error) {
         if (isMounted) {
-          setVoiceCalls([]);
-          setVideoCalls([]);
           setReceivedGifts([]);
         }
         console.log('Failed to fetch host activity:', error?.message || error);
@@ -93,20 +79,16 @@ export default function DataCenter() {
 
   // Agency info
   const agencyName = liveAgency?.agencyName || liveAgency?.name || user?.agencyName || user?.agency?.name || 'Not linked';
-  const agencyNumber = liveAgency?.agencyCode || liveAgency?.code || user?.agencyCode || user?.agencyId || user?.agency?.code || '—';
-  const agencyContact = liveAgency?.agencyNumber || liveAgency?.phoneNumber || liveAgency?.mobileNumber || user?.agencyPhone || '—';
-  const agencyLeader = liveAgency?.agencyLeader || liveAgency?.leaderName || user?.agencyLeader || '—';
-  const hostId = user?.userId || user?._id || '—';
+  const agencyNumber = liveAgency?.agencyCode || liveAgency?.code || user?.agencyCode || user?.agencyId || user?.agency?.code || 'â€”';
+  const agencyContact = liveAgency?.agencyNumber || liveAgency?.phoneNumber || liveAgency?.mobileNumber || user?.agencyPhone || 'â€”';
+  const agencyLeader = liveAgency?.agencyLeader || liveAgency?.leaderName || user?.agencyLeader || 'â€”';
+  const hostId = user?.userId || user?._id || 'â€”';
 
-  // Show only hosting types and totals reported by the backend.
+  // Show room hosting only; private calls are no longer supported.
   const availableTabs = useMemo(() => {
     const tabs = [];
     const rawTypes = liveAgency?.hostingTypes || user?.hostingTypes || user?.hostTypes || [];
     const userTypes = Array.isArray(rawTypes) ? rawTypes : [];
-    const hasVoice = liveAgency?.canVoiceCall === true || user?.canVoiceCall === true ||
-      userTypes.includes('voice') || userTypes.includes('voice_call');
-    const hasVideo = liveAgency?.canVideoCall === true || user?.canVideoCall === true ||
-      userTypes.includes('video') || userTypes.includes('video_call');
     const hasRoom = liveAgency?.canRoomHost === true || user?.canRoomHost === true ||
       userTypes.includes('room') || userTypes.includes('room_hosting');
 
@@ -125,10 +107,6 @@ export default function DataCenter() {
   const totalRoomMinutes = roomSessions.reduce((sum, session) => sum + Number(session.durationMinutes || 0), 0);
   const totalRoomBeans = roomGiftTransactions.reduce((sum, gift) => sum + Number(gift.hostEarning || gift.totalDiamonds || 0), 0);
   const totalRoomGifts = roomGiftTransactions.reduce((sum, gift) => sum + Number(gift.quantity || 1), 0);
-  const totalVoiceBeans = voiceCalls.reduce((sum, call) => sum + Number(call.beansEarned || 0), 0);
-  const totalVideoBeans = videoCalls.reduce((sum, call) => sum + Number(call.beansEarned || 0), 0);
-  const totalVoiceSeconds = voiceCalls.reduce((sum, call) => sum + Number(call.durationSeconds || 0), 0);
-  const totalVideoSeconds = videoCalls.reduce((sum, call) => sum + Number(call.durationSeconds || 0), 0);
 
   return (
     <View style={styles.container}>
@@ -270,7 +248,7 @@ export default function DataCenter() {
                   colors={['#ECFDF5', '#D1FAE5']}
                   style={styles.overviewCardInner}
                 >
-                  <Text style={{ fontSize: 20 }}>🫘</Text>
+                  <Text style={{ fontSize: 20 }}>ðŸ«˜</Text>
                   <Text style={styles.overviewVal}>{formatCompactBalance(totalRoomBeans)}</Text>
                   <Text style={styles.overviewLabel}>Beans Collected</Text>
                 </LinearGradient>
@@ -312,7 +290,7 @@ export default function DataCenter() {
 
                 <View style={styles.sessionTimeDetailsRow}>
                   <Text style={styles.sessionTimeLabel}>
-                    Started: <Text style={styles.sessionTimeBold}>{session.startTime}</Text> • Ended: <Text style={styles.sessionTimeBold}>{session.endTime}</Text>
+                    Started: <Text style={styles.sessionTimeBold}>{session.startTime}</Text> â€¢ Ended: <Text style={styles.sessionTimeBold}>{session.endTime}</Text>
                   </Text>
                 </View>
 
@@ -331,7 +309,7 @@ export default function DataCenter() {
                   <View style={styles.sessionStatItem}>
                     <Text style={styles.sessionStatLabel}>Beans Earned</Text>
                     <View style={styles.sessionStatValRow}>
-                      <Text style={{ fontSize: 13, marginRight: 2 }}>🫘</Text>
+                      <Text style={{ fontSize: 13, marginRight: 2 }}>ðŸ«˜</Text>
                       <Text style={styles.sessionStatValGreen}>+{formatCompactBalance(session.beansReceived)}</Text>
                     </View>
                   </View>
@@ -345,142 +323,6 @@ export default function DataCenter() {
                       <Text style={styles.sessionStatValBlue}>{session.peakListeners}</Text>
                     </View>
                   </View>
-                </View>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {/* ===================== TAB 2: VOICE CALL HOSTING ===================== */}
-        {activeTab === 'voice' && (
-          <View>
-            {/* Overview Summary */}
-            <View style={styles.overviewGrid}>
-              <View style={styles.overviewCard}>
-                <LinearGradient
-                  colors={['#EEF2FF', '#E0E7FF']}
-                  style={styles.overviewCardInner}
-                >
-                  <MaterialIcons name="phone-in-talk" size={22} color="#4F46E5" />
-                  <Text style={styles.overviewVal}>{formatDuration(totalVoiceSeconds)}</Text>
-                  <Text style={styles.overviewLabel}>Talk Time</Text>
-                </LinearGradient>
-              </View>
-
-              <View style={styles.overviewCard}>
-                <LinearGradient
-                  colors={['#FEF3C7', '#FDE68A']}
-                  style={styles.overviewCardInner}
-                >
-                  <Icon name="call" size={20} color="#D97706" />
-                  <Text style={styles.overviewVal}>{voiceCalls.length}</Text>
-                  <Text style={styles.overviewLabel}>Total Calls</Text>
-                </LinearGradient>
-              </View>
-
-              <View style={styles.overviewCard}>
-                <LinearGradient
-                  colors={['#ECFDF5', '#D1FAE5']}
-                  style={styles.overviewCardInner}
-                >
-                  <Text style={{ fontSize: 20 }}>🫘</Text>
-                  <Text style={styles.overviewVal}>{formatCompactBalance(totalVoiceBeans)}</Text>
-                  <Text style={styles.overviewLabel}>Beans Earned</Text>
-                </LinearGradient>
-              </View>
-            </View>
-
-            {/* Voice Call History Heading */}
-            <View style={styles.sectionHeaderRow}>
-              <View style={styles.sectionTitleWithIcon}>
-                <Icon name="call" size={18} color="#0F172A" />
-                <Text style={styles.sectionTitle}>1-on-1 Voice Call Records</Text>
-              </View>
-              <Text style={styles.sectionSubtitleBadge}>Recorded transactions</Text>
-            </View>
-
-            {voiceCalls.length === 0 ? (
-              <Text style={styles.sectionSubtitleBadge}>No voice call records found.</Text>
-            ) : voiceCalls.map((call) => (
-              <View key={call.id} style={styles.callRecordCard}>
-                <View style={styles.callRecordAvatarBox}>
-                  <Icon name="person" size={22} color="#6366F1" />
-                </View>
-                <View style={styles.callRecordInfo}>
-                  <Text style={styles.callCallerName}>{call.callerName}</Text>
-                  <Text style={styles.callDateText}>{call.date} • {call.duration}</Text>
-                </View>
-                <View style={styles.callEarningsBox}>
-                  <Text style={styles.callBeansText}>+{formatCompactBalance(call.beansEarned)} 🫘</Text>
-                  <Text style={styles.callGiftsText}>Gift earnings: {formatCompactBalance(call.giftsReceived || 0)}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {/* ===================== TAB 3: VIDEO CALL HOSTING ===================== */}
-        {activeTab === 'video' && (
-          <View>
-            {/* Overview Summary */}
-            <View style={styles.overviewGrid}>
-              <View style={styles.overviewCard}>
-                <LinearGradient
-                  colors={['#EEF2FF', '#E0E7FF']}
-                  style={styles.overviewCardInner}
-                >
-                  <MaterialIcons name="videocam" size={22} color="#4F46E5" />
-                  <Text style={styles.overviewVal}>{formatDuration(totalVideoSeconds)}</Text>
-                  <Text style={styles.overviewLabel}>Video Talk Time</Text>
-                </LinearGradient>
-              </View>
-
-              <View style={styles.overviewCard}>
-                <LinearGradient
-                  colors={['#FEF3C7', '#FDE68A']}
-                  style={styles.overviewCardInner}
-                >
-                  <MaterialIcons name="video-call" size={22} color="#D97706" />
-                  <Text style={styles.overviewVal}>{videoCalls.length}</Text>
-                  <Text style={styles.overviewLabel}>Video Calls</Text>
-                </LinearGradient>
-              </View>
-
-              <View style={styles.overviewCard}>
-                <LinearGradient
-                  colors={['#ECFDF5', '#D1FAE5']}
-                  style={styles.overviewCardInner}
-                >
-                  <Text style={{ fontSize: 20 }}>🫘</Text>
-                  <Text style={styles.overviewVal}>{formatCompactBalance(totalVideoBeans)}</Text>
-                  <Text style={styles.overviewLabel}>Beans Earned</Text>
-                </LinearGradient>
-              </View>
-            </View>
-
-            {/* Video Call History Heading */}
-            <View style={styles.sectionHeaderRow}>
-              <View style={styles.sectionTitleWithIcon}>
-                <Icon name="videocam" size={18} color="#0F172A" />
-                <Text style={styles.sectionTitle}>1-on-1 Video Call Records</Text>
-              </View>
-              <Text style={styles.sectionSubtitleBadge}>Recorded transactions</Text>
-            </View>
-
-            {videoCalls.length === 0 ? (
-              <Text style={styles.sectionSubtitleBadge}>No video call records found.</Text>
-            ) : videoCalls.map((call) => (
-              <View key={call.id} style={styles.callRecordCard}>
-                <View style={[styles.callRecordAvatarBox, { backgroundColor: '#FDF2F8' }]}>
-                  <Icon name="videocam" size={22} color="#EC4899" />
-                </View>
-                <View style={styles.callRecordInfo}>
-                  <Text style={styles.callCallerName}>{call.callerName}</Text>
-                  <Text style={styles.callDateText}>{call.date} • {call.duration}</Text>
-                </View>
-                <View style={styles.callEarningsBox}>
-                  <Text style={styles.callBeansText}>+{formatCompactBalance(call.beansEarned)} 🫘</Text>
-                  <Text style={styles.callGiftsText}>Gift earnings: {formatCompactBalance(call.giftsReceived || 0)}</Text>
                 </View>
               </View>
             ))}

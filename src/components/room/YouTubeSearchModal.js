@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
@@ -30,8 +30,12 @@ export default function YouTubeSearchModal({
   const [videos, setVideos] = useState([]);
   const [nextPageToken, setNextPageToken] = useState(null);
   const [error, setError] = useState('');
+  const searchControllerRef = useRef(null);
 
   const fetchVideos = useCallback(async (query = '', pageToken = '', isAppend = false) => {
+    searchControllerRef.current?.abort();
+    const controller = new AbortController();
+    searchControllerRef.current = controller;
     if (isAppend) {
       setLoadingMore(true);
     } else {
@@ -43,15 +47,18 @@ export default function YouTubeSearchModal({
       const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
       let res;
       try {
-        res = await apiUtil.get(`/voice-club/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`);
+        res = await apiUtil.get(`/voice-club/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`, { signal: controller.signal });
       } catch (firstErr) {
+        if (controller.signal.aborted) return;
         try {
-          res = await apiUtil.get(`/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`);
+          res = await apiUtil.get(`/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`, { signal: controller.signal });
         } catch (secondErr) {
+          if (controller.signal.aborted) return;
           // Public unauthenticated fallback if auth token is invalid or expired
-          res = await apiPublic.get(`/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`);
+          res = await apiPublic.get(`/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`, { signal: controller.signal });
         }
       }
+      if (controller.signal.aborted) return;
 
       const list = res?.data?.data?.items || res?.data?.items || [];
       const items = Array.isArray(list) ? list : [];
@@ -71,9 +78,11 @@ export default function YouTubeSearchModal({
         }
       }
     } catch (err) {
+      if (controller.signal.aborted || err?.code === 'ERR_CANCELED') return;
       if (err?.response?.status === 401) {
         try {
-          const publicRes = await apiPublic.get(`/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`);
+          const publicRes = await apiPublic.get(`/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`, { signal: controller.signal });
+          if (controller.signal.aborted) return;
           const pList = publicRes?.data?.data?.items || publicRes?.data?.items || [];
           setVideos(Array.isArray(pList) ? pList : []);
           setNextPageToken(publicRes?.data?.data?.nextPageToken || publicRes?.data?.nextPageToken || null);
@@ -90,8 +99,11 @@ export default function YouTubeSearchModal({
         setError(err?.response?.data?.message || 'Unable to load YouTube videos. Tap Retry to try again.');
       }
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      if (searchControllerRef.current === controller) {
+        searchControllerRef.current = null;
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   }, []);
 
@@ -103,7 +115,16 @@ export default function YouTubeSearchModal({
   useEffect(() => {
     if (visible) {
       fetchVideos(searchQuery);
+    } else {
+      const controller = searchControllerRef.current;
+      searchControllerRef.current = null;
+      controller?.abort();
     }
+    return () => {
+      const controller = searchControllerRef.current;
+      searchControllerRef.current = null;
+      controller?.abort();
+    };
   }, [visible, fetchVideos]);
 
   const handleCategoryPress = (cat) => {

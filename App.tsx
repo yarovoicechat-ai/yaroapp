@@ -11,6 +11,8 @@ import { navigationRef } from "./src/utils/navigationRef";
 import { NativeModules, StatusBar, StyleSheet, View } from "react-native";
 import FloatingVoiceRoomWidget from "./src/components/FloatingVoiceRoomWidget";
 import BanModal from "./src/components/BanModal";
+import AdaptiveConnectionNotice from "./src/components/AdaptiveConnectionNotice";
+import { startAdaptiveRuntime } from "./src/performance/adaptiveRuntime";
 
 const AppTheme = {
   ...DefaultTheme,
@@ -78,11 +80,13 @@ const AppWrapper = () => {
   }, [ui]);
 
   useEffect(() => {
+    const stopRuntime = startAdaptiveRuntime();
     requestUserPermission();
     const unsubscribeNotifications = NotificationListen();
     const unsubscribeDeepLink = setupDeepLinkListener();
 
     return () => {
+      stopRuntime?.();
       if (unsubscribeNotifications && typeof unsubscribeNotifications === 'function') {
         unsubscribeNotifications();
       }
@@ -109,6 +113,7 @@ const AppWrapper = () => {
       </NavigationContainer>
       <FloatingVoiceRoomWidget />
       <BanModal />
+      <AdaptiveConnectionNotice />
     </View>
   );
 };

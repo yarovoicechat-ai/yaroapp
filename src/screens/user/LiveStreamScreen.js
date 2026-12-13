@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -61,14 +61,20 @@ import { resolveGiftVisual } from '../../components/gift/giftMediaUtils';
 import RoomEntryEffectEngine from '../../components/room/RoomEntryEffectEngine';
 import { getEffect } from '../../features/YaroAR/effects/registry/effectRegistry';
 import AgoraVideoView from '../../components/live/AgoraVideoView';
+import { useAdaptiveSelector } from '../../performance/adaptiveRuntime';
+import { getAdaptiveVideoConfig, shouldReduceVideoForQuality } from '../../utils/adaptiveVideoConfig';
 
 const { width, height } = Dimensions.get('window');
+const selectPerformanceProfile = runtime => runtime.profile;
 const guestUserId = guest => String(
   guest?.user?._id || guest?.user?.id || guest?.user?.userId ||
   (typeof guest?.user === 'string' ? guest.user : '') || guest?.id || guest?.userId || '',
 );
 
 export default function LiveStreamScreen({ navigation, route }) {
+  const performanceProfile = useAdaptiveSelector(selectPerformanceProfile);
+  const performanceProfileRef = useRef(performanceProfile);
+  performanceProfileRef.current = performanceProfile;
   const ar = useARSession();
   useARLifecycle();
   const [arPanelTab, setArPanelTab] = useState(null);
@@ -270,6 +276,9 @@ export default function LiveStreamScreen({ navigation, route }) {
 
   const engineRef = useRef(null);
   const rtcRef = useRef(route.params?.rtc || null);
+  const videoNetworkLimitedRef = useRef(false);
+  const videoQualityRecoverySamplesRef = useRef(0);
+  const videoEncoderModeRef = useRef('normal');
   const closing = useRef(false);
   const captureStarted = useRef(false);
   const guestCamera = useRef(true);
@@ -279,6 +288,23 @@ export default function LiveStreamScreen({ navigation, route }) {
   roomRef.current = room;
   const giftSendingRef = useRef(false);
   const seenGifts = useRef(new Set());
+
+  const applyAdaptiveLiveVideoMode = useCallback(() => {
+    const engine = engineRef.current;
+    const rtc = rtcRef.current;
+    if (!engine || !(rtc?.isHost || rtc?.isCoHost)) return;
+    const mode = videoNetworkLimitedRef.current || performanceProfileRef.current !== 'high' ? 'reduced' : 'normal';
+    if (videoEncoderModeRef.current === mode) return;
+    try {
+      const result = engine.setVideoEncoderConfiguration(getAdaptiveVideoConfig(mode));
+      if (typeof result === 'number' && result < 0) return;
+      videoEncoderModeRef.current = mode;
+    } catch (error) {
+      console.warn('[LiveStream] Could not adapt encoder profile:', error?.message || error);
+    }
+  }, []);
+
+  useEffect(() => { applyAdaptiveLiveVideoMode(); }, [applyAdaptiveLiveVideoMode, performanceProfile]);
   useEffect(() => {
     seenGifts.current.clear();
     giftQueue.clearQueue();

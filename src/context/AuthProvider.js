@@ -16,8 +16,18 @@ import { syncFCMToken, requestUserPermission } from '../utils/NotificationManage
 import { AUTH_SESSION_EXPIRED_EVENT, clearAuthSession } from '../utils/authSession';
 import { mergeCanonicalUser } from '../utils/cosmeticResolver';
 import { gameSessionManager } from '../components/game/GameSessionManager';
+import { getAdaptiveRuntimeState } from '../performance/adaptiveRuntime';
 
 export const AuthContext = createContext();
+const PROFILE_CACHE_VERSION = 2;
+const PROFILE_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const omitPrivateCachedFields = (profile) => {
+  const {
+    storeInventory, transactions, coins, diamonds, beans, sellerCoins, walletBalance,
+    withdrawableBeans, accessToken, refreshToken, password, ...safeProfile
+  } = profile || {};
+  return safeProfile;
+};
 
 const getItemId = (item) =>
   item?.catalogItem?._id ||
@@ -64,13 +74,18 @@ export const AuthProvider = ({ children }) => {
     if (cachePersistTimerRef.current) clearTimeout(cachePersistTimerRef.current);
     cachePersistTimerRef.current = setTimeout(() => {
       cachePersistTimerRef.current = null;
-      // Avoid serializing huge storeInventory / transaction arrays on every balance or cosmetic tick.
-      const { storeInventory, transactions, ...lightweight } = profile;
-      AsyncStorage.setItem('cachedUser', JSON.stringify(lightweight)).catch(() => undefined);
+      // Cache only a bounded, non-sensitive profile snapshot. Wallet values remain server-authoritative.
+      const cache = {
+        cacheVersion: PROFILE_CACHE_VERSION,
+        cachedAt: Date.now(),
+        profile: omitPrivateCachedFields(profile),
+      };
+      AsyncStorage.setItem('cachedUser', JSON.stringify(cache)).catch(() => undefined);
     }, 350);
   }, []);
   const syncEquippedState = useCallback((profile) => {
     // Warm only the equipped previews; never download the entire store at login.
+    if (getAdaptiveRuntimeState().networkProfile !== 'good') return;
     const assets = [profile?.equippedFrameAsset, profile?.equippedChatBubbleAsset,
       profile?.equippedEntryAsset, profile?.equippedTagAsset];
     for (const asset of assets) {
@@ -274,12 +289,19 @@ export const AuthProvider = ({ children }) => {
 
       if (stored.cachedUser) {
         try {
-          const cached = JSON.parse(stored.cachedUser);
-          userRef.current = cached;
-          setUser(cached);
-          syncEquippedState(cached);
-          setLoading(false);
-          if (cached.userId === 888888) return;
+          const record = JSON.parse(stored.cachedUser);
+          const isVersioned = record?.cacheVersion === PROFILE_CACHE_VERSION && record?.profile;
+          const cachedAt = Number(record?.cachedAt) || 0;
+          if (isVersioned && cachedAt > 0 && Date.now() - cachedAt <= PROFILE_CACHE_MAX_AGE_MS) {
+            const cached = omitPrivateCachedFields(record.profile);
+            userRef.current = cached;
+            setUser(cached);
+            syncEquippedState(cached);
+            setLoading(false);
+            if (cached.userId === 888888) return;
+          } else {
+            await AsyncStorage.removeItem('cachedUser');
+          }
         } catch (_) {
           await AsyncStorage.removeItem('cachedUser');
         }

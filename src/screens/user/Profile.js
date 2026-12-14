@@ -27,6 +27,7 @@ import AvatarWithFrame from '../../components/AvatarWithFrame';
 import IdentityDisplayId from '../../components/identity/IdentityDisplayId';
 import SvgaView from '../../components/SvgaView';
 import { formatCompactBalance } from '../../utils/numberUtil';
+import { RelationshipJointCards } from '../../components/relationship/relationshipConfig';
 
 const { width } = Dimensions.get('window');
 
@@ -508,6 +509,14 @@ export default function ProfileScreen() {
                 <Text style={styles.levelCardSub}>Charm progression</Text>
               </LinearGradient>
             </View>
+
+            {/* CP, Best Friend & Brother/Sister Joint Cards (Auto-hides when disabled in Management Panel) */}
+            <RelationshipJointCards
+              userId={user?._id || user?.userId}
+              selfUser={user}
+              showEmptyCta={true}
+              onPressCard={() => navigation.navigate('CpSpace')}
+            />
 
             {/* Family Guild / Club Card */}
             {(user?.family || user?.isFamilyGloballyEnabled !== false) && (

@@ -31,6 +31,7 @@ import { getUserAvatar } from '../../utils/avatarUtil';
 import AvatarWithFrame from '../../components/AvatarWithFrame';
 import { buildProfileShare } from '../../utils/shareLinks';
 import UniversalShareModal from '../../components/share/UniversalShareModal';
+import { RelationshipJointCards } from '../../components/relationship/relationshipConfig';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_PADDING = 12;
@@ -713,6 +714,14 @@ export default function UserProfileScreen() {
               </TouchableOpacity>
             </View>
           )}
+
+          {/* CP, Best Friend & Brother/Sister Joint Cards (Auto-hides when disabled in Management Panel) */}
+          <RelationshipJointCards
+            userId={targetUser?._id || targetUser?.id || targetUser?.userId}
+            selfUser={targetUser}
+            darkTheme={true}
+            onPressCard={() => navigation.navigate('CpSpace')}
+          />
 
           {/* Card 3: CP (Hidden if user has no CP or if CP is disabled) */}
           {Boolean(targetUser.showCp && targetUser.cpPartner) && (

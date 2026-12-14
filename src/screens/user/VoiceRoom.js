@@ -1564,6 +1564,45 @@ export default function VoiceRoomScreen() {
     };
   }, [currentRoomId, room?.id, room?.roomId]);
   const [gamesModalVisible, setGamesModalVisible] = useState(false);
+  const [roomBonds, setRoomBonds] = useState([]);
+
+  const seatedUserIdsKey = useMemo(() => {
+    const ids = (Array.isArray(seats) ? seats : [])
+      .map((s) => s?.user?._id || s?.user?.id || s?.user?.userId)
+      .filter(Boolean)
+      .map(String);
+    return Array.from(new Set(ids)).sort().join(',');
+  }, [seats]);
+
+  useEffect(() => {
+    let alive = true;
+    if (!seatedUserIdsKey || !seatedUserIdsKey.includes(',')) {
+      setRoomBonds([]);
+      return undefined;
+    }
+    const fetchRoomBonds = () => {
+      apiUtil
+        .get(`/couple/room-bonds?userIds=${encodeURIComponent(seatedUserIdsKey)}`, { suppressGlobalError: true })
+        .then((res) => {
+          if (!alive) return;
+          const payload = res?.data?.data || res?.data || {};
+          if (payload.isCpEnabled === false) {
+            setRoomBonds([]);
+          } else {
+            setRoomBonds(Array.isArray(payload.bonds) ? payload.bonds : []);
+          }
+        })
+        .catch(() => {});
+    };
+    fetchRoomBonds();
+    const sock = getSocket();
+    const handleBondUpdated = () => fetchRoomBonds();
+    if (sock) sock.on('relationship:updated', handleBondUpdated);
+    return () => {
+      alive = false;
+      if (sock) sock.off('relationship:updated', handleBondUpdated);
+    };
+  }, [seatedUserIdsKey]);
   const [activeGame, setActiveGame] = useState(null);
   const [isGameMinimized, setIsGameMinimized] = useState(false);
   const [isGameFullscreen, setIsGameFullscreen] = useState(false);
@@ -2760,6 +2799,7 @@ export default function VoiceRoomScreen() {
         handleSeatPress={handleSeatPress}
         registerGiftAvatarPosition={registerGiftAvatarPosition}
         activeSeatReactions={seatReactions}
+        roomBonds={roomBonds}
         styles={styles}
       />
 

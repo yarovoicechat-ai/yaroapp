@@ -117,9 +117,35 @@ const QUICK_CATEGORIES = [
   { key: 'room', label: 'Room', image: PARTY_CAT_ROOM },
 ];
 
+export const getRoomTypeBadgeMeta = (room) => {
+  const rawType = String(room?.roomType || '').trim().toLowerCase();
+  const rawCat = String(room?.category || '').trim().toLowerCase();
+  if (rawType === 'video' || /video/.test(rawCat)) {
+    return { key: 'video', label: '🎬 Video', bgColor: 'rgba(220, 38, 38, 0.90)' };
+  }
+  if (rawType === 'pk' || /\bpk\b/.test(rawCat) || room?.isPkActive) {
+    return { key: 'pk', label: '⚔️ PK', bgColor: 'rgba(234, 88, 12, 0.90)' };
+  }
+  if (rawType === 'music' || /music/.test(rawCat)) {
+    return { key: 'music', label: '🎵 Music', bgColor: 'rgba(219, 39, 119, 0.85)' };
+  }
+  if (rawType === 'dating' || /dating/.test(rawCat)) {
+    return { key: 'dating', label: '💖 Dating', bgColor: 'rgba(225, 29, 72, 0.85)' };
+  }
+  if (rawType === 'gaming' || /gaming/.test(rawCat)) {
+    return { key: 'gaming', label: '🎮 Gaming', bgColor: 'rgba(79, 70, 229, 0.85)' };
+  }
+  if (rawType === 'chill' || /chill/.test(rawCat)) {
+    return { key: 'chill', label: '☕ Chill', bgColor: 'rgba(2, 132, 199, 0.85)' };
+  }
+  return { key: 'chat', label: '💬 Chat', bgColor: 'rgba(109, 40, 217, 0.82)' };
+};
+
 const MINE_ROOM_CATEGORIES = [
   { tag: 'Chat 💬', title: 'Chat', subtitle: 'Hangout & voice chat', icon: 'chatbubbles', colors: ['#8B5CF6', '#6D28D9'] },
   { tag: 'Music 🎵', title: 'Music', subtitle: 'Singing, DJ & songs', icon: 'musical-notes', colors: ['#EC4899', '#BE185D'] },
+  { tag: 'PK ⚔️', title: 'PK', subtitle: 'Host battles & PK wars', icon: 'flash', colors: ['#EA580C', '#DC2626'] },
+  { tag: 'Video 🎬', title: 'Video', subtitle: 'Watch YouTube & videos together', icon: 'videocam', colors: ['#DC2626', '#9333EA'], requiresVideoAccess: true },
   { tag: 'Dating 💖', title: 'Dating', subtitle: 'Meet friends & match', icon: 'heart', colors: ['#F43F5E', '#E11D48'] },
   { tag: 'Gaming 🎮', title: 'Gaming', subtitle: 'Games & room fun', icon: 'game-controller', colors: ['#6366F1', '#4338CA'] },
   { tag: 'Chill ☕', title: 'Chill', subtitle: 'Late night vibe & relax', icon: 'cafe', colors: ['#0EA5E9', '#0369A1'] },
@@ -128,10 +154,10 @@ const MINE_ROOM_CATEGORIES = [
 const SUB_FILTER_CHIPS = [
   { id: 'all', label: 'All', emoji: '' },
   { id: 'official', label: 'Official', emoji: '👑' },
-  { id: 'hot', label: 'Hot', emoji: '🔥' },
+  { id: 'pk', label: 'PK', emoji: '⚔️' },
+  { id: 'video', label: 'Video', emoji: '🎬' },
   { id: 'recent', label: 'Recent', emoji: '🕒' },
   { id: 'favourites', label: 'Favourites', emoji: '🩷' },
-  { id: 'protected', label: 'Protected', emoji: '🛡️' },
 ];
 
 // A room can be reached with an old user-ID alias as well as its canonical
@@ -198,6 +224,41 @@ export default function PartyScreen() {
 
   const [activeTab, setActiveTab] = useState('Explore');
   const [selectedCountry, setSelectedCountry] = useState('');
+  const [hasProfileVideoAccess, setHasProfileVideoAccess] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    apiUtil.get('/user/profile').then((res) => {
+      if (!alive) return;
+      const p = res?.data?.data || res?.data?.user || res?.data;
+      if (p && (p.hasVideoAccess || p.canWatchTogether || p.isGlobalRoomManager || p.officialPowers?.isFullPower || p.officialPowers?.hasVideoAccess || p.officialPowers?.canWatchTogether)) {
+        setHasProfileVideoAccess(true);
+      }
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  const canCreateVideoRoom = useMemo(() => {
+    const roleStr = String(user?.role || '').toLowerCase();
+    return Boolean(
+      hasProfileVideoAccess ||
+      user?.hasVideoAccess ||
+      user?.canWatchTogether ||
+      user?.isGlobalRoomManager ||
+      user?.officialPowers?.isFullPower ||
+      user?.officialPowers?.hasVideoAccess ||
+      user?.officialPowers?.canWatchTogether ||
+      ['owner', 'admin', 'superadmin', 'super_admin', 'operator', 'official'].includes(roleStr)
+    );
+  }, [user, hasProfileVideoAccess]);
+
+  const showLockedVideoAlert = useCallback(() => {
+    AlertService.show(
+      'Video Room Locked 🔒',
+      'Video room type sabhi users ke liye locked hai. Admin Panel se permission on karwane ke baad hi aap Video type room open kar sakte hain.',
+      'warning'
+    );
+  }, []);
   const [subFilter, setSubFilter] = useState('all');
   const [isListMode, setIsListMode] = useState(false);
   const [recentRoomIds, setRecentRoomIds] = useState([]);
@@ -295,8 +356,10 @@ export default function PartyScreen() {
 
     if (subFilter === 'official') {
       list = list.filter((r) => Boolean(r?.isOfficialPinned));
-    } else if (subFilter === 'protected') {
-      list = list.filter((r) => Boolean(r?.isLocked || r?.hasPin || /private\s*\(pin\)/i.test(r?.mode || '')));
+    } else if (subFilter === 'pk') {
+      list = list.filter((r) => getRoomTypeBadgeMeta(r).key === 'pk');
+    } else if (subFilter === 'video') {
+      list = list.filter((r) => getRoomTypeBadgeMeta(r).key === 'video');
     } else if (subFilter === 'favourites' && followingIds.size > 0) {
       const favs = list.filter((r) => followingIds.has(getRoomOwnerKey(r)));
       if (favs.length > 0) list = favs;
@@ -316,11 +379,6 @@ export default function PartyScreen() {
         const ta = new Date(a?.officialPinnedAt || a?.pinnedAt || 0).getTime() || 0;
         const tb = new Date(b?.officialPinnedAt || b?.pinnedAt || 0).getTime() || 0;
         if (ta !== tb) return tb - ta;
-      }
-      if (subFilter === 'hot') {
-        const oa = Number(a?.onlineCount || 0);
-        const ob = Number(b?.onlineCount || 0);
-        if (oa !== ob) return ob - oa;
       }
       if (activeTab === 'New') {
         const ta = new Date(a?.createdAt || a?.updatedAt || 0).getTime() || 0;
@@ -681,13 +739,23 @@ export default function PartyScreen() {
   };
 
   const handleCreateRoom = async () => {
+    if (/video/i.test(String(selectedCategory)) && !canCreateVideoRoom) {
+      showLockedVideoAlert();
+      return;
+    }
     const finalTitle = roomTitleInput.trim() || (user?.name ? `${user.name}'s Party Club 🎶` : 'My Voice Party 🎵');
     const finalAbout = roomAboutInput.trim();
+    const resolvedRoomType = /video/i.test(String(selectedCategory))
+      ? 'video'
+      : /\bpk\b/i.test(String(selectedCategory))
+        ? 'pk'
+        : getRoomTypeBadgeMeta({ category: selectedCategory }).key;
     const config = {
       title: finalTitle,
       about: finalAbout,
       coverImage: selectedCover,
       category: selectedCategory,
+      roomType: resolvedRoomType,
       mode: roomMode,
       seatCount: selectedSeatCount,
     };
@@ -753,6 +821,10 @@ export default function PartyScreen() {
       AlertService.show('Room unavailable', 'Could not identify your account.', 'error');
       return;
     }
+    if (/video/i.test(String(categoryTag)) && !canCreateVideoRoom) {
+      showLockedVideoAlert();
+      return;
+    }
     setOpeningMineCategory(categoryTag);
     let baseConfig = {
       title: user?.name ? `${user.name}'s Party Club 🎶` : 'My Voice Party 🎵',
@@ -777,6 +849,7 @@ export default function PartyScreen() {
           about: baseConfig.about || '',
           coverImage: baseConfig.coverImage,
           category: categoryTag,
+          roomType: /video/i.test(String(categoryTag)) ? 'video' : /\bpk\b/i.test(String(categoryTag)) ? 'pk' : undefined,
           mode: baseConfig.mode || 'Public',
           seatCount: baseConfig.seatCount || 8,
           isLocked: Boolean(baseConfig.isLocked || /private\s*\(pin\)/i.test(baseConfig.mode || '')),
@@ -1102,11 +1175,13 @@ export default function PartyScreen() {
           ? 'Could Not Load Rooms'
           : subFilter === 'official'
             ? 'No Official Pinned Rooms'
-            : subFilter === 'protected'
-              ? 'No Protected Rooms Live'
-              : selectedCountry
-                ? `No Active Rooms in ${selectedCountry}`
-                : 'No Active Voice Rooms'}
+            : subFilter === 'pk'
+              ? 'No PK Rooms Live'
+              : subFilter === 'video'
+                ? 'No Video Rooms Live'
+                : selectedCountry
+                  ? `No Active Rooms in ${selectedCountry}`
+                  : 'No Active Voice Rooms'}
       </Text>
       <Text style={styles.emptyStateSub}>
         {roomsError
@@ -1236,16 +1311,23 @@ export default function PartyScreen() {
               <View style={styles.mineCategoriesGrid}>
                 {MINE_ROOM_CATEGORIES.map((cat) => {
                   const isBusy = openingMineCategory === cat.tag;
+                  const isLockedCat = Boolean(cat.requiresVideoAccess && !canCreateVideoRoom);
                   return (
                     <TouchableOpacity
                       key={cat.tag}
                       activeOpacity={0.85}
                       disabled={Boolean(openingMineCategory)}
-                      onPress={() => handleSelectMineCategory(cat.tag)}
-                      style={styles.mineCategoryItem}
+                      onPress={() => {
+                        if (isLockedCat) {
+                          showLockedVideoAlert();
+                          return;
+                        }
+                        handleSelectMineCategory(cat.tag);
+                      }}
+                      style={[styles.mineCategoryItem, isLockedCat && { opacity: 0.65 }]}
                     >
                       <LinearGradient
-                        colors={cat.colors}
+                        colors={isLockedCat ? ['#64748B', '#475569'] : cat.colors}
                         start={{ x: 0, y: 0 }}
                         end={{ x: 1, y: 1 }}
                         style={styles.mineCategoryIconBox}
@@ -1253,14 +1335,18 @@ export default function PartyScreen() {
                         {isBusy ? (
                           <ActivityIndicator size="small" color="#FFFFFF" />
                         ) : (
-                          <Icon name={cat.icon} size={22} color="#FFFFFF" />
+                          <Icon name={isLockedCat ? 'lock-closed' : cat.icon} size={22} color="#FFFFFF" />
                         )}
                       </LinearGradient>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.mineCategoryName}>{cat.tag}</Text>
-                        <Text style={styles.mineCategoryDesc} numberOfLines={1}>{cat.subtitle}</Text>
+                        <Text style={styles.mineCategoryName}>
+                          {cat.tag} {isLockedCat ? '🔒' : ''}
+                        </Text>
+                        <Text style={styles.mineCategoryDesc} numberOfLines={1}>
+                          {isLockedCat ? 'Locked — Contact Admin Panel to unlock' : cat.subtitle}
+                        </Text>
                       </View>
-                      <Icon name="chevron-forward" size={18} color="#94A3B8" />
+                      <Icon name={isLockedCat ? 'lock-closed' : 'chevron-forward'} size={18} color="#94A3B8" />
                     </TouchableOpacity>
                   );
                 })}
@@ -1360,6 +1446,8 @@ export default function PartyScreen() {
         setRoomMode={setRoomMode}
         seatOptions={ROOM_SEAT_OPTIONS}
         categoryTags={ROOM_CATEGORY_TAGS}
+        canCreateVideoRoom={canCreateVideoRoom}
+        onLockedVideoPress={showLockedVideoAlert}
         onCreateRoom={handleCreateRoom}
         onCoverSelected={(image, source) => AlertService.show(source === 'gallery' ? 'Cover Selected' : 'Photo Captured', source === 'gallery' ? 'Cover image selected from gallery' : 'New cover photo captured', 'success')}
         onCoverError={(error, source) => AlertService.show(source === 'gallery' ? 'Upload Error' : 'Camera Error', error?.message || (source === 'gallery' ? 'Failed to select image' : 'Failed to capture photo'), 'error')}
@@ -1405,6 +1493,7 @@ const resolveRoomFlag = (item) => {
 };
 
 const PartyGridRoomCard = React.memo(function PartyGridRoomCard({ item, width, height, onPress }) {
+  const typeMeta = getRoomTypeBadgeMeta(item);
   return (
     <TouchableOpacity
       activeOpacity={0.88}
@@ -1425,9 +1514,12 @@ const PartyGridRoomCard = React.memo(function PartyGridRoomCard({ item, width, h
         style={StyleSheet.absoluteFillObject}
       />
 
-      {/* Top Left: Online Status Dot */}
-      <View style={styles.onlineDotOverlay}>
-        <View style={styles.greenDotInner} />
+      {/* Top Left: Room Type Pill Badge */}
+      <View style={{ position: 'absolute', top: 7, left: 7, flexDirection: 'row', alignItems: 'center', backgroundColor: typeMeta.bgColor, paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 10 }}>
+        <View style={[styles.greenDotInner, { marginRight: 4 }]} />
+        <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800' }} numberOfLines={1}>
+          {typeMeta.label}
+        </Text>
       </View>
 
       {/* Top Right Official Badge when Official Pinned */}
@@ -1460,6 +1552,7 @@ const PartyGridRoomCard = React.memo(function PartyGridRoomCard({ item, width, h
 
 const PartyListRoomCard = React.memo(function PartyListRoomCard({ item, horizontalPad, coverSize, onPress }) {
   const { onlineNum, displayAvatars, showOverflowCountPill } = getListRoomDisplayAvatars(item);
+  const typeMeta = getRoomTypeBadgeMeta(item);
 
   return (
     <TouchableOpacity
@@ -1490,11 +1583,16 @@ const PartyListRoomCard = React.memo(function PartyListRoomCard({ item, horizont
             </Text>
           </View>
 
-          {item.isOfficialPinned ? (
-            <View style={styles.listOfficialTagPill}>
-              <Text style={styles.listOfficialTagText}>👑 Official</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 }}>
+            <View style={{ backgroundColor: typeMeta.bgColor, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8 }}>
+              <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800' }}>{typeMeta.label}</Text>
             </View>
-          ) : null}
+            {item.isOfficialPinned ? (
+              <View style={styles.listOfficialTagPill}>
+                <Text style={styles.listOfficialTagText}>👑 Official</Text>
+              </View>
+            ) : null}
+          </View>
         </View>
 
         <View style={styles.listCardAvatarsRow}>

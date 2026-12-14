@@ -32,6 +32,8 @@ export default function CreateRoomModal({
   setRoomMode,
   seatOptions,
   categoryTags,
+  canCreateVideoRoom = false,
+  onLockedVideoPress,
   onCreateRoom,
   onCoverSelected,
   onCoverError,
@@ -118,19 +120,31 @@ export default function CreateRoomModal({
               </View>
 
               {/* Room Category Tag */}
-              <Text style={styles.inputFieldLabel}>Room Category Tag</Text>
+              <Text style={styles.inputFieldLabel}>Room Type / Category</Text>
               <View style={styles.chipsRow}>
                 {categoryTags.map((tag) => {
-                  const isSelected = selectedCategory === tag;
+                  const isVideoTag = /video/i.test(String(tag));
+                  const isLockedVideo = isVideoTag && !canCreateVideoRoom;
+                  const isSelected = selectedCategory === tag && !isLockedVideo;
                   return (
                     <TouchableOpacity
                       key={tag}
-                      onPress={() => setSelectedCategory(tag)}
-                      style={[styles.categoryChip, isSelected && styles.categoryChipActive]}
+                      onPress={() => {
+                        if (isLockedVideo) {
+                          onLockedVideoPress?.();
+                          return;
+                        }
+                        setSelectedCategory(tag);
+                      }}
+                      style={[
+                        styles.categoryChip,
+                        isSelected && styles.categoryChipActive,
+                        isLockedVideo && { opacity: 0.65, borderColor: '#CBD5E1' },
+                      ]}
                       activeOpacity={0.75}
                     >
                       <Text style={[styles.categoryChipText, isSelected && styles.categoryChipTextActive]}>
-                        {tag}
+                        {isLockedVideo ? `🔒 ${tag}` : tag}
                       </Text>
                     </TouchableOpacity>
                   );

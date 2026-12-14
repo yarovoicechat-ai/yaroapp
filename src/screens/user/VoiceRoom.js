@@ -1488,18 +1488,20 @@ export default function VoiceRoomScreen() {
     return () => { alive = false; };
   }, []);
 
-  const hasVideoAccess = Boolean(
-    dynamicVideoAccess ||
-    user?.hasVideoAccess ||
-    user?.canWatchTogether ||
-    user?.videoAccess ||
-    user?.permissions?.hasVideoAccess ||
+  const isOfficialVideoOverride = Boolean(
+    isEffectiveGlobalRoomManager ||
+    user?.officialPowers?.isFullPower ||
     user?.officialPowers?.canWatchTogether ||
     user?.officialPowers?.hasVideoAccess ||
-    isRoomOwner ||
-    isCurrentUserAdmin ||
-    room?.hasVideoAccess ||
-    room?.canWatchTogether
+    ['owner', 'admin', 'superadmin', 'super_admin', 'operator', 'official'].includes(String(user?.role || '').toLowerCase())
+  );
+  const isVideoRoomType = Boolean(
+    String(room?.roomType || '').toLowerCase() === 'video' ||
+    /video/i.test(String(room?.category || ''))
+  );
+  const hasVideoAccess = Boolean(
+    isOfficialVideoOverride ||
+    (isVideoRoomType && (isRoomOwner || isCurrentUserAdmin || dynamicVideoAccess || user?.hasVideoAccess || user?.canWatchTogether))
   );
 
   useEffect(() => {
@@ -3549,8 +3551,10 @@ export default function VoiceRoomScreen() {
         onOpenWatchTogether={() => {
           if (!hasVideoAccess) {
             AlertService.show(
-              'Video Access Restricted',
-              'Aapke paas Video Mode ka access nahi hai. Admin Panel se permission grant hone par hi video chalega.',
+              'Video Room Type Required',
+              isVideoRoomType
+                ? 'Only the Video room owner, room admin, or Official ID can play videos.'
+                : 'Video sirf Video Type Room me hi chalega. Official ID hi kisi bhi room type me video play kar sakti hai.',
               'warning'
             );
             return;

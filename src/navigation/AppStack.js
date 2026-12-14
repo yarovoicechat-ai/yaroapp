@@ -99,6 +99,7 @@ import RewardAssistantScreen from '../screens/chats/RewardAssistantScreen';
 import AllRewardsScreen from '../screens/chats/AllRewardsScreen';
 import YaroOfficialScreen from '../screens/chats/YaroOfficialScreen';
 import EventScreen from '../screens/chats/EventScreen';
+import SeasonalEventScreen from '../screens/chats/SeasonalEventScreen';
 import TeamBlackScreen from '../screens/chats/TeamBlackScreen';
 import FriendsScreen from '../screens/chats/FriendsScreen';
 
@@ -211,6 +212,8 @@ export default function AppStack() {
       <Stack.Screen name="AllRewardsScreen" component={AllRewardsScreen} />
       <Stack.Screen name="YaroOfficialScreen" component={YaroOfficialScreen} />
       <Stack.Screen name="EventScreen" component={EventScreen} />
+      <Stack.Screen name="WinterEvent" component={SeasonalEventScreen} initialParams={{ eventType: 'winter' }} />
+      <Stack.Screen name="ChristmasEvent" component={SeasonalEventScreen} initialParams={{ eventType: 'christmas' }} />
       <Stack.Screen name="TeamBlackScreen" component={TeamBlackScreen} />
       <Stack.Screen name="FriendsScreen" component={FriendsScreen} />
       <Stack.Screen name="OfflineCoinSellers" component={OfflineCoinSellersScreen} />

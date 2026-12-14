@@ -175,6 +175,61 @@ export default function EventScreen() {
         contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding + 40 }]}
         showsVerticalScrollIndicator={false}
       >
+        {activeTab === 'all' && (() => {
+          const winterEv = officialEvents.find((e) => e.eventType === 'winter' && !e.isHidden);
+          const christmasEv = officialEvents.find((e) => e.eventType === 'christmas' && !e.isHidden);
+          if (!winterEv && !christmasEv) return null;
+          return (
+            <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
+              {winterEv ? (
+                <TouchableOpacity
+                  style={{ flex: 1, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(56,189,248,0.45)' }}
+                  activeOpacity={0.88}
+                  onPress={() => navigation.navigate('WinterEvent', { eventType: 'winter' })}
+                >
+                  <LinearGradient
+                    colors={['#031024', '#0C4A6E', '#0284C7']}
+                    style={{ padding: 12, minHeight: 96, justifyContent: 'space-between' }}
+                  >
+                    <Text style={{ fontSize: 18 }}>❄️ 💎</Text>
+                    <View>
+                      <Text style={{ color: '#FFF', fontSize: 14, fontWeight: '900' }} numberOfLines={1}>
+                        Winter Event
+                      </Text>
+                      <Text style={{ color: '#BAE6FD', fontSize: 11, fontWeight: '700', marginTop: 2 }}>
+                        Event &amp; Top 1–10 Rewards →
+                      </Text>
+                    </View>
+                  </LinearGradient>
+                </TouchableOpacity>
+              ) : null}
+
+              {christmasEv ? (
+                <TouchableOpacity
+                  style={{ flex: 1, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(251,191,36,0.5)' }}
+                  activeOpacity={0.88}
+                  onPress={() => navigation.navigate('ChristmasEvent', { eventType: 'christmas' })}
+                >
+                  <LinearGradient
+                    colors={['#450A0A', '#991B1B', '#14532D']}
+                    style={{ padding: 12, minHeight: 96, justifyContent: 'space-between' }}
+                  >
+                    <Text style={{ fontSize: 18 }}>🎄 🎅</Text>
+                    <View>
+                      <Text style={{ color: '#FEF08A', fontSize: 14, fontWeight: '900' }} numberOfLines={1}>
+                        Christmas Event
+                      </Text>
+                      <Text style={{ color: '#FDE68A', fontSize: 11, fontWeight: '700', marginTop: 2 }}>
+                        Event &amp; Top 1–10 Rewards →
+                      </Text>
+                    </View>
+                  </LinearGradient>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          );
+        })()}
+
         {activeTab === 'all' && officialEvents.length > 0 ? (
           <EventBannerSlider variant="banner" />
         ) : null}

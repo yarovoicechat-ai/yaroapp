@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import { useNavigation } from '@react-navigation/native';
 import { usePublishedEvents } from './EventBannerSlider';
 
 const CARD_WIDTH = 90;
@@ -22,6 +23,7 @@ export default function FloatingEventBannerWidget({
   onPressVolunteer,
   style,
 }) {
+  const navigation = useNavigation();
   const { events: publishedEvents } = usePublishedEvents();
   const [activeIndex, setActiveIndex] = useState(0);
   const listRef = useRef(null);
@@ -42,16 +44,19 @@ export default function FloatingEventBannerWidget({
 
     // 2. All published Management/Admin Panel App Events (each slides like a banner)
     if (publishedEvents.length > 0) {
-      publishedEvents.forEach((ev) => {
-        items.push({
-          id: `admin-ev-${ev.id}`,
-          type: 'admin_event',
-          title: ev.title,
-          image: ev.image || '',
-          actionUrl: ev.actionUrl || '',
-          event: ev,
+      publishedEvents
+        .filter((ev) => !ev.isHidden)
+        .forEach((ev) => {
+          items.push({
+            id: `admin-ev-${ev.id}`,
+            type: 'admin_event',
+            eventType: ev.eventType || 'standard',
+            title: ev.title,
+            image: ev.roomImage || ev.roomImageUrl || ev.image || '',
+            actionUrl: ev.actionUrl || '',
+            event: ev,
+          });
         });
-      });
     }
 
     // 3. Room Support slide
@@ -101,6 +106,18 @@ export default function FloatingEventBannerWidget({
     if (slide.type === 'support') {
       if (onPressSupport) onPressSupport();
       return;
+    }
+    if (slide.eventType === 'winter' || slide.actionUrl === 'WinterEvent') {
+      try {
+        navigation.navigate('WinterEvent', { eventType: 'winter' });
+        return;
+      } catch (_) {}
+    }
+    if (slide.eventType === 'christmas' || slide.actionUrl === 'ChristmasEvent') {
+      try {
+        navigation.navigate('ChristmasEvent', { eventType: 'christmas' });
+        return;
+      } catch (_) {}
     }
     if (slide.actionUrl && (slide.actionUrl.startsWith('http://') || slide.actionUrl.startsWith('https://'))) {
       try {
@@ -183,6 +200,38 @@ export default function FloatingEventBannerWidget({
                 <Text style={styles.imageTitleOverlay} numberOfLines={1}>
                   {item.title}
                 </Text>
+              </TouchableOpacity>
+            );
+          }
+
+          if (item.eventType === 'winter') {
+            return (
+              <TouchableOpacity
+                style={styles.slideItem}
+                activeOpacity={0.85}
+                onPress={() => handleSlidePress(item)}
+              >
+                <LinearGradient colors={['#0369A1', '#0EA5E9', '#06B6D4']} style={styles.sideEventGradient}>
+                  <Text style={{ fontSize: 17 }}>❄️</Text>
+                  <Text style={styles.sideEventTitle}>Winter</Text>
+                  <Text style={styles.sideEventSub} numberOfLines={1}>Top 1-10</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            );
+          }
+
+          if (item.eventType === 'christmas') {
+            return (
+              <TouchableOpacity
+                style={styles.slideItem}
+                activeOpacity={0.85}
+                onPress={() => handleSlidePress(item)}
+              >
+                <LinearGradient colors={['#991B1B', '#DC2626', '#15803D']} style={styles.sideEventGradient}>
+                  <Text style={{ fontSize: 17 }}>🎄</Text>
+                  <Text style={styles.sideEventTitle}>Christmas</Text>
+                  <Text style={styles.sideEventSub} numberOfLines={1}>Top 1-10</Text>
+                </LinearGradient>
               </TouchableOpacity>
             );
           }

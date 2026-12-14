@@ -34,15 +34,22 @@ export const normalizeEventImageUrl = (raw) => {
 
 export const normalizePublishedEvent = (item, index = 0) => {
   if (!item || typeof item !== 'object') return null;
+  if (item.isHidden === true) return null;
   const image = normalizeEventImageUrl(item.imageUrl || item.image || '');
+  const roomImage = normalizeEventImageUrl(item.roomImageUrl || item.roomImage || item.imageUrl || item.image || '');
   return {
     ...item,
     id: String(item._id || item.id || `event-${index}`),
     _id: String(item._id || item.id || `event-${index}`),
     title: String(item.title || 'Event').trim(),
     description: String(item.description || '').trim(),
+    eventType: String(item.eventType || 'standard').toLowerCase(),
     image,
     imageUrl: image,
+    roomImage,
+    roomImageUrl: roomImage,
+    isHidden: Boolean(item.isHidden),
+    topRewards: Array.isArray(item.topRewards) ? item.topRewards : [],
     actionUrl: String(item.actionUrl || '').trim(),
     rewardCoins: Number(item.rewardCoins || 0),
   };
@@ -148,6 +155,18 @@ export default function EventBannerSlider({
     if (onPressEvent) {
       onPressEvent(item);
       return;
+    }
+    if (item?.eventType === 'winter') {
+      try {
+        navigation.navigate('WinterEvent', { eventType: 'winter' });
+        return;
+      } catch (_) {}
+    }
+    if (item?.eventType === 'christmas') {
+      try {
+        navigation.navigate('ChristmasEvent', { eventType: 'christmas' });
+        return;
+      } catch (_) {}
     }
     const action = item?.actionUrl || '';
     if (action.startsWith('http://') || action.startsWith('https://')) {

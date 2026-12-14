@@ -3545,14 +3545,18 @@ export default function VoiceRoomScreen() {
             };
             setActiveWatchSession(optimistic);
             setWatchTogetherActive(true);
-            const socket = getSocket();
-            if (socket) {
-              socket.emit('roomWatch:selectVideo', { roomId: targetRoomId, videoData: video });
-            }
-            const selectRes = await apiUtil.post(`/voice-club/rooms/${targetRoomId}/watch/select`, video);
-            const serverSession = selectRes?.data?.data;
-            if (serverSession?.videoId) {
-              setActiveWatchSession(serverSession);
+            try {
+              const selectRes = await apiUtil.post(`/voice-club/rooms/${targetRoomId}/watch/select`, video);
+              const serverSession = selectRes?.data?.data;
+              if (serverSession?.videoId) {
+                setActiveWatchSession(serverSession);
+              }
+            } catch (httpErr) {
+              const socket = getSocket();
+              if (socket) {
+                socket.emit('roomWatch:selectVideo', { roomId: targetRoomId, videoData: video });
+              }
+              throw httpErr;
             }
           } catch (err) {
             console.warn('[WatchTogether] Select error:', err);

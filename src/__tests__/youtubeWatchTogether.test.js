@@ -305,6 +305,51 @@ describe('YouTube Watch Together Full-Stack Component Tests', () => {
         root.unmount();
       });
     });
+
+    it('ignores duplicate roomWatch:videoSelected for same videoId so audio never doubles', async () => {
+      const { getSocket } = require('../sockets');
+      const listeners = {};
+      getSocket.mockReturnValue({
+        on: jest.fn((evt, cb) => { listeners[evt] = cb; }),
+        off: jest.fn(),
+        emit: jest.fn(),
+      });
+
+      const initialSession = {
+        status: 'playing',
+        videoId: 'dup_vid_001',
+        videoTitle: 'Song One',
+        durationSeconds: 180,
+        currentTime: 5,
+        expectedCurrentTime: 5,
+      };
+      apiUtil.get.mockResolvedValueOnce({ data: { success: true, data: initialSession } });
+
+      let root;
+      await act(async () => {
+        root = renderer.create(
+          <YouTubeRoomPlayer
+            roomId="test-room-123"
+            isHost={true}
+            initialSession={initialSession}
+            onOpenSearch={jest.fn()}
+            onClosePlayer={jest.fn()}
+          />
+        );
+      });
+
+      const uriBefore = root.root.findByProps({ testID: 'mock-webview' }).props.source.uri;
+      expect(typeof listeners['roomWatch:videoSelected']).toBe('function');
+
+      await act(async () => {
+        listeners['roomWatch:videoSelected']({ ...initialSession, videoTitle: 'Song One Updated' });
+      });
+
+      expect(root.root.findByProps({ testID: 'mock-webview' }).props.source.uri).toBe(uriBefore);
+      act(() => {
+        root.unmount();
+      });
+    });
   });
 
   describe('3. RoomToolsModal Video Option Visibility', () => {

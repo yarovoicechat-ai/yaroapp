@@ -639,6 +639,14 @@ export const VoiceRoomProvider = ({ children }) => {
         AudioProfileType.AudioProfileSpeechStandard,
         AudioScenarioType?.AudioScenarioGameStreaming ?? AudioScenarioType?.AudioScenarioDefault ?? 3
       );
+      // Enable Acoustic Echo Cancellation (AEC) & AI Noise Suppression so speaker media (YouTube / room music)
+      // is not picked up by the microphone and echoed back as double voice.
+      try {
+        engine.setParameters?.('{"che.audio.enable.aec":true}');
+        engine.setParameters?.('{"che.audio.enable.ns":true}');
+        engine.setParameters?.('{"che.audio.enable.agc":true}');
+        engine.setAINSMode?.(true, 0);
+      } catch (_) {}
       engine.setDefaultAudioRouteToSpeakerphone(true);
       engine.setEnableSpeakerphone(true);
       engine.muteAllRemoteAudioStreams(false);

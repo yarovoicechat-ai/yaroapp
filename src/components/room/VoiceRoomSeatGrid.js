@@ -11,6 +11,7 @@ import SvgaView from '../SvgaView';
 import { DEFAULT_SEAT_IMAGE, LOCK_SEAT_IMAGE, getDefaultSeatMicImage, getDefaultSeatLockImage, resolveSeatMicWaveColors } from '../../utils/cosmeticResolver';
 import { useVoiceRoomSpeaking } from '../../context/VoiceRoomSpeakingContext';
 import { findSeatBond, findUserRoomBond, getRelationMeta } from '../relationship/relationshipConfig';
+import FamilyTagPill from '../family/FamilyTagPill';
 
 const { width } = Dimensions.get('window');
 const seatNameEffect = user => user?.nameEffect || user?.effectiveIdentity?.nameEffect ||
@@ -229,6 +230,7 @@ function VoiceRoomSeatGrid({
                     </VipMicWave>
                     <IdentityDisplayName name={seat.user.name} effect={seatNameEffect(seat.user)} style={styles.topSeatUserName} />
                     {renderSeatPostTag(seat.user)}
+                    <FamilyTagPill user={seat.user} compact style={{ marginTop: 2 }} />
                     {renderSeatRelationBadge(seat.user)}
                     {showSeatCharm && (
                       <View style={styles.charmPill}>
@@ -405,6 +407,7 @@ function VoiceRoomSeatGrid({
                       </VipMicWave>
                       <IdentityDisplayName name={seat.user.name} effect={seatNameEffect(seat.user)} isCrowded={isCompactLayout || isSixPerRow} style={[styles.seatUserName, isCompactLayout && { fontSize: 9.5, maxWidth: 66 }, isSixPerRow && { fontSize: 8, maxWidth: 50 }]} />
                       {renderSeatPostTag(seat.user)}
+                      <FamilyTagPill user={seat.user} compact style={{ marginTop: 2 }} />
                       {renderSeatRelationBadge(seat.user)}
                       {showSeatCharm && (
                         <View style={[styles.charmPill, (isCompactLayout || isSixPerRow) && { paddingHorizontal: 3, paddingVertical: 0 }]}>

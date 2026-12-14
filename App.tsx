@@ -10,6 +10,7 @@ import { navigationRef } from "./src/utils/navigationRef";
 
 import { NativeModules, StatusBar, StyleSheet, View } from "react-native";
 import FloatingVoiceRoomWidget from "./src/components/FloatingVoiceRoomWidget";
+import GreedyWinFloatingBanner from "./src/components/games/GreedyWinFloatingBanner";
 import BanModal from "./src/components/BanModal";
 
 const AppTheme = {
@@ -108,6 +109,7 @@ const AppWrapper = () => {
         <AppNavigator />
       </NavigationContainer>
       <FloatingVoiceRoomWidget />
+      <GreedyWinFloatingBanner />
       <BanModal />
     </View>
   );

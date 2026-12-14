@@ -28,6 +28,7 @@ import IdentityDisplayId from '../../components/identity/IdentityDisplayId';
 import SvgaView from '../../components/SvgaView';
 import { formatCompactBalance } from '../../utils/numberUtil';
 import { RelationshipJointCards } from '../../components/relationship/relationshipConfig';
+import FamilyTagPill from '../../components/family/FamilyTagPill';
 
 const { width } = Dimensions.get('window');
 
@@ -327,6 +328,13 @@ export default function ProfileScreen() {
                   </View>
                 );
               })()}
+
+              {/* Family Tag */}
+              <FamilyTagPill
+                user={user}
+                showFullName
+                onPress={() => navigation.navigate('Family')}
+              />
 
               {/* Equipped Badge */}
               {Boolean(user?.equippedBadge || user?.equippedBadgeAsset) && (

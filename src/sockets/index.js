@@ -148,6 +148,7 @@ export const initSocket = async () => {
     showRoomOpenSocketNotification(payload).catch(error => console.log('Room notification display failed:', error.message));
   });
   socket.on('identity:name-effect-updated', payload => DeviceEventEmitter.emit('identityNameEffectUpdated', payload));
+  socket.on('greedy_king:win_banner', payload => DeviceEventEmitter.emit('greedyKingWinBanner', payload));
   return socket;
 };
 

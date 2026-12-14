@@ -8,6 +8,7 @@ import { getUserAvatar } from '../../utils/avatarUtil';
 import SvgaView from '../SvgaView';
 import { resolveGiftVisual } from '../gift/giftMediaUtils';
 import { getRoomBubbleWidth, getDecoratedBubbleInsets, getEquippedBubbleWidth } from '../../utils/roomBubbleLayout';
+import FamilyTagPill from '../family/FamilyTagPill';
 
 const { width } = Dimensions.get('window');
 const MAX_BUBBLE_WIDTH = Math.floor(width * 0.78);
@@ -42,7 +43,15 @@ function ResponsiveChatBubble({
   const wealthLevel = message?.wealthLevel ?? message?.level ?? sender?.wealthLevel ?? sender?.level ?? 1;
   const charmLevel = message?.charmLevel ?? sender?.charmLevel ?? sender?.charm ?? 0;
   const userLevel = wealthLevel;
-  const clubName = message?.clubName || sender?.clubName || '';
+  const familyObj = message?.family || sender?.family || null;
+  const clubName =
+    familyObj?.badgeText ||
+    familyObj?.name ||
+    message?.familyTag ||
+    sender?.familyTag ||
+    message?.clubName ||
+    sender?.clubName ||
+    '';
 
   const handlePressUser = () => {
     if (!onPressUser) return;
@@ -387,10 +396,8 @@ function ResponsiveChatBubble({
                   <Text style={styles.levelBadgeText}>Lv.{charmLevel}</Text>
                 </View>
 
-                {Boolean(clubName) && (
-                  <View style={styles.clubPillBadge}>
-                    <Text style={styles.clubPillText}>💎 {clubName}</Text>
-                  </View>
+                {Boolean(clubName || familyObj) && (
+                  <FamilyTagPill family={familyObj} fallbackTag={clubName} compact />
                 )}
               </View>
             </View>

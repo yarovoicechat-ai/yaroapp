@@ -28,6 +28,7 @@ import { AlertService } from '../../utils/AlertService';
 import { apiUtil } from '../../utils/apiUtil';
 import { formatCompactBalance } from '../../utils/numberUtil';
 import { getUserAvatar } from '../../utils/avatarUtil';
+import FamilyTagPill from '../../components/family/FamilyTagPill';
 import AvatarWithFrame from '../../components/AvatarWithFrame';
 import { buildProfileShare } from '../../utils/shareLinks';
 import UniversalShareModal from '../../components/share/UniversalShareModal';
@@ -541,6 +542,12 @@ export default function UserProfileScreen() {
                 Lev. {targetUser.charmLevel || 1}
               </Text>
             </View>
+
+            <FamilyTagPill
+              user={targetUser}
+              showFullName
+              onPress={() => navigation.navigate('Family')}
+            />
           </View>
 
           {/* Real Honor Medals (Shown only if user actually has earned badges/medals) */}

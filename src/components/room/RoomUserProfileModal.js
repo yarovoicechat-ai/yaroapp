@@ -14,6 +14,7 @@ import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import AvatarWithFrame from '../AvatarWithFrame';
 import IdentityDisplayId from '../identity/IdentityDisplayId';
+import FamilyTagPill from '../family/FamilyTagPill';
 import SvgaView from '../SvgaView';
 import { AuthContext } from '../../context/AuthProvider';
 import { getUserAvatar } from '../../utils/avatarUtil';
@@ -356,6 +357,9 @@ export default function RoomUserProfileModal({
                   <Text style={styles.vipText}>{targetVipLevel > 0 ? `VIP ${targetVipLevel}` : 'VIP'}</Text>
                 </View>
               ) : null}
+
+              {/* Family Tag if user belongs to a family */}
+              <FamilyTagPill user={displayData} showFullName />
 
               {/* Agency Tag if user belongs to an agency */}
               {Boolean(agencyName) && (

@@ -11,6 +11,7 @@ import {
 import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { getUserAvatar } from '../../utils/avatarUtil';
+import FamilyTagPill from '../family/FamilyTagPill';
 
 export default function RoomOnlineUsersModal({
   visible,
@@ -185,9 +186,7 @@ export default function RoomOnlineUsersModal({
                         <Text style={styles.charmTagText}>Lv.{charmLevel}</Text>
                       </View>
 
-                      <View style={styles.clubTag}>
-                        <Text style={styles.clubTagText}>LOVERS</Text>
-                      </View>
+                      <FamilyTagPill user={u} compact />
                     </View>
                   </View>
 

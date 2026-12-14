@@ -197,8 +197,77 @@ test('FamilyHonorView and FamilyMyDashboard and SubModals render complete Family
     expect(subText).toContain('Family Identity');
     expect(subText).toContain('Family Treasure Chest');
     expect(subText).toContain('FAMILY SUPPORT');
+    expect(subText).not.toContain('31K');
   } finally {
     if (subTree) act(() => subTree.unmount());
+    jest.useRealTimers();
+  }
+});
+
+test('FamilyHonorView renders all approved families and resolves relative + member avatars without dummy URLs', async () => {
+  const { Image } = require('react-native');
+  const otherFamily = {
+    _id: 'fam2',
+    name: 'ROYAL WOLVES',
+    badgeText: 'WOLF',
+    avatar: '/uploads/families/wolf.png',
+    level: 7,
+    ranking: 1,
+    weeklyCoins: 990000,
+    approvalStatus: 'approved',
+    leader: { _id: 'l2', name: 'Alpha', userId: 201, avatar: '/uploads/users/alpha.jpg', gender: 'male' },
+    members: [
+      { _id: 'l2', name: 'Alpha', userId: 201, avatar: '/uploads/users/alpha.jpg', gender: 'male' },
+      { _id: 'm2', name: 'Beta', userId: 202, image: 'uploads/users/beta.jpg', gender: 'female' },
+    ],
+    memberAvatars: ['/uploads/users/alpha.jpg', 'uploads/users/beta.jpg'],
+    memberProfiles: [
+      { _id: 'l2', name: 'Alpha', avatar: '/uploads/users/alpha.jpg', gender: 'male' },
+      { _id: 'm2', name: 'Beta', image: 'uploads/users/beta.jpg', gender: 'female' },
+    ],
+  };
+  const myFamily = {
+    _id: 'fam1',
+    name: 'TEAM BLACK',
+    badgeText: 'BLK',
+    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200',
+    level: 1,
+    ranking: 2,
+    weeklyCoins: 1000,
+    approvalStatus: 'approved',
+    leader: { _id: 'l1', name: 'Own', userId: 101, avatar: 'https://api.yaroapp.in/uploads/own.jpg', gender: 'male' },
+    members: [{ _id: 'l1', name: 'Own', userId: 101, avatar: 'https://api.yaroapp.in/uploads/own.jpg', gender: 'male' }],
+    memberAvatars: ['https://api.yaroapp.in/uploads/own.jpg'],
+  };
+
+  jest.useFakeTimers();
+  let tree;
+  try {
+    await act(async () => {
+      tree = renderer.create(
+        <FamilyHonorView
+          families={[otherFamily, myFamily]}
+          lastWeekFamilies={[otherFamily, myFamily]}
+          myFamilyData={myFamily}
+          searchQuery=""
+          onChangeSearch={jest.fn()}
+        />,
+      );
+    });
+    const texts = tree.root.findAllByType(Text).map((n) => String(n.props.children)).join(' ');
+    expect(texts).toContain('ROYAL WOLVES');
+    expect(texts).toContain('TEAM BLACK');
+
+    const imgUris = tree.root
+      .findAllByType(Image)
+      .map((img) => img.props?.source?.uri)
+      .filter(Boolean);
+    expect(imgUris).toContain('https://api.yaroapp.in/uploads/families/wolf.png');
+    expect(imgUris).toContain('https://api.yaroapp.in/uploads/users/alpha.jpg');
+    expect(imgUris).toContain('https://api.yaroapp.in/uploads/users/beta.jpg');
+    expect(imgUris.some((u) => u.includes('unsplash.com'))).toBe(false);
+  } finally {
+    if (tree) act(() => tree.unmount());
     jest.useRealTimers();
   }
 });

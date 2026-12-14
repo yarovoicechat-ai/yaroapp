@@ -363,6 +363,7 @@ export function FamilySupportModal({ visible, myFamilyData, weeklySupport, curre
   if (!visible || !myFamilyData) return null;
 
   const rb = weeklySupport?.rewardBreakdown || {};
+  const lastRb = weeklySupport?.lastWeekRewardBreakdown || {};
   const list =
     tab === 'lastWeek'
       ? weeklySupport?.lastWeekSupporters || []
@@ -371,18 +372,18 @@ export function FamilySupportModal({ visible, myFamilyData, weeklySupport, curre
   const tierCols =
     tierGroup === 'TOP1-3'
       ? [
-          { label: 'Top1 Coins', val: rb.top1 || 31000 },
-          { label: 'Top2 Coins', val: rb.top2 || 23000 },
-          { label: 'Top3 Coins', val: rb.top3 || 15000 },
+          { label: 'Top1 Coins', val: Number(rb.top1 ?? 0), lastVal: Number(lastRb.top1 ?? 0) },
+          { label: 'Top2 Coins', val: Number(rb.top2 ?? 0), lastVal: Number(lastRb.top2 ?? 0) },
+          { label: 'Top3 Coins', val: Number(rb.top3 ?? 0), lastVal: Number(lastRb.top3 ?? 0) },
         ]
       : tierGroup === 'TOP4-10'
       ? [
-          { label: 'Top4-6 Coins', val: rb.top4to6 || 4500 },
-          { label: 'Top7-10 Coins', val: rb.top7to10 || 2200 },
+          { label: 'Top4-6 Coins', val: Number(rb.top4to6 ?? 0), lastVal: Number(lastRb.top4to6 ?? 0) },
+          { label: 'Top7-10 Coins', val: Number(rb.top7to10 ?? 0), lastVal: Number(lastRb.top7to10 ?? 0) },
         ]
       : [
-          { label: 'Top11-15 Coins', val: rb.top11to15 || 1400 },
-          { label: 'Top16-20 Coins', val: rb.top16to20 || 900 },
+          { label: 'Top11-15 Coins', val: Number(rb.top11to15 ?? 0), lastVal: Number(lastRb.top11to15 ?? 0) },
+          { label: 'Top16-20 Coins', val: Number(rb.top16to20 ?? 0), lastVal: Number(lastRb.top16to20 ?? 0) },
         ];
 
   return (
@@ -431,17 +432,17 @@ export function FamilySupportModal({ visible, myFamilyData, weeklySupport, curre
             <View style={styles.supportTableRow}>
               <Text style={styles.supportTblCell}>This week</Text>
               <Text style={styles.supportTblCell}>{weeklySupport?.supportLevel || 1}</Text>
-              <Text style={styles.supportTblCell}>{formatCompactBalance(rb.leaderCoins || 8000)}</Text>
+              <Text style={styles.supportTblCell}>{formatCompactBalance(Number(rb.leaderCoins ?? 0))}</Text>
               {tierCols.map((c) => (
                 <Text key={`this-${c.label}`} style={styles.supportTblCell}>{formatCompactBalance(c.val)}</Text>
               ))}
             </View>
             <View style={styles.supportTableRow}>
               <Text style={styles.supportTblCellMuted}>Last week</Text>
-              <Text style={styles.supportTblCellMuted}>{Math.max(1, (weeklySupport?.supportLevel || 1) - 1)}</Text>
-              <Text style={styles.supportTblCellMuted}>{formatCompactBalance(Math.round((rb.leaderCoins || 8000) * 0.5))}</Text>
+              <Text style={styles.supportTblCellMuted}>{weeklySupport?.lastWeekSupportLevel || '—'}</Text>
+              <Text style={styles.supportTblCellMuted}>{formatCompactBalance(Number(lastRb.leaderCoins ?? 0))}</Text>
               {tierCols.map((c) => (
-                <Text key={`last-${c.label}`} style={styles.supportTblCellMuted}>{formatCompactBalance(Math.round(c.val * 0.5))}</Text>
+                <Text key={`last-${c.label}`} style={styles.supportTblCellMuted}>{formatCompactBalance(c.lastVal)}</Text>
               ))}
             </View>
           </View>

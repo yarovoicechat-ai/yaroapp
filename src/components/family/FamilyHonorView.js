@@ -18,6 +18,8 @@ import {
   FamilyCrestBadge,
   formatCountdownParts,
   getFamilyLevelTheme,
+  resolveFamilyAvatarSource,
+  resolveFamilyImageUri,
   resolveMemberAvatarSource,
 } from './familyConfig';
 
@@ -74,17 +76,55 @@ export default function FamilyHonorView({
     : -1;
   const myHonorRank = myIndex >= 0 ? myIndex + 1 : myFamilyData?.ranking || null;
 
+  const getFamilyAvatarSources = (fam) => {
+    const sources = [];
+    const seen = new Set();
+    const pushMember = (entry) => {
+      if (!entry) return;
+      if (typeof entry === 'string') {
+        const resolved = resolveFamilyImageUri(entry);
+        if (!resolved || seen.has(resolved)) return;
+        seen.add(resolved);
+        sources.push({ uri: resolved });
+        return;
+      }
+      if (typeof entry === 'object') {
+        const rawUri = entry.avatar || entry.image || '';
+        const resolved = resolveFamilyImageUri(rawUri);
+        const key = resolved || String(entry._id || entry.userId || '');
+        if (key && seen.has(key)) return;
+        if (key) seen.add(key);
+        sources.push(resolveMemberAvatarSource(entry));
+      }
+    };
+
+    if (Array.isArray(fam?.memberProfiles) && fam.memberProfiles.length > 0) {
+      fam.memberProfiles.forEach(pushMember);
+    } else if (Array.isArray(fam?.members) && fam.members.length > 0 && typeof fam.members[0] === 'object') {
+      if (fam.leader && typeof fam.leader === 'object') pushMember(fam.leader);
+      fam.members.forEach(pushMember);
+    }
+    if (sources.length === 0 && Array.isArray(fam?.memberAvatars)) {
+      fam.memberAvatars.forEach(pushMember);
+    }
+    if (sources.length === 0 && fam?.leader && typeof fam.leader === 'object') {
+      pushMember(fam.leader);
+    }
+    if (sources.length === 0) {
+      const famImg = resolveFamilyAvatarSource(fam);
+      if (famImg) sources.push(famImg);
+    }
+    return sources.slice(0, 6);
+  };
+
   const renderMemberAvatars = (fam) => {
-    const urls =
-      Array.isArray(fam?.memberAvatars) && fam.memberAvatars.length > 0
-        ? fam.memberAvatars
-        : [fam?.avatar].filter(Boolean);
+    const sources = getFamilyAvatarSources(fam);
     return (
       <View style={styles.miniAvatarsRow}>
-        {urls.slice(0, 6).map((uri, i) => (
+        {sources.map((src, i) => (
           <Image
             key={`${fam?._id}-av-${i}`}
-            source={{ uri }}
+            source={src}
             style={[styles.miniAvatar, i > 0 && { marginLeft: -5 }]}
           />
         ))}
@@ -108,6 +148,8 @@ export default function FamilyHonorView({
       : ['#0B2B6B', '#0F3684', '#0A255E'];
 
     const lvlTheme = getFamilyLevelTheme(fam.level || 1);
+
+    const famAvatarSource = resolveFamilyAvatarSource(fam);
 
     return (
       <TouchableOpacity
@@ -144,7 +186,11 @@ export default function FamilyHonorView({
 
           {/* Family Shield + Level */}
           <View style={[styles.shieldThumb, { borderColor: lvlTheme.frameColor }]}>
-            <Image source={{ uri: fam.avatar }} style={styles.shieldImg} />
+            {famAvatarSource ? (
+              <Image source={famAvatarSource} style={styles.shieldImg} />
+            ) : (
+              <MaterialCommunityIcons name="shield-crown" size={26} color={lvlTheme.frameColor} />
+            )}
             <View style={[styles.shieldLvlTag, { backgroundColor: lvlTheme.tagColors[0] }]}>
               <Text style={styles.shieldLvlText}>Lv.{fam.level || 1}</Text>
             </View>
@@ -214,17 +260,17 @@ export default function FamilyHonorView({
             style={styles.spotlightBox}
           >
             <FamilyCrestBadge
-              avatar={top1.avatar}
+              avatar={top1}
               level={top1.level || 1}
               badgeText={top1.badgeText || top1.name}
               size={72}
               showTagRibbon={false}
             />
             <View style={styles.spotlightAvatars}>
-              {(top1.memberAvatars?.length > 0 ? top1.memberAvatars : [top1.avatar]).slice(0, 4).map((uri, i) => (
+              {getFamilyAvatarSources(top1).slice(0, 4).map((src, i) => (
                 <Image
                   key={`top1-av-${i}`}
-                  source={uri ? { uri } : resolveMemberAvatarSource(top1.leader)}
+                  source={src}
                   style={styles.spotlightMemberPic}
                 />
               ))}
@@ -322,7 +368,13 @@ export default function FamilyHonorView({
       {myFamilyData && myFamilyData.approvalStatus === 'approved' ? (
         <LinearGradient colors={['#1E3A8A', '#0F172A']} style={styles.myRankStickyBar}>
           <Text style={styles.myRankNum}>No.{myHonorRank || '—'}</Text>
-          <Image source={{ uri: myFamilyData.avatar }} style={styles.myRankAvatar} />
+          {resolveFamilyAvatarSource(myFamilyData) ? (
+            <Image source={resolveFamilyAvatarSource(myFamilyData)} style={styles.myRankAvatar} />
+          ) : (
+            <View style={[styles.myRankAvatar, { backgroundColor: '#1E293B', alignItems: 'center', justifyContent: 'center' }]}>
+              <MaterialCommunityIcons name="shield-crown" size={20} color="#FDE047" />
+            </View>
+          )}
           <View style={{ flex: 1, marginLeft: 10 }}>
             <Text style={styles.myRankName} numberOfLines={1}>{myFamilyData.name}</Text>
             <Text style={styles.myRankSub}>Lv.{myFamilyData.level || 1} • {myFamilyData.badgeText || 'YARO'}</Text>

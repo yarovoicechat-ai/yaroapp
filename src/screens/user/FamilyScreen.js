@@ -47,14 +47,6 @@ import {
 
 const { width } = Dimensions.get('window');
 
-const PRESET_AVATARS = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200',
-  'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200',
-  'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200',
-  'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=200',
-  'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=200',
-];
-
 export default function FamilyScreen() {
   const navigation = useNavigation();
   const route = useRoute();
@@ -134,7 +126,7 @@ export default function FamilyScreen() {
   const [editBadge, setEditBadge] = useState('');
   const [editSlogan, setEditSlogan] = useState('');
   const [editNotice, setEditNotice] = useState('');
-  const [editAvatar, setEditAvatar] = useState(PRESET_AVATARS[0]);
+  const [editAvatar, setEditAvatar] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
@@ -178,13 +170,21 @@ export default function FamilyScreen() {
       }
 
       const listPayload = listRes?.data?.data;
-      const famList = Array.isArray(listPayload)
+      const rawFamList = Array.isArray(listPayload)
         ? listPayload
         : Array.isArray(listPayload?.families)
         ? listPayload.families
         : [];
+      const famList = [...rawFamList];
+      if (
+        myPayload?.family &&
+        myPayload.family.approvalStatus === 'approved' &&
+        !famList.some((f) => String(f?._id) === String(myPayload.family._id))
+      ) {
+        famList.push(myPayload.family);
+      }
       setFamilies(famList);
-      setLastWeekFamilies(Array.isArray(listPayload?.lastWeekFamilies) ? listPayload.lastWeekFamilies : []);
+      setLastWeekFamilies(Array.isArray(listPayload?.lastWeekFamilies) ? listPayload.lastWeekFamilies : famList);
       setWeekEndsAt(listPayload?.weekEndsAt || null);
     } catch (_) {
       // Graceful fallback
@@ -295,7 +295,7 @@ export default function FamilyScreen() {
     setEditBadge(myFamilyData.badgeText || '');
     setEditSlogan(myFamilyData.slogan || '');
     setEditNotice(myFamilyData.notice || '');
-    setEditAvatar(myFamilyData.avatar || PRESET_AVATARS[0]);
+    setEditAvatar(myFamilyData.avatar || '');
     setEditModalVisible(true);
   };
 
@@ -664,10 +664,16 @@ export default function FamilyScreen() {
                   </Text>
 
                   <View style={styles.underReviewPreviewBox}>
-                    <Image
-                      source={{ uri: myFamilyData.avatar || PRESET_AVATARS[0] }}
-                      style={styles.underReviewAvatar}
-                    />
+                    {myFamilyData.avatar ? (
+                      <Image
+                        source={{ uri: myFamilyData.avatar }}
+                        style={styles.underReviewAvatar}
+                      />
+                    ) : (
+                      <View style={[styles.underReviewAvatar, { justifyContent: 'center', alignItems: 'center', backgroundColor: '#1E293B' }]}>
+                        <MaterialCommunityIcons name="shield-crown" size={28} color="#FDE047" />
+                      </View>
+                    )}
                     <View style={{ flex: 1, marginLeft: 12 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                         <Text style={styles.underReviewClanName} numberOfLines={1}>
@@ -1249,20 +1255,11 @@ export default function FamilyScreen() {
                     <Icon name="camera-outline" size={22} color="#C084FC" />
                   )}
                 </TouchableOpacity>
-                {PRESET_AVATARS.map((url, i) => (
-                  <TouchableOpacity
-                    key={i}
-                    onPress={() => setEditAvatar(url)}
-                    style={[styles.avatarPickWrapper, editAvatar === url && styles.avatarPickSelected]}
-                  >
-                    <Image source={{ uri: url }} style={styles.avatarPickImg} />
-                  </TouchableOpacity>
-                ))}
-                {editAvatar && !PRESET_AVATARS.includes(editAvatar) && (
+                {editAvatar ? (
                   <View style={[styles.avatarPickWrapper, styles.avatarPickSelected]}>
                     <Image source={{ uri: editAvatar }} style={styles.avatarPickImg} />
                   </View>
-                )}
+                ) : null}
               </ScrollView>
               {isLeader && (
                 <>

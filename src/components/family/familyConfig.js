@@ -2,7 +2,55 @@ import React from 'react';
 import { View, Text, Image, StyleSheet } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import { getUserAvatar } from '../../utils/avatarUtil';
+import { getUserAvatar, getCachedAvatarSource, isValidAvatarUrl } from '../../utils/avatarUtil';
+import { API_BASE_URL } from '../../utils/apiUtil';
+
+const FAMILY_SERVER_DOMAIN = (API_BASE_URL || 'https://api.yaroapp.in/api').replace(/\/api\/?$/i, '');
+
+const DUMMY_UNSPLASH_MARKERS = [
+  'photo-1534528741775-53994a69daeb',
+  'photo-1518709268805-4e9042af9f23',
+  'photo-1507003211169-0a1dd7228f2d',
+  'photo-1506744038136-46273834b3fb',
+  'photo-1517841905240-472988babdf9',
+  'photo-1470225620780-dba8ba36b745',
+];
+
+export function resolveFamilyImageUri(rawUri) {
+  if (!rawUri || typeof rawUri !== 'string') return null;
+  const clean = rawUri.trim();
+  if (!clean || !isValidAvatarUrl(clean)) return null;
+  if (DUMMY_UNSPLASH_MARKERS.some((m) => clean.includes(m))) return null;
+  if (/^(https?:|data:|file:|content:)/i.test(clean)) return clean;
+  if (clean.startsWith('//')) return `https:${clean}`;
+  const pathWithSlash = clean.startsWith('/') ? clean : `/${clean}`;
+  return `${FAMILY_SERVER_DOMAIN}${pathWithSlash}`;
+}
+
+export function resolveFamilyAvatarSource(familyOrUri) {
+  if (!familyOrUri) return null;
+  if (typeof familyOrUri === 'number') return familyOrUri;
+  if (typeof familyOrUri === 'string') {
+    const uri = resolveFamilyImageUri(familyOrUri);
+    return uri ? getCachedAvatarSource(uri) : null;
+  }
+  const candidates = [
+    familyOrUri.avatar,
+    familyOrUri.cover,
+    familyOrUri.image,
+    familyOrUri.leader?.avatar,
+    familyOrUri.leader?.image,
+    ...(Array.isArray(familyOrUri.memberAvatars) ? familyOrUri.memberAvatars : []),
+    ...(Array.isArray(familyOrUri.members)
+      ? familyOrUri.members.map((m) => (typeof m === 'object' ? m.avatar || m.image : ''))
+      : []),
+  ];
+  for (const cand of candidates) {
+    const uri = resolveFamilyImageUri(cand);
+    if (uri) return getCachedAvatarSource(uri);
+  }
+  return null;
+}
 
 export const FAMILY_CREATION_COST = 500000;
 export const FAMILY_FREE_WEALTH_LEVEL = 35;
@@ -123,6 +171,7 @@ export function formatCountdownParts(targetIso) {
 export function FamilyCrestBadge({ avatar, level = 1, badgeText, size = 78, showTagRibbon = true }) {
   const theme = getFamilyLevelTheme(level);
   const imgSize = Math.round(size * 0.64);
+  const avatarSource = resolveFamilyAvatarSource(avatar);
   return (
     <View style={[crestStyles.wrap, { minWidth: size + 24 }]}>
       <View style={crestStyles.shieldOuter}>
@@ -143,9 +192,9 @@ export function FamilyCrestBadge({ avatar, level = 1, badgeText, size = 78, show
             },
           ]}
         >
-          {avatar ? (
+          {avatarSource ? (
             <Image
-              source={{ uri: avatar }}
+              source={avatarSource}
               style={{ width: imgSize, height: imgSize, borderRadius: 12 }}
             />
           ) : (
@@ -178,8 +227,13 @@ export function FamilyCrestBadge({ avatar, level = 1, badgeText, size = 78, show
 }
 
 export function resolveMemberAvatarSource(member) {
+  if (typeof member === 'string') {
+    return getUserAvatar(resolveFamilyImageUri(member) || member);
+  }
+  const rawAvatar = member?.avatar || member?.image;
+  const resolved = resolveFamilyImageUri(rawAvatar);
   return getUserAvatar({
-    avatar: member?.avatar || member?.image,
+    avatar: resolved || rawAvatar,
     gender: member?.gender,
   });
 }

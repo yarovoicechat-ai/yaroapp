@@ -17,7 +17,7 @@ export function roomPKView(match, roomId, now = Date.now(), serverOffset = 0) {
     } else if (match.winnerSide !== null && match.winnerSide !== undefined) {
       const isSide0 = match.winnerSide === 0;
       if (match.pkMode === 'team') {
-        winnerLabel = isSide0 ? 'Yellow Team' : 'Blue Team';
+        winnerLabel = isSide0 ? 'Red Team' : 'Blue Team';
       } else if (match.pkMode === 'vote' || match.pkMode === 'personal') {
         winnerLabel = isSide0
           ? (match.participantA?.name || match.rooms?.[0]?.title || 'Side A')

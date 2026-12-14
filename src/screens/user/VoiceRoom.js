@@ -1305,6 +1305,7 @@ export default function VoiceRoomScreen() {
   const [pkPanelTrigger, setPkPanelTrigger] = useState(0);
   const [crossRoomPkModalVisible, setCrossRoomPkModalVisible] = useState(false);
   const [watchTogetherActive, setWatchTogetherActive] = useState(false);
+  const [teamBattleState, setTeamBattleState] = useState(null);
   const [activeWatchSession, setActiveWatchSession] = useState(null);
   const [isYoutubeFullscreen, setIsYoutubeFullscreen] = useState(false);
   const [ytSearchModalVisible, setYtSearchModalVisible] = useState(false);
@@ -2802,11 +2803,13 @@ export default function VoiceRoomScreen() {
         registerGiftAvatarPosition={registerGiftAvatarPosition}
         activeSeatReactions={seatReactions}
         roomBonds={roomBonds}
+        teamBattle={teamBattleState}
         styles={styles}
       />
 
       <RoomPKPanel
         roomId={currentRoomId || room?.id || room?.roomId}
+        onTeamBattleChange={setTeamBattleState}
         isOwner={Boolean(
           isRoomOwner ||
           isContextOwnerMatch ||

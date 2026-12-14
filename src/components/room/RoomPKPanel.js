@@ -36,8 +36,10 @@ export default function RoomPKPanel({
   roomSeats = [],
   currentUser = null,
   onOpenGift = null,
+  onTeamBattleChange = null,
 }) {
   const [match, setMatch] = useState(null);
+  const [teamBattleGridEnabled, setTeamBattleGridEnabled] = useState(false);
   const [visible, setVisible] = useState(false);
   const [rulesVisible, setRulesVisible] = useState(false);
   const [giftPickerVisible, setGiftPickerVisible] = useState(false);
@@ -423,7 +425,7 @@ export default function RoomPKPanel({
       });
     } else if (activeTab === 'team') {
       if (!teamYellowUserIds.length || !teamBlueUserIds.length) {
-        setError('Please assign at least one member to both Yellow Team and Blue Team.');
+        setError('Please assign at least one member to both Red Team and Blue Team.');
         return;
       }
       const findUser = (uid) => tenSeats.find(s => String(s.user?.userId) === uid)?.user || { userId: uid, id: uid, name: `User ${uid}` };
@@ -473,6 +475,33 @@ export default function RoomPKPanel({
   const scoreB = Number(match?.scores?.[1] || 0);
   const totalScore = scoreA + scoreB;
   const leftPct = totalScore === 0 ? 50 : Math.max(15, Math.min(85, Math.round((scoreA / totalScore) * 100)));
+
+  useEffect(() => {
+    if (typeof onTeamBattleChange !== 'function') return;
+    const isTeamLive = Boolean(isPKLive && match?.pkMode === 'team');
+    const shouldShowGrid = Boolean(teamBattleGridEnabled || isTeamLive);
+    if (!shouldShowGrid) {
+      onTeamBattleChange(null);
+      return;
+    }
+    const defaultTimer = `${String(selectedDurationMin).padStart(2, '0')}:00`;
+    onTeamBattleChange({
+      active: true,
+      isLive: isTeamLive,
+      redScore: scoreA,
+      blueScore: scoreB,
+      timer: isTeamLive ? (view?.timer || defaultTimer) : defaultTimer,
+      canControl: Boolean(isOwner || isAdmin),
+      onOpenSetup: () => {
+        setActiveTab('team');
+        setVisible(true);
+      },
+      onExit: () => {
+        setTeamBattleGridEnabled(false);
+        onTeamBattleChange(null);
+      },
+    });
+  }, [teamBattleGridEnabled, isPKLive, match?.pkMode, scoreA, scoreB, view?.timer, selectedDurationMin, isOwner, isAdmin, onTeamBattleChange]);
   const participantAName = match?.participantA?.name || match?.rooms?.[0]?.title || 'Side A';
   const participantBName = match?.participantB?.name || match?.rooms?.[1]?.title || 'Side B';
   const participantAAvatar = match?.participantA?.avatar || match?.rooms?.[0]?.coverImage || currentUser?.avatar || '';
@@ -563,7 +592,7 @@ export default function RoomPKPanel({
                         style={[styles.floatingTeamTabBtn, teamSubTab === 'yellow' && styles.floatingTeamTabActiveYellow]}
                       >
                         <Text style={[styles.floatingTeamTabText, teamSubTab === 'yellow' && styles.floatingTeamTabTextYellow]}>
-                          Yellow team
+                          Red team
                         </Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -896,7 +925,7 @@ export default function RoomPKPanel({
               >
                 {activeTab === 'team' ? (
                   <LinearGradient
-                    colors={['#FF8A00', '#2F80ED']}
+                    colors={['#EF4444', '#DC2626', '#2563EB']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
                     style={styles.activeTabGradient}
@@ -930,7 +959,7 @@ export default function RoomPKPanel({
               </TouchableOpacity>
             </View>
 
-            {/* Sub-header for Team Gift PK: Yellow team | Blue team + (?) icon */}
+            {/* Sub-header for Team Gift PK: Red team | Blue team + 4-Seat Grid Battle toggle */}
             {activeTab === 'team' && (
               <View style={styles.teamSubTabsRow}>
                 <View style={styles.teamSubTabsLeft}>
@@ -940,7 +969,7 @@ export default function RoomPKPanel({
                     activeOpacity={0.8}
                   >
                     <Text style={[styles.teamSubTabText, teamSubTab === 'yellow' ? styles.yellowTextActive : styles.inactiveSubTabText]}>
-                      Yellow team
+                      Red team
                     </Text>
                     {teamSubTab === 'yellow' && <View style={styles.yellowIndicator} />}
                   </TouchableOpacity>
@@ -955,6 +984,29 @@ export default function RoomPKPanel({
                     </Text>
                     {teamSubTab === 'blue' && <View style={styles.blueIndicator} />}
                   </TouchableOpacity>
+
+                  {(isOwner || isAdmin) && (
+                    <TouchableOpacity
+                      onPress={() => {
+                        setTeamBattleGridEnabled(prev => !prev);
+                        setVisible(false);
+                      }}
+                      activeOpacity={0.85}
+                      style={{
+                        marginLeft: 8,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 12,
+                        backgroundColor: teamBattleGridEnabled ? '#DC2626' : 'rgba(239,68,68,0.2)',
+                        borderWidth: 1,
+                        borderColor: '#EF4444',
+                      }}
+                    >
+                      <Text style={{ color: '#FFF', fontSize: 10.5, fontWeight: '900' }}>
+                        {teamBattleGridEnabled ? '⚔️ 4-Seat Grid ON' : '⚔️ 4-Seat Battle'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
 
                 <TouchableOpacity
@@ -1382,7 +1434,7 @@ export default function RoomPKPanel({
 
               <Text style={styles.rulesSectionTitle}>2. Team Gift PK</Text>
               <Text style={styles.rulesBody}>
-                MIC seats 1-10 se Yellow Team aur Blue Team banayein. Har team ko bheje gaye gifts team points mein count honge.
+                MIC seats 1-12 se Red Team aur Blue Team banayein. Har team ko bheje gaye gifts team points mein count honge.
               </Text>
 
               <Text style={styles.rulesSectionTitle}>3. Vote PK</Text>
@@ -1647,7 +1699,7 @@ const styles = StyleSheet.create({
   },
   floatingTeamTabActiveYellow: {
     borderBottomWidth: 1.5,
-    borderBottomColor: '#FBBF24',
+    borderBottomColor: '#EF4444',
   },
   floatingTeamTabActiveBlue: {
     borderBottomWidth: 1.5,
@@ -1660,7 +1712,7 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
   },
   floatingTeamTabTextYellow: {
-    color: '#FBBF24',
+    color: '#EF4444',
     fontWeight: '900',
   },
   floatingTeamTabTextBlue: {
@@ -1824,11 +1876,11 @@ const styles = StyleSheet.create({
     height: 66,
     borderRadius: 33,
     borderWidth: 2.5,
-    borderColor: '#F59E0B',
+    borderColor: '#EF4444',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 6,
-    shadowColor: '#F59E0B',
+    shadowColor: '#EF4444',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.5,
     shadowRadius: 4,
@@ -1946,7 +1998,7 @@ const styles = StyleSheet.create({
   },
   barFillYellow: {
     height: '100%',
-    backgroundColor: '#F59E0B',
+    backgroundColor: '#EF4444',
   },
   barFillBlue: {
     height: '100%',
@@ -2069,7 +2121,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontStyle: 'italic',
   },
-  yellowTextActive: { color: '#F59E0B' },
+  yellowTextActive: { color: '#EF4444' },
   blueTextActive: { color: '#38BDF8' },
   inactiveSubTabText: { color: '#64748B' },
   yellowIndicator: {
@@ -2078,7 +2130,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 2,
-    backgroundColor: '#F59E0B',
+    backgroundColor: '#EF4444',
     borderRadius: 1,
   },
   blueIndicator: {
@@ -2199,7 +2251,7 @@ const styles = StyleSheet.create({
     borderRadius: 25,
   },
   seatYellowBorder: {
-    borderColor: '#F59E0B',
+    borderColor: '#EF4444',
     borderWidth: 2,
   },
   seatBlueBorder: {
@@ -2246,7 +2298,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkBadgeYellow: { backgroundColor: '#F59E0B' },
+  checkBadgeYellow: { backgroundColor: '#EF4444' },
   checkBadgeBlue: { backgroundColor: '#0284C7' },
   seatBottomLabel: {
     color: '#8E9AA8',

@@ -84,6 +84,7 @@ function VoiceRoomSeatGrid({
   registerGiftAvatarPosition,
   activeSeatReactions,
   roomBonds = [],
+  teamBattle = null,
   styles,
 }) {
   const contextSpeakingSeatIndices = useVoiceRoomSpeaking();
@@ -116,6 +117,160 @@ function VoiceRoomSeatGrid({
       </LinearGradient>
     );
   };
+
+  if (teamBattle?.active) {
+    const allOrderedSeats = [...(topTwoSeats || []), ...(bottomSeatRows || []).flat()];
+    const fourSeatRows = [];
+    for (let i = 0; i < allOrderedSeats.length; i += 4) {
+      fourSeatRows.push(allOrderedSeats.slice(i, i + 4));
+    }
+    const redScore = Number(teamBattle.redScore || 0);
+    const blueScore = Number(teamBattle.blueScore || 0);
+    const totalScore = redScore + blueScore;
+    const redPct = totalScore > 0 ? Math.max(15, Math.min(85, Math.round((redScore / totalScore) * 100))) : 50;
+    const bluePct = 100 - redPct;
+
+    return (
+      <View style={[styles.seatsAreaContainer, { paddingHorizontal: 0, marginTop: 4 }]}>
+        {/* Split Red Team (Left) vs Blue Team (Right) 4-Seats-Per-Row Arena */}
+        <View style={{ position: 'relative', overflow: 'hidden', borderRadius: 12, paddingVertical: 10, paddingHorizontal: 6 }}>
+          {/* Split Background */}
+          <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, flexDirection: 'row' }}>
+            <LinearGradient
+              colors={['rgba(185, 28, 28, 0.72)', 'rgba(127, 29, 29, 0.88)']}
+              style={{ flex: 1 }}
+            />
+            <LinearGradient
+              colors={['rgba(29, 78, 216, 0.72)', 'rgba(30, 58, 138, 0.88)']}
+              style={{ flex: 1 }}
+            />
+          </View>
+
+          {/* 4-Seat Rows (Col 1 & 2 = Red Team, Col 3 & 4 = Blue Team) */}
+          {fourSeatRows.map((row, rowIdx) => (
+            <View
+              key={`pk-row-${rowIdx}`}
+              style={{ flexDirection: 'row', justifyContent: 'space-around', alignItems: 'flex-start', marginBottom: rowIdx < fourSeatRows.length - 1 ? 10 : 4 }}
+            >
+              {row.map((seat, colIdx) => {
+                const isRedSide = colIdx < 2;
+                const isOccupied = Boolean(seat?.user);
+                const isSpeaking = isOccupied && speakingSeatIndices.includes(seat.seatIndex);
+                const seatNumLabel = `No.${(seat?.seatIndex ?? (rowIdx * 4 + colIdx)) + 1}`;
+                return (
+                  <TouchableOpacity
+                    key={`pk-seat-${seat?.seatIndex ?? colIdx}`}
+                    activeOpacity={0.82}
+                    onPress={() => handleSeatPress?.(seat)}
+                    style={{ width: '24%', alignItems: 'center' }}
+                  >
+                    <View
+                      style={{
+                        width: 52,
+                        height: 52,
+                        borderRadius: 26,
+                        borderWidth: 2,
+                        borderColor: isSpeaking ? '#FDE047' : (isRedSide ? 'rgba(252,165,165,0.75)' : 'rgba(147,197,253,0.75)'),
+                        backgroundColor: 'rgba(148,163,184,0.38)',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {isOccupied ? (
+                        <AvatarWithFrame
+                          uri={seat.user.avatar || seat.user.image}
+                          size={48}
+                          frame={seat.user.equippedFrameAsset || seat.user.equippedFrame}
+                        />
+                      ) : seat?.isLocked ? (
+                        <Icon name="lock-closed" size={20} color="#E2E8F0" />
+                      ) : (
+                        <Icon name="mic" size={22} color="#E2E8F0" />
+                      )}
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      style={{ color: '#FFFFFF', fontSize: 10.5, fontWeight: '700', marginTop: 4, maxWidth: 74 }}
+                    >
+                      {isOccupied ? (seat.user.name || seatNumLabel) : seatNumLabel}
+                    </Text>
+                    {isOccupied ? <FamilyTagPill user={seat.user} compact style={{ marginTop: 2 }} /> : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          ))}
+
+          {/* Exit Team Battle Button (bottom-right of arena for host/admin) */}
+          {teamBattle.canControl && typeof teamBattle.onExit === 'function' ? (
+            <TouchableOpacity
+              onPress={teamBattle.onExit}
+              activeOpacity={0.8}
+              style={{
+                position: 'absolute',
+                right: 8,
+                bottom: 6,
+                width: 26,
+                height: 26,
+                borderRadius: 13,
+                backgroundColor: 'rgba(0,0,0,0.45)',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Icon name="power" size={15} color="#FFFFFF" />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        {/* Red vs Blue Progress Bar + Center Battle Timer / Start Button */}
+        <View style={{ marginTop: 2, position: 'relative', height: 34, justifyContent: 'center' }}>
+          <View style={{ flexDirection: 'row', height: 22, borderRadius: 11, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)' }}>
+            <LinearGradient
+              colors={['#DC2626', '#F43F5E']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={{ flex: redPct, justifyContent: 'center', paddingLeft: 8 }}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '900' }}>⭐ {redScore}</Text>
+            </LinearGradient>
+            <LinearGradient
+              colors={['#2563EB', '#38BDF8']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={{ flex: bluePct, justifyContent: 'center', alignItems: 'flex-end', paddingRight: 8 }}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '900' }}>{blueScore} ⭐</Text>
+            </LinearGradient>
+          </View>
+
+          {/* Center Battle Timer + Start Pill */}
+          <View style={{ position: 'absolute', alignSelf: 'center', alignItems: 'center', top: -16 }}>
+            <View style={{ backgroundColor: 'rgba(15,23,42,0.88)', paddingHorizontal: 10, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: '#FBBF24' }}>
+              <Text style={{ color: '#FEF08A', fontSize: 10, fontWeight: '900' }}>
+                Battle {teamBattle.timer || '05:00'}
+              </Text>
+            </View>
+            {!teamBattle.isLive && teamBattle.canControl ? (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={teamBattle.onOpenSetup}
+                style={{ marginTop: 2 }}
+              >
+                <LinearGradient
+                  colors={['#FACC15', '#F59E0B']}
+                  style={{ paddingHorizontal: 22, paddingVertical: 4, borderRadius: 14, borderWidth: 1, borderColor: '#FEF9C3' }}
+                >
+                  <Text style={{ color: '#451A03', fontSize: 12, fontWeight: '900' }}>Start</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   return (
       <View style={styles.seatsAreaContainer}>

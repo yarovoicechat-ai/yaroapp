@@ -4,7 +4,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   Image,
-  FlatList,
+  Animated,
 } from 'react-native';
 import { LIVE_GAMES_LIST } from '../live/LiveGamesModal';
 import { apiUtil } from '../../utils/apiUtil';
@@ -37,8 +37,7 @@ export default function FloatingGameBannerWidget({
 }) {
   const [isVisible, setIsVisible] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
-  const activeIndexRef = useRef(0);
-  const listRef = useRef(null);
+  const slideAnim = useRef(new Animated.Value(0)).current;
 
   // Check server visibility configuration
   useEffect(() => {
@@ -61,7 +60,7 @@ export default function FloatingGameBannerWidget({
           }
         }
       } catch {
-        // Keep prior state or safely hide if unverified
+        // Keep prior state
       }
     };
 
@@ -71,30 +70,40 @@ export default function FloatingGameBannerWidget({
     };
   }, [roomType]);
 
-  // Auto-slide between Greedy King and Yaro Teen Patti every 3.5s
+  // Smoothly auto-slide between Greedy King and Yaro Teen Patti every 3.5s
+  // Uses a single TouchableOpacity (never swallows taps like a tiny horizontal FlatList)
   useEffect(() => {
     if (!isVisible || GAME_BANNER_ITEMS.length <= 1) return undefined;
     const interval = setInterval(() => {
-      const nextIdx = (activeIndexRef.current + 1) % GAME_BANNER_ITEMS.length;
-      activeIndexRef.current = nextIdx;
-      setActiveIndex(nextIdx);
-      try {
-        listRef.current?.scrollToIndex({ index: nextIdx, animated: true });
-      } catch (_) {}
+      Animated.timing(slideAnim, {
+        toValue: -BADGE_SIZE,
+        duration: 240,
+        useNativeDriver: true,
+      }).start(() => {
+        setActiveIndex((prev) => (prev + 1) % GAME_BANNER_ITEMS.length);
+        slideAnim.setValue(BADGE_SIZE);
+        Animated.timing(slideAnim, {
+          toValue: 0,
+          duration: 240,
+          useNativeDriver: true,
+        }).start();
+      });
     }, 3500);
     return () => clearInterval(interval);
-  }, [isVisible]);
+  }, [isVisible, slideAnim]);
 
   if (!isVisible) {
     return null;
   }
 
-  const handleGamePress = (item) => {
-    const fullGame = LIVE_GAMES_LIST.find(g => g.id === item.id) || {
-      id: item.id,
-      gameId: item.gameId,
-      title: item.title,
-      gameUrl: item.gameUrl,
+  const activeItem = GAME_BANNER_ITEMS[activeIndex] || GAME_BANNER_ITEMS[0];
+
+  const handleGamePress = () => {
+    const fullGame = LIVE_GAMES_LIST.find(g => g.id === activeItem.id) || {
+      id: activeItem.id,
+      gameId: activeItem.gameId,
+      title: activeItem.title,
+      gameUrl: activeItem.gameUrl,
     };
     if (onSelectGame) {
       onSelectGame(fullGame);
@@ -103,40 +112,20 @@ export default function FloatingGameBannerWidget({
 
   return (
     <View style={[styles.container, style]} pointerEvents="box-none">
-      <FlatList
-        ref={listRef}
-        data={GAME_BANNER_ITEMS}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        snapToInterval={BADGE_SIZE}
-        decelerationRate="fast"
-        disableIntervalMomentum
-        keyExtractor={(item) => item.id}
-        getItemLayout={(_, index) => ({ length: BADGE_SIZE, offset: BADGE_SIZE * index, index })}
-        onScrollToIndexFailed={() => {}}
-        onMomentumScrollEnd={(e) => {
-          const idx = Math.round(e.nativeEvent.contentOffset.x / BADGE_SIZE);
-          const bounded = Math.max(0, Math.min(idx, GAME_BANNER_ITEMS.length - 1));
-          activeIndexRef.current = bounded;
-          setActiveIndex(bounded);
-        }}
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={handleGamePress}
         style={styles.sliderBox}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            activeOpacity={0.88}
-            onPress={() => handleGamePress(item)}
-            style={styles.badgeTouchArea}
-            accessibilityLabel={`Game ${item.title}`}
-          >
-            <Image
-              source={item.badgeImage}
-              style={styles.badgeImage}
-              resizeMode="cover"
-            />
-          </TouchableOpacity>
-        )}
-      />
+        accessibilityLabel={`Game ${activeItem.title}`}
+      >
+        <Animated.View style={{ transform: [{ translateX: slideAnim }] }}>
+          <Image
+            source={activeItem.badgeImage}
+            style={styles.badgeImage}
+            resizeMode="cover"
+          />
+        </Animated.View>
+      </TouchableOpacity>
       {GAME_BANNER_ITEMS.length > 1 && (
         <View style={styles.dotsRow} pointerEvents="none">
           {GAME_BANNER_ITEMS.map((item, idx) => (
@@ -162,12 +151,6 @@ const styles = StyleSheet.create({
     height: BADGE_SIZE,
     borderRadius: 12,
     overflow: 'hidden',
-  },
-  badgeTouchArea: {
-    width: BADGE_SIZE,
-    height: BADGE_SIZE,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   badgeImage: {
     width: BADGE_SIZE,

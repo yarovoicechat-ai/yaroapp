@@ -25,21 +25,15 @@ export interface YaroTeenPattiViewProps {
   onClose?: () => void;
 }
 
-const TRUSTED_ORIGINS = [
-  'https://games.yaroapp.in*',
-  'https://game-api.yaroapp.in*',
-  'https://api.yaroapp.in*',
-  'https://yaroapp.in*',
-];
-
 const INJECTED_INIT_SCRIPT = buildGameWebViewInitScript();
 
 /**
  * Half-screen Cocos Creator 3.8.x Teen Patti WebView embedded inside VoiceRoom.
- * Passes short-lived launch ticket via injected bootstrap (never via user-controlled identity query params).
+ * Waits for a valid session URL + ticket before mounting WebView, filters subresource 404s,
+ * and keeps Agora voice uninterrupted (default muted).
  */
 export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
-  url = 'https://games.yaroapp.in/teen-patti/',
+  url = '',
   sessionId,
   ticket,
   coinsBalance,
@@ -56,12 +50,16 @@ export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
   latestCoinsRef.current = coinsBalance;
   const loadFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [activeUrl, setActiveUrl] = useState(() => normalizeGameUrl(url || 'https://games.yaroapp.in/teen-patti/'));
+  const [activeUrl, setActiveUrl] = useState(() => normalizeGameUrl(url || ''));
   const [loading, setLoading] = useState(true);
   const [errorState, setErrorState] = useState<string | null>(null);
 
   useEffect(() => {
-    setActiveUrl(normalizeGameUrl(url || 'https://games.yaroapp.in/teen-patti/'));
+    const nextUrl = normalizeGameUrl(url || '');
+    setActiveUrl(nextUrl);
+    if (nextUrl) {
+      setErrorState(null);
+    }
   }, [url]);
 
   useEffect(() => {
@@ -144,7 +142,7 @@ export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
         <WebView
           ref={webViewRef}
           source={{ uri: activeUrl }}
-          originWhitelist={TRUSTED_ORIGINS}
+          originWhitelist={['*']}
           injectedJavaScriptBeforeContentLoaded={`
             window.__YARO_SESSION_ID__ = ${JSON.stringify(sessionId || '')};
             window.__YARO_TICKET__ = ${JSON.stringify(ticket || '')};
@@ -159,44 +157,56 @@ export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
               webViewRef.current.injectJavaScript(buildCocosBalanceSyncScript(latestCoins));
             }
             if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
-            loadFallbackTimerRef.current = setTimeout(() => setLoading(false), 8000);
+            // Reveal Cocos canvas promptly after DOM/scripts finish even if GAME_READY event is delayed
+            loadFallbackTimerRef.current = setTimeout(() => setLoading(false), 2500);
           }}
           onError={(syntheticEvent) => {
             const { nativeEvent } = syntheticEvent;
-            if (activeUrl.includes('games.yaroapp.in') && !activeUrl.includes('api.yaroapp.in')) {
-              setActiveUrl(activeUrl.replace('https://games.yaroapp.in/', 'https://api.yaroapp.in/games/'));
-              return;
-            }
+            console.warn('[YaroTeenPattiView] WebView error:', nativeEvent.description);
             setLoading(false);
             setErrorState(nativeEvent.description || 'Failed to load Yaro Teen Patti');
             onError?.(nativeEvent.description);
           }}
           onHttpError={(syntheticEvent) => {
             const { nativeEvent } = syntheticEvent;
+            const reqUrl = String(nativeEvent.url || '');
+            // Ignore non-document subresource 404s (favicon, fonts, optional images)
+            const isSubresource = /\.(png|jpg|jpeg|webp|gif|ico|css|woff2?|ttf|mp3|ogg|wav)(?:[?#]|$)/i.test(reqUrl);
+            if (isSubresource || !reqUrl.includes('/teen-patti')) {
+              return;
+            }
             if (nativeEvent.statusCode >= 400) {
-              if (activeUrl.includes('games.yaroapp.in') && !activeUrl.includes('api.yaroapp.in')) {
-                setActiveUrl(activeUrl.replace('https://games.yaroapp.in/', 'https://api.yaroapp.in/games/'));
-                return;
-              }
               setLoading(false);
               setErrorState(`HTTP Error ${nativeEvent.statusCode}`);
             }
           }}
-          javaScriptEnabled
-          domStorageEnabled
-          allowsInlineMediaPlayback
+          javaScriptEnabled={true}
+          domStorageEnabled={true}
+          cacheEnabled={true}
+          cacheMode="LOAD_DEFAULT"
+          allowsInlineMediaPlayback={true}
           mediaPlaybackRequiresUserAction={false}
-          mixedContentMode="never"
+          mixedContentMode="compatibility"
+          hardwareAccelerationAndroidEnabled={true}
+          androidLayerType="hardware"
+          overScrollMode="never"
+          showsHorizontalScrollIndicator={false}
+          showsVerticalScrollIndicator={false}
           style={styles.webview}
         />
       )}
 
-      {loading && !errorState && <GameLoading gameName="Yaro Teen Patti" />}
+      {(loading || !activeUrl) && !errorState && (
+        <GameLoading
+          message={!activeUrl ? 'Starting Yaro Teen Patti...' : 'Loading Yaro Teen Patti...'}
+          onClose={onClose}
+        />
+      )}
       {Boolean(errorState) && (
         <GameError
-          message={errorState || 'Connection failed'}
+          error={errorState || 'Connection failed'}
           onRetry={handleRetry}
-          onClose={onClose}
+          onClose={() => onClose?.()}
         />
       )}
     </View>
@@ -207,10 +217,11 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#1B0938',
+    overflow: 'hidden',
   },
   webview: {
     flex: 1,
-    backgroundColor: 'transparent',
+    backgroundColor: '#1B0938',
   },
 });
 

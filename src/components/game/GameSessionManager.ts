@@ -268,8 +268,11 @@ export class GameSessionManager {
 
       this.setState('LOADING_GAME');
 
-      const separator = data.gameUrl.includes('?') ? '&' : '?';
-      const sessionUrl = `${data.gameUrl}${separator}ticket=${encodeURIComponent(
+      const resolvedBaseUrl = String(
+        data.gameUrl || params.game.gameUrl || `https://games.yaroapp.in/${gameId}/`
+      ).trim().replace('https://api.yaroapp.in/games/', 'https://games.yaroapp.in/');
+      const separator = resolvedBaseUrl.includes('?') ? '&' : '?';
+      const sessionUrl = `${resolvedBaseUrl}${separator}ticket=${encodeURIComponent(
         data.ticket
       )}&sessionId=${encodeURIComponent(data.sessionId)}&roomId=${encodeURIComponent(
         params.roomId

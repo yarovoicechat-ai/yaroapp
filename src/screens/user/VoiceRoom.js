@@ -1628,7 +1628,13 @@ export default function VoiceRoomScreen() {
       fetchUserProfile().catch(() => {});
     }
     try {
-      const roomId = currentRoomId || room?.id || room?.roomId || '';
+      const roomId =
+        currentRoomId ||
+        room?.channelName ||
+        room?.id ||
+        room?.roomId ||
+        room?._id ||
+        'global_room';
       const result = await gameSessionManager.launchGame({
         game,
         roomId,

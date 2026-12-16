@@ -149,6 +149,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
         ) : (
           <GameWebView
             url={sessionUrl}
+            gameName={game?.title || 'Greedy King'}
             sessionId={sessionId}
             ticket={ticket}
             coinsBalance={coinsBalance}

@@ -13,6 +13,7 @@ import {
 
 interface GameWebViewProps {
   url: string;
+  gameName?: string;
   sessionId: string;
   ticket: string;
   coinsBalance?: number;
@@ -29,6 +30,7 @@ const INJECTED_INIT_SCRIPT = buildGameWebViewInitScript();
 
 export const GameWebView: React.FC<GameWebViewProps> = ({
   url,
+  gameName = 'Game',
   sessionId,
   ticket,
   coinsBalance,
@@ -163,7 +165,7 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
               `);
             }
             if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
-            loadFallbackTimerRef.current = setTimeout(() => setLoading(false), 9000);
+            loadFallbackTimerRef.current = setTimeout(() => setLoading(false), 2500);
           }}
           onError={(syntheticEvent) => {
             const { nativeEvent } = syntheticEvent;
@@ -219,7 +221,7 @@ export const GameWebView: React.FC<GameWebViewProps> = ({
 
       {(loading || !activeUrl) && !errorState && (
         <GameLoading
-          message={!activeUrl ? 'Starting Greedy King...' : 'Loading Greedy King...'}
+          message={!activeUrl ? `Starting ${gameName}...` : `Loading ${gameName}...`}
           onClose={onClose}
         />
       )}

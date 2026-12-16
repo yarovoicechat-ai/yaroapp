@@ -7,7 +7,7 @@ interface GameLoadingProps {
 }
 
 export const GameLoading: React.FC<GameLoadingProps> = ({
-  message = 'Loading Greedy King...',
+  message = 'Loading Game...',
   onClose,
 }) => {
   return (

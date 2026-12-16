@@ -359,7 +359,7 @@ export default function RoomUserProfileModal({
               ) : null}
 
               {/* Family Tag if user belongs to a family */}
-              <FamilyTagPill user={displayData} showFullName />
+              <FamilyTagPill user={displayData} />
 
               {/* Agency Tag if user belongs to an agency */}
               {Boolean(agencyName) && (

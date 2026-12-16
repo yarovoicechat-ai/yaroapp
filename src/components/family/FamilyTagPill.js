@@ -44,7 +44,7 @@ export default function FamilyTagPill({
   family = null,
   fallbackTag = '',
   compact = false,
-  showLevel = true,
+  showLevel = false,
   showFullName = false,
   onPress = null,
   style = null,
@@ -57,9 +57,7 @@ export default function FamilyTagPill({
     ? theme.tagColors
     : ['#15803D', '#059669'];
   const borderColor = theme?.frameColor || 'rgba(255,255,255,0.35)';
-  const label = showFullName && info.name && info.name !== info.tag
-    ? `${info.tag} · ${info.name}`
-    : info.tag;
+  const label = info.tag;
 
   const content = (
     <LinearGradient
@@ -78,11 +76,6 @@ export default function FamilyTagPill({
         color={theme?.badgeTint || '#FDE68A'}
         style={{ marginRight: compact ? 2 : 3 }}
       />
-      {showLevel && !compact && (
-        <Text style={styles.levelText} numberOfLines={1}>
-          Lv.{info.level}
-        </Text>
-      )}
       <Text
         style={compact ? styles.tagTextCompact : styles.tagText}
         numberOfLines={1}

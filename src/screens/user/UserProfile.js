@@ -545,7 +545,6 @@ export default function UserProfileScreen() {
 
             <FamilyTagPill
               user={targetUser}
-              showFullName
               onPress={() => navigation.navigate('Family')}
             />
           </View>

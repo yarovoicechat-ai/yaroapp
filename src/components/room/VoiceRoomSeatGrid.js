@@ -195,7 +195,6 @@ function VoiceRoomSeatGrid({
                     >
                       {isOccupied ? (seat.user.name || seatNumLabel) : seatNumLabel}
                     </Text>
-                    {isOccupied ? <FamilyTagPill user={seat.user} compact style={{ marginTop: 2 }} /> : null}
                   </TouchableOpacity>
                 );
               })}
@@ -384,8 +383,6 @@ function VoiceRoomSeatGrid({
                       </View>
                     </VipMicWave>
                     <IdentityDisplayName name={seat.user.name} effect={seatNameEffect(seat.user)} style={styles.topSeatUserName} />
-                    {renderSeatPostTag(seat.user)}
-                    <FamilyTagPill user={seat.user} compact style={{ marginTop: 2 }} />
                     {renderSeatRelationBadge(seat.user)}
                     {showSeatCharm && (
                       <View style={styles.charmPill}>
@@ -561,8 +558,6 @@ function VoiceRoomSeatGrid({
                         </View>
                       </VipMicWave>
                       <IdentityDisplayName name={seat.user.name} effect={seatNameEffect(seat.user)} isCrowded={isCompactLayout || isSixPerRow} style={[styles.seatUserName, isCompactLayout && { fontSize: 9.5, maxWidth: 66 }, isSixPerRow && { fontSize: 8, maxWidth: 50 }]} />
-                      {renderSeatPostTag(seat.user)}
-                      <FamilyTagPill user={seat.user} compact style={{ marginTop: 2 }} />
                       {renderSeatRelationBadge(seat.user)}
                       {showSeatCharm && (
                         <View style={[styles.charmPill, (isCompactLayout || isSixPerRow) && { paddingHorizontal: 3, paddingVertical: 0 }]}>

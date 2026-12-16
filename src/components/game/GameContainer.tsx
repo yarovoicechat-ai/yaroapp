@@ -19,6 +19,15 @@ import { GameHeader } from './GameHeader';
 import { GameMetadata } from './GameSessionManager';
 import { apiUtil } from '../../utils/apiUtil';
 
+export function getGameSheetHeightRatio(game: GameMetadata | { id?: string; gameId?: string } | null | undefined): number {
+  const gid = String(game?.gameId || game?.id || '').trim().toLowerCase();
+  if (gid === 'greedy-king') return 0.72;
+  if (gid === 'teen-patti') return 0.60;
+  if (gid === 'lucky-wheel') return 0.68;
+  if (gid === 'lucky-7' || gid === 'crash') return 0.62;
+  return 0.65;
+}
+
 export interface GameContainerProps {
   game: GameMetadata | null;
   sessionUrl: string;
@@ -55,8 +64,18 @@ export const GameContainer: React.FC<GameContainerProps> = ({
   const [historyItems, setHistoryItems] = useState<any[]>([]);
   const [dimensions, setDimensions] = useState({
     width: Dimensions.get('window').width,
-    height: Math.round(Dimensions.get('window').height * 0.72),
+    height: Math.round(Dimensions.get('window').height * getGameSheetHeightRatio(game)),
   });
+
+  useEffect(() => {
+    const ratio = getGameSheetHeightRatio(game);
+    setDimensions(prev => ({
+      width: prev.width || Dimensions.get('window').width,
+      height: isFullscreen
+        ? Dimensions.get('window').height
+        : Math.round(Dimensions.get('window').height * ratio),
+    }));
+  }, [game?.gameId, game?.id, isFullscreen]);
 
   const handleToggleFullscreen = useCallback(() => {
     if (onToggleFullscreen) {
@@ -133,6 +152,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
             width={dimensions.width}
             height={dimensions.height}
             onClose={onClose}
+            onRefreshBalance={onRefreshBalance}
           />
         ) : (
           <GameWebView

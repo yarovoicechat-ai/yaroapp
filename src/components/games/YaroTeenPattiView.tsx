@@ -2,14 +2,9 @@ import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { gameBridge } from '../game/GameBridge';
-import { gameSessionManager } from '../game/GameSessionManager';
 import { GameLoading } from '../game/GameLoading';
 import { GameError } from '../game/GameError';
-import {
-  buildCocosBalanceSyncScript,
-  buildGameWebViewInitScript,
-  normalizeGameUrl,
-} from '../game/gameWebViewScript';
+import { normalizeGameUrl } from '../game/gameWebViewScript';
 
 export interface YaroTeenPattiViewProps {
   url?: string;
@@ -23,15 +18,29 @@ export interface YaroTeenPattiViewProps {
   onGameReady?: () => void;
   onError?: (err: string) => void;
   onClose?: () => void;
+  onRefreshBalance?: () => void;
 }
 
-const INJECTED_INIT_SCRIPT = buildGameWebViewInitScript();
-
 /**
- * Half-screen Cocos Creator 3.8.x Teen Patti WebView embedded inside VoiceRoom.
- * Waits for a valid session URL + ticket before mounting WebView, filters subresource 404s,
- * and keeps Agora voice uninterrupted (default muted).
+ * Clean, lightweight bootstrap for Yaro Teen Patti.
+ * IMPORTANT: Do NOT inject Greedy King's buildGameWebViewInitScript() here,
+ * because Teen Patti has its own YaroBridge + GameNetwork Socket.IO engine.
  */
+const TEEN_PATTI_BOOTSTRAP_JS = `
+(function() {
+  window.__IS_YARO_NATIVE__ = true;
+  try {
+    if (!document.getElementById('yaro-tp-bg')) {
+      var st = document.createElement('style');
+      st.id = 'yaro-tp-bg';
+      st.textContent = 'html,body,#GameDiv,#Cocos3dGameContainer,#GameCanvas{background:#120726!important;margin:0;padding:0;overflow:hidden;}';
+      (document.head || document.documentElement).appendChild(st);
+    }
+  } catch (e) {}
+  true;
+})();
+`;
+
 export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
   url = '',
   sessionId,
@@ -44,90 +53,72 @@ export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
   onGameReady,
   onError,
   onClose,
+  onRefreshBalance,
 }) => {
   const webViewRef = useRef<WebView>(null);
-  const latestCoinsRef = useRef(coinsBalance);
-  latestCoinsRef.current = coinsBalance;
   const loadFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [activeUrl, setActiveUrl] = useState(() => normalizeGameUrl(url || ''));
+  const buildTeenPattiUrl = useCallback((raw: string) => {
+    const base = normalizeGameUrl(raw || '');
+    if (!base) return '';
+    // Ensure Teen Patti connects to the live games.yaroapp.in socket server (not localhost:3104)
+    if (!/[?&](server|serverUrl|wsUrl)=/i.test(base)) {
+      const sep = base.includes('?') ? '&' : '?';
+      return `${base}${sep}server=${encodeURIComponent('https://games.yaroapp.in')}`;
+    }
+    return base;
+  }, []);
+
+  const [activeUrl, setActiveUrl] = useState(() => buildTeenPattiUrl(url));
   const [loading, setLoading] = useState(true);
   const [errorState, setErrorState] = useState<string | null>(null);
 
   useEffect(() => {
-    const nextUrl = normalizeGameUrl(url || '');
+    const nextUrl = buildTeenPattiUrl(url);
     setActiveUrl(nextUrl);
     if (nextUrl) {
       setErrorState(null);
     }
-  }, [url]);
+  }, [url, buildTeenPattiUrl]);
 
   useEffect(() => {
     gameBridge.setWebViewRef(webViewRef);
     gameBridge.setSessionId(sessionId);
 
-    const unsubReady = gameBridge.on('GAME_READY', () => {
-      if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
-      setLoading(false);
-      const latestCoins = latestCoinsRef.current;
-      if (typeof latestCoins === 'number' && !isNaN(latestCoins) && typeof webViewRef.current?.injectJavaScript === 'function') {
-        webViewRef.current.injectJavaScript(buildCocosBalanceSyncScript(latestCoins));
-      }
-      onGameReady?.();
-    });
-
-    const unsubExit = gameBridge.on('GAME_EXIT', () => {
-      onClose?.();
-    });
-
     return () => {
-      unsubReady();
-      unsubExit();
       if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
       gameBridge.setWebViewRef(null);
     };
-  }, [sessionId, onGameReady, onClose]);
+  }, [sessionId]);
 
-  useEffect(() => {
-    if (typeof webViewRef.current?.injectJavaScript === 'function') {
-      webViewRef.current.injectJavaScript(`
-        if (typeof window.setGameMuted === 'function') {
-          window.setGameMuted(${Boolean(isMuted)});
+  const handleMessage = useCallback(
+    (event: WebViewMessageEvent) => {
+      const raw = event?.nativeEvent?.data;
+      if (!raw) return;
+      try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        const type = String(parsed?.type || '').toUpperCase();
+        if (type === 'GAME_READY') {
+          if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
+          setLoading(false);
+          onGameReady?.();
+          return;
         }
-        true;
-      `);
-    }
-  }, [isMuted]);
-
-  useEffect(() => {
-    if (
-      typeof webViewRef.current?.injectJavaScript === 'function' &&
-      typeof coinsBalance === 'number' &&
-      !isNaN(coinsBalance) &&
-      gameSessionManager.shouldApplyExternalBalanceUpdate(coinsBalance)
-    ) {
-      webViewRef.current.injectJavaScript(buildCocosBalanceSyncScript(coinsBalance));
-    }
-  }, [coinsBalance]);
-
-  useEffect(() => {
-    if (typeof webViewRef.current?.injectJavaScript === 'function' && width > 0 && height > 0) {
-      webViewRef.current.injectJavaScript(`
-        if (typeof window.adaptCocosViewport === 'function') {
-          window.adaptCocosViewport(${width}, ${height}, ${Boolean(isHalfScreen)});
+        if (type === 'EXIT_GAME' || type === 'GAME_EXIT') {
+          onClose?.();
+          return;
         }
-        true;
-      `);
-    }
-  }, [width, height, isHalfScreen]);
-
-  const handleMessage = useCallback((event: WebViewMessageEvent) => {
-    try {
-      gameBridge.handleCocosMessage(event.nativeEvent.data);
-    } catch (err) {
-      console.warn('[YaroTeenPattiView] Message parsing error:', err);
-    }
-  }, []);
+        if (type === 'ROUND_COMPLETED') {
+          onRefreshBalance?.();
+          return;
+        }
+        gameBridge.handleCocosMessage(raw);
+      } catch (err) {
+        console.warn('[YaroTeenPattiView] Message parse notice:', err);
+      }
+    },
+    [onGameReady, onClose, onRefreshBalance]
+  );
 
   const handleRetry = () => {
     if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
@@ -147,18 +138,13 @@ export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
             window.__YARO_SESSION_ID__ = ${JSON.stringify(sessionId || '')};
             window.__YARO_TICKET__ = ${JSON.stringify(ticket || '')};
             window.__YARO_INITIAL_COINS__ = ${typeof coinsBalance === 'number' && !isNaN(coinsBalance) ? coinsBalance : 'null'};
-            ${INJECTED_INIT_SCRIPT}
+            ${TEEN_PATTI_BOOTSTRAP_JS}
           `}
           onMessage={handleMessage}
           onLoadStart={() => setLoading(true)}
           onLoadEnd={() => {
-            const latestCoins = latestCoinsRef.current;
-            if (typeof latestCoins === 'number' && !isNaN(latestCoins) && webViewRef.current) {
-              webViewRef.current.injectJavaScript(buildCocosBalanceSyncScript(latestCoins));
-            }
             if (loadFallbackTimerRef.current) clearTimeout(loadFallbackTimerRef.current);
-            // Reveal Cocos canvas promptly after DOM/scripts finish even if GAME_READY event is delayed
-            loadFallbackTimerRef.current = setTimeout(() => setLoading(false), 2500);
+            loadFallbackTimerRef.current = setTimeout(() => setLoading(false), 2200);
           }}
           onError={(syntheticEvent) => {
             const { nativeEvent } = syntheticEvent;
@@ -170,7 +156,6 @@ export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
           onHttpError={(syntheticEvent) => {
             const { nativeEvent } = syntheticEvent;
             const reqUrl = String(nativeEvent.url || '');
-            // Ignore non-document subresource 404s (favicon, fonts, optional images)
             const isSubresource = /\.(png|jpg|jpeg|webp|gif|ico|css|woff2?|ttf|mp3|ogg|wav)(?:[?#]|$)/i.test(reqUrl);
             if (isSubresource || !reqUrl.includes('/teen-patti')) {
               return;
@@ -216,12 +201,12 @@ export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1B0938',
+    backgroundColor: '#120726',
     overflow: 'hidden',
   },
   webview: {
     flex: 1,
-    backgroundColor: '#1B0938',
+    backgroundColor: '#120726',
   },
 });
 

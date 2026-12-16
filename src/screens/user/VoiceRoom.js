@@ -106,7 +106,7 @@ import RoomInboxModal from '../../components/room/RoomInboxModal';
 import LiveGamesModal from '../../components/live/LiveGamesModal';
 import LiveRoomGameView from '../../components/live/LiveRoomGameView';
 import FloatingGameBannerWidget from '../../components/room/FloatingGameBannerWidget';
-import { GameContainer, gameSessionManager, gameBridge } from '../../components/game';
+import { GameContainer, getGameSheetHeightRatio, gameSessionManager, gameBridge } from '../../components/game';
 import useInboxMessages from '../../hooks/useInboxMessages';
 import {
   resolveEntryAssets,
@@ -3198,6 +3198,9 @@ export default function VoiceRoomScreen() {
           <View
             style={[
               styles.voiceGameAreaContainer,
+              !isGameFullscreen && {
+                height: Math.round(Dimensions.get('window').height * getGameSheetHeightRatio(activeGame)),
+              },
               isGameFullscreen && styles.voiceGameAreaFullscreen,
             ]}
           >

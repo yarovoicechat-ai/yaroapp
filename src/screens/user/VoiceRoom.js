@@ -3633,6 +3633,15 @@ export default function VoiceRoomScreen() {
         onOpenPK={() => setPkPanelTrigger(prev => prev + 1)}
         onOpenCrossRoomPK={() => setCrossRoomPkModalVisible(true)}
         onOpenCalculator={handleOpenCalculator}
+        showSeatCharm={showSeatCharm}
+        onToggleSeatCharm={() => {
+          updateSeatCharm(!showSeatCharm);
+          AlertService.show(
+            !showSeatCharm ? 'Seat Charm On 🌸' : 'Seat Charm Off',
+            !showSeatCharm ? 'Ab har seat par name ke niche gifting charm dikhega.' : 'Seat charm hidden.',
+            'info'
+          );
+        }}
         onKickUser={() => {
           setToolsModalVisible(false);
           setOnlineUsersModalVisible(true);

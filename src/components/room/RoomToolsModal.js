@@ -258,6 +258,43 @@ export default function RoomToolsModal({
               </TouchableOpacity>
             )}
 
+            {/* Charm Counter Toggle (shows gifting value below seat names) */}
+            {(isHost || isGlobalRoomManager) && (
+              <TouchableOpacity
+                testID="room-tools-charm-toggle-btn"
+                style={styles.toolCol}
+                onPress={() => {
+                  onToggleSeatCharm && onToggleSeatCharm();
+                }}
+                activeOpacity={0.8}
+              >
+                <View
+                  style={[
+                    styles.toolCircle,
+                    {
+                      borderColor: showSeatCharm ? '#EC4899' : '#94A3B8',
+                      backgroundColor: showSeatCharm ? 'rgba(236, 72, 153, 0.25)' : 'rgba(148, 163, 184, 0.14)',
+                    },
+                  ]}
+                >
+                  <MaterialCommunityIcons
+                    name="flower-tulip"
+                    size={24}
+                    color={showSeatCharm ? '#F472B6' : '#CBD5E1'}
+                  />
+                </View>
+                <Text
+                  style={[
+                    styles.toolLabel,
+                    { color: showSeatCharm ? '#F9A8D4' : '#CBD5E1', fontWeight: 'bold' },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {showSeatCharm ? 'Charm ON 🌸' : 'Charm OFF'}
+                </Text>
+              </TouchableOpacity>
+            )}
+
             {/* Calculator Activity */}
             <TouchableOpacity
               testID="room-tools-charm-calc-btn"

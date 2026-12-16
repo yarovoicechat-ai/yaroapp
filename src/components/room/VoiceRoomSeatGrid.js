@@ -119,7 +119,13 @@ function VoiceRoomSeatGrid({
   };
 
   if (teamBattle?.active) {
-    const allOrderedSeats = [...(topTwoSeats || []), ...(bottomSeatRows || []).flat()];
+    const flatBottomSeats = Array.isArray(bottomSeatRows)
+      ? bottomSeatRows.reduce((acc, row) => acc.concat(Array.isArray(row) ? row : []), [])
+      : [];
+    const allOrderedSeats = [
+      ...(Array.isArray(topTwoSeats) ? topTwoSeats : []),
+      ...flatBottomSeats,
+    ].filter(Boolean);
     const fourSeatRows = [];
     for (let i = 0; i < allOrderedSeats.length; i += 4) {
       fourSeatRows.push(allOrderedSeats.slice(i, i + 4));
@@ -179,9 +185,10 @@ function VoiceRoomSeatGrid({
                     >
                       {isOccupied ? (
                         <AvatarWithFrame
-                          uri={seat.user.avatar || seat.user.image}
+                          user={seat.user}
                           size={48}
-                          frame={seat.user.equippedFrameAsset || seat.user.equippedFrame}
+                          frame={seat.user?.equippedFrameAsset || seat.user?.equippedFrame || null}
+                          showOnlineDot={false}
                         />
                       ) : seat?.isLocked ? (
                         <Icon name="lock-closed" size={20} color="#E2E8F0" />
@@ -195,6 +202,12 @@ function VoiceRoomSeatGrid({
                     >
                       {isOccupied ? (seat.user.name || seatNumLabel) : seatNumLabel}
                     </Text>
+                    {showSeatCharm && (
+                      <View style={[styles.charmPill, { marginTop: 2 }]}>
+                        <Text style={styles.charmFlower}>🌸</Text>
+                        <Text style={styles.charmVal}>{seat?.charm || 0}</Text>
+                      </View>
+                    )}
                   </TouchableOpacity>
                 );
               })}

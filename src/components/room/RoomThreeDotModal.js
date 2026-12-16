@@ -33,6 +33,8 @@ export default function RoomThreeDotModal({
   onOpenPK,
   onOpenCrossRoomPK,
   onOpenCalculator,
+  showSeatCharm = false,
+  onToggleSeatCharm,
   onOpenWatchTogether,
   hasVideoAccess = false,
   onToggleStealth,
@@ -93,6 +95,18 @@ export default function RoomThreeDotModal({
 
   // Room Owner sees full management suite
   const ownerItems = [
+    {
+      id: 'seat_charm_toggle',
+      label: showSeatCharm ? 'Seat Charm: ON 🌸 (Tap to Hide)' : 'Seat Charm: OFF 🌸 (Show Gifting)',
+      icon: 'flower-tulip',
+      iconColor: '#EC4899',
+      onPress: () => {
+        onClose();
+        setTimeout(() => {
+          onToggleSeatCharm && onToggleSeatCharm();
+        }, 250);
+      },
+    },
     {
       id: 'in_room_pk',
       label: 'PK Battle (Personal • Team • Vote) ⚔️',

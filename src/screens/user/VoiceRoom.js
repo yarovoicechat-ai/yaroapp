@@ -3175,14 +3175,15 @@ export default function VoiceRoomScreen() {
       </View>
       </View>
 
-      {/* Cocos Creator 3.8.x Game View (Bottom Sheet Modal Overlay) */}
-      {Boolean(activeGame && !isGameMinimized) && (
-        <View style={styles.voiceGameModalWrapper} pointerEvents="box-none">
-          {!isGameFullscreen && (
-            <TouchableWithoutFeedback onPress={() => setIsGameMinimized(true)}>
-              <View style={styles.voiceGameBackdrop} />
-            </TouchableWithoutFeedback>
-          )}
+      {/* Cocos Creator 3.8.x Half-Screen Multiplayer Game View (Bottom 50%, Top 50% Voice Room stays visible & interactive) */}
+      {Boolean(activeGame) && (
+        <View
+          style={[
+            styles.voiceGameModalWrapper,
+            isGameMinimized && { display: 'none' },
+          ]}
+          pointerEvents="box-none"
+        >
           <View
             style={[
               styles.voiceGameAreaContainer,
@@ -7220,7 +7221,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    height: Math.round(Dimensions.get('window').height * 0.75),
+    height: Math.round(Dimensions.get('window').height * 0.5),
     backgroundColor: '#0B0716',
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,

@@ -55,7 +55,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
   const [historyItems, setHistoryItems] = useState<any[]>([]);
   const [dimensions, setDimensions] = useState({
     width: Dimensions.get('window').width,
-    height: Math.round(Dimensions.get('window').height * 0.5),
+    height: Math.round(Dimensions.get('window').height * 0.72),
   });
 
   const handleToggleFullscreen = useCallback(() => {
@@ -106,7 +106,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
   const onLayout = useCallback((event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
     if (width > 0 && height > 0) {
-      setDimensions({ width, height: Math.max(120, height - 38) });
+      setDimensions({ width, height });
     }
   }, []);
 
@@ -120,19 +120,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
           : [styles.halfScreen, { paddingBottom: insets.bottom }],
       ]}
     >
-      <GameHeader
-        game={game}
-        coinsBalance={coinsBalance}
-        isFullscreen={isFullscreen}
-        isMuted={isMuted}
-        onToggleMute={() => setIsMuted(prev => !prev)}
-        onToggleFullscreen={handleToggleFullscreen}
-        onMinimize={onMinimize}
-        onClose={onClose}
-        onRecharge={onRecharge}
-        onOpenHistory={handleOpenHistory}
-      />
-
+      {/* Pure Cocos Creator WebView - No native header bar, only game visible */}
       <View style={styles.webContainer}>
         {game?.gameId === 'teen-patti' || game?.id === 'teen-patti' ? (
           <YaroTeenPattiView

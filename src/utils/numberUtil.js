@@ -1,9 +1,9 @@
 /**
  * Currency & Number Formatting Utility
  *
- * Formats large amounts with standard abbreviations (K, M, B, T):
- * - < 1,000 => '950'
- * - 1,000 - 999,999 => '1.5K', '25K', '150K'
+ * Formats large amounts with standard abbreviations (K, M, B, T) starting at 100,000 (100K):
+ * - < 100,000 => exact number ('950', '12,500', '99,999')
+ * - 100,000 - 999,999 => '100K', '150K', '999K'
  * - 1,000,000 - 999,999,999 => '1M', '1.5M', '100M'
  * - 1,000,000,000 - 999,999,999,999 => '1B', '2.5B', '100B'
  * - >= 1,000,000,000,000 => '1T', '2.5T'
@@ -13,8 +13,8 @@ export const formatCompactBalance = (value, options = {}) => {
   if (isNaN(amount) || !isFinite(amount) || amount === 0) return '0';
   if (amount < 0) return `-${formatCompactBalance(-amount, options)}`;
 
-  if (amount < 1000) {
-    return Math.floor(amount).toLocaleString('en-IN');
+  if (amount < 100000) {
+    return Math.floor(amount).toLocaleString('en-US');
   }
 
   const { maxDecimals = 1 } = options;

@@ -52,10 +52,11 @@ export const LIVE_GAMES_LIST = [
   {
     id: 'teen-patti',
     gameId: 'teen-patti',
-    title: 'Teen Patti Live',
+    title: 'Yaro Teen Patti',
     subtitle: 'Player A vs Player B Cards',
     description: 'Cocos 2D 3-card table round with live predictions & odds!',
     icon: 'cards-playing-outline',
+    badgeImage: require('../../assets/icons/yaro_teen_patti_badge.jpg'),
     category: 'Casino',
     tag: 'COCOS',
     tagColor: '#00E676',

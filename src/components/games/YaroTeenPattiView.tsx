@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import { gameBridge } from '../game/GameBridge';
+import { gameSessionManager } from '../game/GameSessionManager';
 import { GameLoading } from '../game/GameLoading';
 import { GameError } from '../game/GameError';
 import { normalizeGameUrl } from '../game/gameWebViewScript';
@@ -22,14 +23,17 @@ export interface YaroTeenPattiViewProps {
 }
 
 /**
- * Clean, lightweight bootstrap for Yaro Teen Patti.
- * - Syncs the user's real Yaro app wallet coins into Teen Patti's PlayerBalance component.
- * - Formats balances >= 100,000 into K / M / B / T (e.g., 100K, 1.5M, 2.3B).
- * - Never injects Greedy King's monkey-patch script.
+ * Authoritative Yaro Wallet Bridge for Yaro Teen Patti.
+ * - Locks PlayerBalance.setBalance to YaroServer's verified User.diamonds balance
+ *   (completely ignores any dummy/demo balance from Teen Patti's separate game server).
+ * - Routes every PLACE_BET through YaroServer POST /api/games/session/:id/bet before
+ *   forwarding to the Teen Patti multiplayer table socket.
+ * - Formats displayed coins >= 100,000 into K / M / B / T.
  */
 const TEEN_PATTI_BOOTSTRAP_JS = `
 (function() {
   window.__IS_YARO_NATIVE__ = true;
+  window.__YARO_TP_PENDING_BETS__ = {};
   try {
     if (!document.getElementById('yaro-tp-bg')) {
       var st = document.createElement('style');
@@ -69,24 +73,71 @@ const TEEN_PATTI_BOOTSTRAP_JS = `
     return null;
   }
 
+  function renderAuthoritativeBalance(pb) {
+    if (!pb) return;
+    if (typeof window.__YARO_AUTHORITATIVE_BALANCE__ !== 'number' || isNaN(window.__YARO_AUTHORITATIVE_BALANCE__)) {
+      return;
+    }
+    var authBal = Math.max(0, Math.floor(window.__YARO_AUTHORITATIVE_BALANCE__));
+    var lbl = pb.balanceLabel || pb.label || (pb.node && pb.node.getComponent && pb.node.getComponent('cc.Label'));
+    if (lbl && typeof lbl.string !== 'undefined') {
+      lbl.string = window.__YARO_FORMAT_COINS__(authBal);
+    }
+  }
+
   function patchBalanceComponent(pb) {
-    if (!pb || pb.__yaroFmtPatched) return;
-    pb.__yaroFmtPatched = true;
+    if (!pb || pb.__yaroAuthPatched) return;
+    pb.__yaroAuthPatched = true;
     var origSet = pb.setBalance;
-    pb.setBalance = function(amount, animate) {
-      var target = (typeof amount === 'number' && !isNaN(amount)) ? amount : Number(window.__YARO_INITIAL_COINS__ || 0);
+    pb.setBalance = function(_ignoredGameServerAmount, _animate) {
+      // NEVER display Teen Patti game-server dummy/demo balance; always render YaroServer authoritative balance
+      var authBal = (typeof window.__YARO_AUTHORITATIVE_BALANCE__ === 'number' && !isNaN(window.__YARO_AUTHORITATIVE_BALANCE__))
+        ? Math.max(0, Math.floor(window.__YARO_AUTHORITATIVE_BALANCE__))
+        : 0;
       if (typeof origSet === 'function') {
-        try { origSet.call(this, target, false); } catch (e) {}
+        try { origSet.call(this, authBal, false); } catch (e) {}
       }
-      var lbl = this.balanceLabel || this.label || (this.node && this.node.getComponent && this.node.getComponent('cc.Label'));
-      if (lbl && typeof lbl.string !== 'undefined') {
-        lbl.string = window.__YARO_FORMAT_COINS__(target);
+      renderAuthoritativeBalance(this);
+    };
+    renderAuthoritativeBalance(pb);
+  }
+
+  function patchNetworkComponent(net) {
+    if (!net || net.__yaroWalletPatched) return;
+    net.__yaroWalletPatched = true;
+    var origPlaceBet = net.placeBet;
+    if (typeof origPlaceBet !== 'function') return;
+    net.__origPlaceBet = origPlaceBet.bind(net);
+    net.placeBet = function(position, amount) {
+      var amt = Math.floor(Number(amount || 0));
+      if (!amt || amt <= 0) return;
+      var curBal = Number(window.__YARO_AUTHORITATIVE_BALANCE__ || 0);
+      if (curBal < amt) {
+        if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+          window.ReactNativeWebView.postMessage(JSON.stringify({
+            type: 'RECHARGE_REQUEST',
+            payload: { required: amt, current: curBal },
+            timestamp: Date.now()
+          }));
+        }
+        return;
+      }
+      var reqId = 'tp_bet_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+      window.__YARO_TP_PENDING_BETS__[reqId] = { position: position, amount: amt, net: net };
+      if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+        window.ReactNativeWebView.postMessage(JSON.stringify({
+          type: 'BET_REQUEST',
+          payload: { spotId: String(position || 'B'), amount: amt, reqId: reqId },
+          timestamp: Date.now()
+        }));
       }
     };
   }
 
   window.__YARO_SYNC_TP_BALANCE__ = function(realCoins) {
-    var safe = Math.max(0, Math.floor(Number(realCoins) || 0));
+    if (typeof realCoins !== 'number' || isNaN(realCoins)) return;
+    var safe = Math.max(0, Math.floor(realCoins));
+    window.__YARO_AUTHORITATIVE_BALANCE__ = safe;
     window.__YARO_INITIAL_COINS__ = safe;
     try {
       var ccRef = window.cc;
@@ -100,11 +151,31 @@ const TEEN_PATTI_BOOTSTRAP_JS = `
     } catch (e) {}
   };
 
-  // Periodically attach formatter & apply authoritative app coins until scene mounts
+  window.onNativeMessage = function(msg) {
+    try {
+      var payload = (msg && msg.payload) || msg || {};
+      var action = payload.action;
+      if (typeof payload.balanceAfter === 'number' && !isNaN(payload.balanceAfter)) {
+        window.__YARO_SYNC_TP_BALANCE__(payload.balanceAfter);
+      } else if (typeof payload.balance === 'number' && !isNaN(payload.balance)) {
+        window.__YARO_SYNC_TP_BALANCE__(payload.balance);
+      }
+      if (action === 'BET_CONFIRMED' && payload.reqId) {
+        var pending = window.__YARO_TP_PENDING_BETS__[payload.reqId];
+        delete window.__YARO_TP_PENDING_BETS__[payload.reqId];
+        if (pending && pending.net && typeof pending.net.__origPlaceBet === 'function') {
+          pending.net.__origPlaceBet(pending.position, pending.amount);
+        }
+      } else if (action === 'BET_REJECTED' && payload.reqId) {
+        delete window.__YARO_TP_PENDING_BETS__[payload.reqId];
+      }
+    } catch (e) {}
+  };
+
   var tries = 0;
   var bootTimer = setInterval(function() {
     tries++;
-    if (tries > 40) {
+    if (tries > 60) {
       clearInterval(bootTimer);
       return;
     }
@@ -113,15 +184,14 @@ const TEEN_PATTI_BOOTSTRAP_JS = `
       var scene = ccRef && ccRef.director && ccRef.director.getScene && ccRef.director.getScene();
       if (!scene) return;
       var pb = findCompRecursive(scene, 'PlayerBalance');
-      if (pb) {
-        patchBalanceComponent(pb);
-        if (typeof window.__YARO_INITIAL_COINS__ === 'number') {
-          pb.setBalance(window.__YARO_INITIAL_COINS__, false);
-        }
+      var net = findCompRecursive(scene, 'GameNetwork');
+      if (pb) patchBalanceComponent(pb);
+      if (net) patchNetworkComponent(net);
+      if (pb && net) {
         clearInterval(bootTimer);
       }
     } catch (e) {}
-  }, 350);
+  }, 300);
 
   true;
 })();
@@ -143,10 +213,11 @@ export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
 }) => {
   const webViewRef = useRef<WebView>(null);
   const loadFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latestCoinsRef = useRef(coinsBalance);
-  latestCoinsRef.current = coinsBalance;
+  const hasRealBalance = typeof coinsBalance === 'number' && Number.isFinite(coinsBalance);
+  const latestCoinsRef = useRef<number | undefined>(hasRealBalance ? coinsBalance : undefined);
+  if (hasRealBalance) latestCoinsRef.current = coinsBalance;
 
-  const buildTeenPattiUrl = useCallback((raw: string, initialCoins?: number) => {
+  const buildTeenPattiUrl = useCallback((raw: string) => {
     let next = normalizeGameUrl(raw || '');
     if (!next) return '';
     // Ensure Teen Patti connects to the live games.yaroapp.in socket server (not localhost:3104)
@@ -154,30 +225,29 @@ export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
       const sep = next.includes('?') ? '&' : '?';
       next = `${next}${sep}server=${encodeURIComponent('https://games.yaroapp.in')}`;
     }
-    // Pass the user's real Yaro app coins instead of letting Teen Patti default to 100,000
-    const safeCoins = Math.max(0, Math.floor(Number(initialCoins ?? 0) || 0));
-    if (!/[?&]chips=/i.test(next)) {
-      const sep = next.includes('?') ? '&' : '?';
-      next = `${next}${sep}chips=${safeCoins}`;
-    }
     return next;
   }, []);
 
-  const [activeUrl, setActiveUrl] = useState(() => buildTeenPattiUrl(url, coinsBalance));
+  const [activeUrl, setActiveUrl] = useState(() => buildTeenPattiUrl(url));
   const [loading, setLoading] = useState(true);
   const [errorState, setErrorState] = useState<string | null>(null);
 
   useEffect(() => {
-    const nextUrl = buildTeenPattiUrl(url, latestCoinsRef.current);
+    const nextUrl = buildTeenPattiUrl(url);
     setActiveUrl(nextUrl);
     if (nextUrl) {
       setErrorState(null);
     }
   }, [url, buildTeenPattiUrl]);
 
-  // Keep Teen Patti balance synced whenever the user's real Yaro app wallet changes
+  // Live sync whenever authoritative YaroServer wallet balance changes
   useEffect(() => {
-    if (typeof coinsBalance === 'number' && !isNaN(coinsBalance) && webViewRef.current) {
+    if (
+      typeof coinsBalance === 'number' &&
+      Number.isFinite(coinsBalance) &&
+      webViewRef.current &&
+      gameSessionManager.shouldApplyExternalBalanceUpdate(coinsBalance)
+    ) {
       const safeCoins = Math.max(0, Math.floor(coinsBalance));
       webViewRef.current.injectJavaScript(`
         if (typeof window.__YARO_SYNC_TP_BALANCE__ === 'function') {
@@ -225,15 +295,29 @@ export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
           return;
         }
         if (type === 'ROUND_COMPLETED') {
-          onRefreshBalance?.();
+          const totalPayout = Number(parsed?.totalPayout || parsed?.payload?.totalPayout || 0);
+          const roundId = Number(parsed?.roundId || parsed?.payload?.roundId || 0) || Date.now();
+          if (totalPayout > 0) {
+            // Credit verified winning payout on authoritative YaroServer wallet
+            gameBridge.emit('WIN_PAYOUT', {
+              spotId: 'teen_patti_win',
+              multiplier: 2,
+              winAmount: totalPayout,
+              roundNumber: roundId,
+              reqId: `tp_win_${sessionId}_${roundId}_${totalPayout}`,
+            });
+          } else {
+            onRefreshBalance?.();
+          }
           return;
         }
+        // Forward BET_REQUEST, RECHARGE_REQUEST, etc. to GameSessionManager
         gameBridge.handleCocosMessage(raw);
       } catch (err) {
         console.warn('[YaroTeenPattiView] Message parse notice:', err);
       }
     },
-    [onGameReady, onClose, onRefreshBalance]
+    [sessionId, onGameReady, onClose, onRefreshBalance]
   );
 
   const handleRetry = () => {
@@ -245,7 +329,7 @@ export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
 
   return (
     <View style={styles.container}>
-      {Boolean(activeUrl) && (
+      {Boolean(activeUrl && hasRealBalance) && (
         <WebView
           ref={webViewRef}
           source={{ uri: activeUrl }}
@@ -253,7 +337,8 @@ export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
           injectedJavaScriptBeforeContentLoaded={`
             window.__YARO_SESSION_ID__ = ${JSON.stringify(sessionId || '')};
             window.__YARO_TICKET__ = ${JSON.stringify(ticket || '')};
-            window.__YARO_INITIAL_COINS__ = ${typeof coinsBalance === 'number' && !isNaN(coinsBalance) ? Math.max(0, Math.floor(coinsBalance)) : 0};
+            window.__YARO_AUTHORITATIVE_BALANCE__ = ${Math.max(0, Math.floor(Number(coinsBalance)))};
+            window.__YARO_INITIAL_COINS__ = ${Math.max(0, Math.floor(Number(coinsBalance)))};
             ${TEEN_PATTI_BOOTSTRAP_JS}
           `}
           onMessage={handleMessage}
@@ -306,9 +391,9 @@ export const YaroTeenPattiView: React.FC<YaroTeenPattiViewProps> = ({
         />
       )}
 
-      {(loading || !activeUrl) && !errorState && (
+      {(loading || !activeUrl || !hasRealBalance) && !errorState && (
         <GameLoading
-          message={!activeUrl ? 'Starting Yaro Teen Patti...' : 'Loading Yaro Teen Patti...'}
+          message={!hasRealBalance ? 'Loading Wallet Balance...' : (!activeUrl ? 'Starting Yaro Teen Patti...' : 'Loading Yaro Teen Patti...')}
           onClose={onClose}
         />
       )}

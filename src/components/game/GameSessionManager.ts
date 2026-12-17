@@ -235,8 +235,14 @@ export class GameSessionManager {
         } catch {}
       }
 
-      if (typeof liveBalance !== 'number' && typeof params.currentUser?.diamonds === 'number') {
-        liveBalance = Number(params.currentUser.diamonds);
+      // Never fall back to dummy/demo/local balance if server wallet is unavailable for Teen Patti
+      if (typeof liveBalance !== 'number' || isNaN(liveBalance)) {
+        if (gameId === 'teen-patti') {
+          throw new Error('Could not verify your real Yaro wallet balance from server. Please retry.');
+        }
+        if (typeof params.currentUser?.diamonds === 'number') {
+          liveBalance = Number(params.currentUser.diamonds);
+        }
       }
 
       this.authoritativeBalance = typeof liveBalance === 'number' && !isNaN(liveBalance) ? liveBalance : undefined;

@@ -80,6 +80,8 @@ export default function RoomEmojiModal({
 
   const categories = useMemo(() => {
     const ordered = ['All'];
+    const hasVip = (emojiList || []).some((e) => e.category === 'VIP');
+    if (hasVip) ordered.push('VIP');
     const hasYaroBaby = (emojiList || []).some((e) => e.category === 'Yaro Baby');
     if (hasYaroBaby) ordered.push('Yaro Baby');
     const hasUnique = (emojiList || []).some((e) => e.category === 'Unique');
@@ -171,8 +173,12 @@ export default function RoomEmojiModal({
               ))
             ) : (
               filteredEmojis.map((item, idx) => {
-                const isUniqueGif = item.category === 'Unique' || item.code === 'ludo_dice' || item.code === 'hand_dice';
-                const imgSource = isUniqueGif
+                const isAnimatedTile =
+                  item.category === 'VIP' ||
+                  item.category === 'Unique' ||
+                  item.code === 'ludo_dice' ||
+                  item.code === 'hand_dice';
+                const imgSource = isAnimatedTile
                   ? (item.localGif || (item.gifUrl ? { uri: resolveEmojiUrl(item.gifUrl) } : item.localPng))
                   : (item.localPng ? item.localPng : { uri: resolveEmojiUrl(item.pngUrl || item.icon) });
 

@@ -33,8 +33,9 @@ export function useGift({
   const [sending, setSending] = useState(false);
   const [confirmationPending, setConfirmationPending] = useState(false);
   const [lastSentGift, setLastSentGift] = useState(null);
-  const [comboCount, setComboCount] = useState(1);
-  const comboCountRef = useRef(1);
+  const [comboCount, setComboCount] = useState(0);
+  const comboCountRef = useRef(0);
+  const comboKeyRef = useRef('');
   const comboTimerRef = useRef(null);
   const [quickSendVisible, setQuickSendVisible] = useState(false);
   const quickSendTimerRef = useRef(null);
@@ -167,7 +168,12 @@ export function useGift({
       deductLocalBalance?.(totalCost);
 
       if (comboTimerRef.current) clearTimeout(comboTimerRef.current);
-      comboCountRef.current = Math.max(1, (comboCountRef.current || 0) + 1);
+      const nextComboKey = `${String(giftToSend._id || giftToSend.id || '')}:${receivers.map(r => String(r.id || r._id || r.userId || '')).sort().join(',')}`;
+      if (comboKeyRef.current !== nextComboKey) {
+        comboKeyRef.current = nextComboKey;
+        comboCountRef.current = 0;
+      }
+      comboCountRef.current = Number(comboCountRef.current || 0) + Number(quantity || 1);
       const nextCombo = comboCountRef.current;
       setComboCount(nextCombo);
       setLastSentGift({
@@ -177,10 +183,11 @@ export function useGift({
         gift: giftToSend,
       });
       comboTimerRef.current = setTimeout(() => {
-        comboCountRef.current = 1;
-        setComboCount(1);
+        comboCountRef.current = 0;
+        comboKeyRef.current = '';
+        setComboCount(0);
         setLastSentGift(null);
-      }, 3500);
+      }, 4200);
 
       const requestId = `gift_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
       try {

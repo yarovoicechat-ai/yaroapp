@@ -18,10 +18,13 @@ export function useGiftQueue() {
   const currentTimeoutRef = useRef(null);
   const activeIdRef = useRef(null);
 
+  const activeAnimRef = useRef(null);
+
   const processNext = useCallback(() => {
     if (queueRef.current.length === 0) {
       isPlayingRef.current = false;
       activeIdRef.current = null;
+      activeAnimRef.current = null;
       setActiveAnimation(null);
       return;
     }
@@ -32,6 +35,7 @@ export function useGiftQueue() {
 
     const item = queueRef.current.shift();
     activeIdRef.current = item.id;
+    activeAnimRef.current = item;
     setActiveAnimation(item);
 
     const isSvga =
@@ -69,6 +73,30 @@ export function useGiftQueue() {
         ''
       );
 
+      // Live-merge into currently playing animation if same sender + same gift + same receiver
+      // Prevents long backlogs of late replaying animations on other users' devices!
+      const curActive = activeAnimRef.current;
+      if (
+        isPlayingRef.current &&
+        curActive &&
+        giftId &&
+        String(curActive.gift?.id || curActive.gift?._id || curActive.giftId || '') === giftId &&
+        String(curActive.sender?.id || curActive.sender?._id || curActive.sender?.userId || '') === senderId &&
+        String(curActive.receivers?.[0]?.id || curActive.receivers?.[0]?._id || curActive.receiver?.id || '') === receiverId
+      ) {
+        const nextQty = Number(giftEvent.comboCount || 0) > 0
+          ? Math.max(Number(giftEvent.comboCount), Number(curActive.quantity || 1) + Number(giftEvent.quantity || 1))
+          : (Number(curActive.quantity || 1) + Number(giftEvent.quantity || 1));
+        const updated = {
+          ...curActive,
+          quantity: nextQty,
+          comboCount: Math.max(Number(curActive.comboCount || 1), Number(giftEvent.comboCount || 1), nextQty),
+        };
+        activeAnimRef.current = updated;
+        setActiveAnimation(updated);
+        return;
+      }
+
       // Smart Grouping: Check if an identical gift from same sender to same receiver is already in queue
       const existingIdx = queueRef.current.findIndex(
         (item) =>
@@ -95,8 +123,8 @@ export function useGiftQueue() {
         id: giftEvent.animationId || `q_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
       };
 
-      // Cap queue size at 15 to prevent memory pressure on lower-end devices
-      if (queueRef.current.length >= 15) {
+      // Cap queue size at 3 so other users never see stale animations playing long after gifting stopped
+      if (queueRef.current.length >= 3) {
         queueRef.current.sort((a, b) => (a.priority || 0) - (b.priority || 0));
         queueRef.current.shift();
       }
@@ -117,6 +145,7 @@ export function useGiftQueue() {
     }
     isPlayingRef.current = false;
     activeIdRef.current = null;
+    activeAnimRef.current = null;
     setActiveAnimation(null);
   }, []);
 

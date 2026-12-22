@@ -1194,12 +1194,16 @@ export default function VoiceRoomScreen() {
 
       const newNotifs = recipients.map((rec, idx) => ({
         id: `notif_${txId}_${rec.id || rec.userId || idx}_${Math.random().toString(36).substr(2, 4)}`,
+        senderId: user?.userId || user?._id || user?.id || 'you',
         senderName: user?.name || 'You',
         senderAvatar: user?.image || user?.avatar,
+        giftId: data.gift?._id || data.gift?.id || giftName,
         giftName,
         giftIcon: giftVisual.giftIcon,
         giftImage: giftVisual.giftImage,
         quantity: data.quantity || 1,
+        comboCount: data.comboCount || data.quantity || 1,
+        receiverId: rec.id || rec._id || rec.userId || '',
         receiverText: rec.name || 'Recipient',
         receiverAvatar: rec.avatar || rec.image || '',
         receivers: [rec],

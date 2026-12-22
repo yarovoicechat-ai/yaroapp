@@ -42,14 +42,21 @@ export function mergeGiftNotificationList(prevList = [], incoming) {
     });
     if (existingIdx !== -1) {
       const existing = next[existingIdx];
+      const incomingCombo = Number(item.comboCount || 0);
+      const summedQty = Number(existing.quantity || 1) + Number(item.quantity || 1);
+      // Keep patti quantity strictly synced with sender comboCount when present so button & patti ALWAYS match
+      const syncedQty = incomingCombo > 0 ? Math.max(incomingCombo, Number(existing.quantity || 0)) : summedQty;
       next[existingIdx] = {
         ...existing,
-        quantity: Number(existing.quantity || 1) + Number(item.quantity || 1),
+        quantity: syncedQty,
         comboTick: Number(existing.comboTick || 0) + 1,
         timestamp: Date.now(),
       };
     } else {
-      next.push({ ...item, comboTick: Number(item.comboTick || 0) });
+      const initialQty = Number(item.comboCount || 0) > 0
+        ? Math.max(Number(item.comboCount), Number(item.quantity || 1))
+        : Number(item.quantity || 1);
+      next.push({ ...item, quantity: initialQty, comboTick: Number(item.comboTick || 0) });
     }
   });
   return next.slice(-15);

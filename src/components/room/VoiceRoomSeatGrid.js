@@ -10,7 +10,7 @@ import AvatarWithFrame from '../AvatarWithFrame';
 import SvgaView from '../SvgaView';
 import { DEFAULT_SEAT_IMAGE, LOCK_SEAT_IMAGE, getDefaultSeatMicImage, getDefaultSeatLockImage, resolveSeatMicWaveColors } from '../../utils/cosmeticResolver';
 import { useVoiceRoomSpeaking } from '../../context/VoiceRoomSpeakingContext';
-import { findSeatBond, findUserRoomBond, getRelationMeta } from '../relationship/relationshipConfig';
+import { findSeatBond, getRelationMeta } from '../relationship/relationshipConfig';
 import FamilyTagPill from '../family/FamilyTagPill';
 
 const { width } = Dimensions.get('window');
@@ -92,31 +92,6 @@ function VoiceRoomSeatGrid({
   const seatNodeRefs = React.useRef({});
   const topPairBond =
     topTwoSeats?.length >= 2 ? findSeatBond(topTwoSeats[0]?.user, topTwoSeats[1]?.user, roomBonds) : null;
-
-  const renderSeatRelationBadge = (seatUser) => {
-    const bond = findUserRoomBond(seatUser, roomBonds);
-    if (!bond) return null;
-    const meta = getRelationMeta(bond.relationType);
-    return (
-      <LinearGradient
-        colors={meta.colors}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 0 }}
-        style={{
-          paddingHorizontal: 5,
-          paddingVertical: 1,
-          borderRadius: 7,
-          marginTop: 2,
-          flexDirection: 'row',
-          alignItems: 'center',
-        }}
-      >
-        <Text style={{ color: '#FFFFFF', fontSize: 7.5, fontWeight: '900' }} numberOfLines={1}>
-          {meta.emoji} {meta.shortLabel} Lv.{bond.cpLevel || 1}
-        </Text>
-      </LinearGradient>
-    );
-  };
 
   if (teamBattle?.active) {
     const flatBottomSeats = Array.isArray(bottomSeatRows)
@@ -406,7 +381,6 @@ function VoiceRoomSeatGrid({
                       </View>
                     </VipMicWave>
                     <IdentityDisplayName name={seat.user.name} effect={seatNameEffect(seat.user)} style={styles.topSeatUserName} />
-                    {renderSeatRelationBadge(seat.user)}
                     {showSeatCharm && (
                       <View style={styles.charmPill}>
                         <Text style={styles.charmFlower}>🌸</Text>
@@ -581,7 +555,6 @@ function VoiceRoomSeatGrid({
                         </View>
                       </VipMicWave>
                       <IdentityDisplayName name={seat.user.name} effect={seatNameEffect(seat.user)} isCrowded={isCompactLayout || isSixPerRow} style={[styles.seatUserName, isCompactLayout && { fontSize: 9.5, maxWidth: 66 }, isSixPerRow && { fontSize: 8, maxWidth: 50 }]} />
-                      {renderSeatRelationBadge(seat.user)}
                       {showSeatCharm && (
                         <View style={[styles.charmPill, (isCompactLayout || isSixPerRow) && { paddingHorizontal: 3, paddingVertical: 0 }]}>
                           <Text style={styles.charmFlower}>🌸</Text>

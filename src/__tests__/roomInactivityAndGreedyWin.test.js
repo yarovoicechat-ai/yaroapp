@@ -23,29 +23,18 @@ describe('Room 10-min inactivity auto-leave, Test/Fake ID display, and Greedy Wi
     expect(res.reason).toBe('no_seat');
   });
 
-  it('kicks seated muted user after 10 minutes on mute', () => {
+  it('never kicks seated muted user even after 10+ minutes on mute', () => {
     const start = 2_000_000;
-    expect(
-      evaluateRoomInactivity({
-        now: start + ROOM_INACTIVITY_TIMEOUT_MS - 500,
-        isSeated: true,
-        isMuted: true,
-        seatedSince: start,
-        mutedSince: start,
-        lastSpokeAt: start,
-      }).shouldKick
-    ).toBe(false);
-
     const res = evaluateRoomInactivity({
-      now: start + ROOM_INACTIVITY_TIMEOUT_MS,
+      now: start + ROOM_INACTIVITY_TIMEOUT_MS * 2,
       isSeated: true,
       isMuted: true,
       seatedSince: start,
       mutedSince: start,
       lastSpokeAt: start,
     });
-    expect(res.shouldKick).toBe(true);
-    expect(res.reason).toBe('muted');
+    expect(res.shouldKick).toBe(false);
+    expect(res.reason).toBe(null);
   });
 
   it('keeps unmuted seated user in room even when silent', () => {

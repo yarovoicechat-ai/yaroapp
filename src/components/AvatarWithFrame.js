@@ -250,10 +250,10 @@ function AvatarWithFrame({
     );
   };
 
-  // Keep the user's avatar at exactly `size`; scale frames cleanly around each
-  // avatar so small seat badges stay compact and profile avatars remain balanced.
-  const defaultFrameScale = size >= 70 ? 1.38 : size >= 52 ? 1.34 : 1.28;
-  const maxAllowedScale = size <= 48 ? 1.44 : 1.56;
+  // Keep the user's avatar at exactly `size`; scale frames generously around each
+  // avatar so the frame ring wraps cleanly outside the avatar circle (never smaller).
+  const defaultFrameScale = size >= 70 ? 1.58 : size >= 52 ? 1.54 : 1.48;
+  const maxAllowedScale = size <= 48 ? 1.72 : 1.88;
   const configuredFrameScale =
     propFrameScale ??
     uploadedFrame?.frameScale ??
@@ -267,12 +267,11 @@ function AvatarWithFrame({
     : parsedFrameScale > 3 && parsedFrameScale <= 300
       ? parsedFrameScale / 100
       : parsedFrameScale;
-  // Re-center oversized legacy backend frame scales (e.g. 1.75-2.0) into a balanced range
   const fittedCustomScale = Number.isFinite(normalizedFrameScale) && normalizedFrameScale > 0
-    ? (normalizedFrameScale >= 1.65 ? Math.min(maxAllowedScale, normalizedFrameScale * 0.8) : normalizedFrameScale)
+    ? normalizedFrameScale
     : null;
   const frameScale = fittedCustomScale
-    ? Math.min(maxAllowedScale, Math.max(1.05, fittedCustomScale))
+    ? Math.min(maxAllowedScale, Math.max(1.36, fittedCustomScale))
     : defaultFrameScale;
   const frameSize = Math.max(1, Math.round(size * frameScale));
 

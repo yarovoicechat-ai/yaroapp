@@ -3,21 +3,15 @@ export const SPEECH_ACTIVITY_GRACE_MS = 2 * 60 * 1000;
 
 /**
  * Evaluates whether a voice-room participant has exceeded the 10-minute
- * inactivity limit:
- *  1) In room > 10 minutes without joining a seat
- *  2) On a seat with mic muted > 10 minutes
- *  Never kicks a participant who spoke recently.
+ * unseated inactivity limit (in room > 10 minutes without joining a seat).
+ * Seated users (whether muted or unmuted) are NEVER auto-kicked for mute duration.
  */
 export const evaluateRoomInactivity = ({
   now = Date.now(),
   isExempt = false,
   isSeated = false,
-  isMuted = true,
   unseatedSince = null,
-  seatedSince = null,
-  mutedSince = null,
   lastSpokeAt = null,
-  supportsSpeechCheck = true,
   timeoutMs = ROOM_INACTIVITY_TIMEOUT_MS,
 } = {}) => {
   if (isExempt) {
@@ -43,17 +37,6 @@ export const evaluateRoomInactivity = ({
     return { shouldKick: false, reason: null, message: null };
   }
 
-  if (isMuted) {
-    if (typeof mutedSince === 'number' && mutedSince > 0 && currentTs - mutedSince >= limit) {
-      return {
-        shouldKick: true,
-        reason: 'muted',
-        message: 'Aapka mic seat par 10 minute se zyada mute tha, isliye aapko room se bahar kar diya gaya.',
-      };
-    }
-  }
-
-  // Keep users who are actively seated with their microphone ON in the room.
-  // Do not auto-kick unmuted speakers if hardware mic levels dip or stay quiet.
+  // Seated users (muted or unmuted) are never auto-kicked for being muted.
   return { shouldKick: false, reason: null, message: null };
 };

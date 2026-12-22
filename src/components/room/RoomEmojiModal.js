@@ -175,6 +175,7 @@ export default function RoomEmojiModal({
               filteredEmojis.map((item, idx) => {
                 const isAnimatedTile =
                   item.category === 'VIP' ||
+                  item.category === 'Yaro Baby' ||
                   item.category === 'Unique' ||
                   item.code === 'ludo_dice' ||
                   item.code === 'hand_dice';

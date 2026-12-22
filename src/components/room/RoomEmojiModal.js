@@ -49,15 +49,22 @@ export default function RoomEmojiModal({
       .get('/emojis')
       .then((res) => {
         if (isMounted && res.data?.data && Array.isArray(res.data.data) && res.data.data.length > 0) {
-          // Merge with local bundled mappings to get bundled local png/gif fallbacks
+          // Merge with local bundled mappings and preserve bundled-only emojis (e.g. Yaro Baby, 3D Dice)
           const bundledMap = new Map(BUNDLED_EMOJIS.map((e) => [e.code, e]));
+          const remoteCodes = new Set();
           const merged = res.data.data.map((item) => {
+            remoteCodes.add(item.code);
             const local = bundledMap.get(item.code);
             return {
               ...item,
               localPng: local?.localPng,
               localGif: local?.localGif,
             };
+          });
+          BUNDLED_EMOJIS.forEach((localItem) => {
+            if (!remoteCodes.has(localItem.code)) {
+              merged.push(localItem);
+            }
           });
           setEmojiList(merged);
         }
@@ -73,6 +80,8 @@ export default function RoomEmojiModal({
 
   const categories = useMemo(() => {
     const ordered = ['All'];
+    const hasYaroBaby = (emojiList || []).some((e) => e.category === 'Yaro Baby');
+    if (hasYaroBaby) ordered.push('Yaro Baby');
     const hasUnique = (emojiList || []).some((e) => e.category === 'Unique');
     if (hasUnique) ordered.push('Unique');
     const seen = new Set(ordered);
@@ -177,7 +186,16 @@ export default function RoomEmojiModal({
                     }}
                     activeOpacity={0.75}
                   >
-                    <View style={styles.emojiIconWrap}>
+                    <View
+                      style={[
+                        styles.emojiIconWrap,
+                        item.category === 'Yaro Baby' && {
+                          backgroundColor: 'rgba(255, 255, 255, 0.92)',
+                          borderRadius: 14,
+                          padding: 4,
+                        },
+                      ]}
+                    >
                       <Image
                         source={imgSource}
                         style={styles.emojiImage}

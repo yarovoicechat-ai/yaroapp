@@ -32,7 +32,8 @@ import { AlertService } from '../../utils/AlertService';
 
 import LiveTopHeader from '../../components/live/LiveTopHeader';
 import LiveGiftBanner from '../../components/live/LiveGiftBanner';
-import LivePKBar from '../../components/live/LivePKBar';
+import LivePKBar, { LivePKSeatsRow } from '../../components/live/LivePKBar';
+import LivePKMatchSheet from '../../components/live/LivePKMatchSheet';
 import FloatingGameBannerWidget from '../../components/room/FloatingGameBannerWidget';
 import LiveChatOverlay from '../../components/live/LiveChatOverlay';
 import LiveFloatingSideBadges from '../../components/live/LiveFloatingSideBadges';
@@ -218,6 +219,13 @@ export default function LiveStreamScreen({ navigation, route }) {
   const [pkWinnerInfo, setPkWinnerInfo] = useState(null);
   const [rivalRtc, setRivalRtc] = useState(null);
   const [rivalConnection, setRivalConnection] = useState(null);
+  const [pkMatchVisible, setPkMatchVisible] = useState(false);
+  const [allowRandomPK, setAllowRandomPK] = useState(true);
+  const [allowHostPK, setAllowHostPK] = useState(true);
+  const [followedLiveRooms, setFollowedLiveRooms] = useState([]);
+  const [randomLiveRooms, setRandomLiveRooms] = useState([]);
+  const [pkCandidatesLoading, setPkCandidatesLoading] = useState(false);
+  const [matchingRandomPK, setMatchingRandomPK] = useState(false);
   const rivalConnectionRef = useRef(null);
   const sharingRef = useRef(false);
   const pkTimerIntervalRef = useRef(null);
@@ -932,6 +940,28 @@ export default function LiveStreamScreen({ navigation, route }) {
     }
   };
 
+  const loadPKCandidates = async () => {
+    setPkCandidatesLoading(true);
+    try {
+      const res = await apiUtil.get('/live/pk-candidates');
+      const payload = res.data?.data || {};
+      setFollowedLiveRooms(Array.isArray(payload.followedLiveRooms) ? payload.followedLiveRooms : []);
+      setRandomLiveRooms(Array.isArray(payload.randomLiveRooms) ? payload.randomLiveRooms : []);
+    } catch (_) {
+      try {
+        const res = await apiUtil.get('/live/rooms');
+        const raw = res.data?.data;
+        const list = (Array.isArray(raw) ? raw : raw?.rooms || []).filter(
+          r => String(r._id) !== String(roomId) && r.status === 'live',
+        );
+        setRandomLiveRooms(list);
+        setFollowedLiveRooms([]);
+      } catch {}
+    } finally {
+      setPkCandidatesLoading(false);
+    }
+  };
+
   const handleTogglePK = async () => {
     const socket = getSocket();
     if (!socket?.connected) {
@@ -939,61 +969,80 @@ export default function LiveStreamScreen({ navigation, route }) {
       return;
     }
     if (isPK) {
-      socket.emit('live:pk_end', { roomId });
-      setIsPK(false);
-      AlertService.show('PK Battle', 'PK Battle ended.', 'info');
-    } else {
-      try {
-        const res = await apiUtil.get('/live/rooms');
-        const rawRooms = res.data?.data;
-        const activeRooms = Array.isArray(rawRooms) ? rawRooms : rawRooms?.rooms || [];
-        const otherRooms = activeRooms.filter(r => String(r._id) !== String(roomId) && r.status === 'live');
-        if (otherRooms.length === 1) {
-          const target = otherRooms[0];
-          Alert.alert(
-            '⚔️ PK Battle Duration',
-            `Select duration to challenge ${target.host?.name || 'Broadcaster'}:`,
-            [
-              { text: '5 min', onPress: () => sendLivePKInvite(target._id, 300) },
-              { text: '15 min', onPress: () => sendLivePKInvite(target._id, 900) },
-              { text: '30 min', onPress: () => sendLivePKInvite(target._id, 1800) },
-              { text: 'Cancel', style: 'cancel' },
-            ]
-          );
-        } else if (otherRooms.length > 1) {
-          const buttons = otherRooms.slice(0, 4).map(target => ({
-            text: target.host?.name ? `${target.host.name}` : `Room ${String(target._id).slice(-4)}`,
-            onPress: () => {
-              Alert.alert(
-                '⚔️ PK Battle Duration',
-                `Select duration to challenge ${target.host?.name || 'Broadcaster'}:`,
-                [
-                  { text: '5 min', onPress: () => sendLivePKInvite(target._id, 300) },
-                  { text: '15 min', onPress: () => sendLivePKInvite(target._id, 900) },
-                  { text: '30 min', onPress: () => sendLivePKInvite(target._id, 1800) },
-                  { text: 'Cancel', style: 'cancel' },
-                ]
-              );
-            },
-          }));
-          buttons.push({ text: 'Cancel', style: 'cancel' });
-          Alert.alert('⚔️ Select Broadcaster Opponent', 'Choose an active live broadcaster to challenge:', buttons);
-        } else {
-          AlertService.show('PK Battle', 'No other broadcaster is currently live for a PK challenge.', 'info');
-        }
-      } catch (err) {
-        AlertService.show('PK Battle', err.response?.data?.message || 'Could not load available broadcasters.', 'error');
-      }
+      Alert.alert('End PK Battle?', 'Are you sure you want to end the current PK battle?', [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'End PK',
+          style: 'destructive',
+          onPress: () => {
+            socket.emit('live:pk_end', { roomId });
+            setIsPK(false);
+          },
+        },
+      ]);
+      return;
     }
     setRequestsVisible(false);
+    setPkMatchVisible(true);
+    loadPKCandidates();
   };
 
-  const sendLivePKInvite = (targetRoomId, durationSeconds) => {
+  const handleStartRandomBattle = async () => {
     const socket = getSocket();
-    if (socket?.connected) {
-      socket.emit('live:pk_invite', { roomId, targetRoomId, durationSeconds, pkType: 'room' });
-      AlertService.show('PK Match', `Challenged to ${Math.round(durationSeconds / 60)}-min PK Battle!`, 'info');
+    if (!socket?.connected) {
+      AlertService.show('Reconnecting', 'Please wait for live connection.', 'info');
+      return;
     }
+    setMatchingRandomPK(true);
+    try {
+      let pool = randomLiveRooms;
+      if (!pool.length) {
+        const res = await apiUtil.get('/live/pk-candidates').catch(() => apiUtil.get('/live/rooms'));
+        const data = res?.data?.data;
+        pool = Array.isArray(data?.randomLiveRooms)
+          ? data.randomLiveRooms
+          : (Array.isArray(data) ? data : []).filter(
+              r => String(r._id) !== String(roomId) && r.status === 'live',
+            );
+      }
+      if (!pool.length) {
+        AlertService.show('Random Battle', 'No other broadcaster is currently live for a PK match.', 'info');
+        return;
+      }
+      const target = pool[Math.floor(Math.random() * pool.length)];
+      socket.emit('live:pk_invite', {
+        roomId,
+        targetRoomId: target._id,
+        durationSeconds: 300,
+        pkType: 'room',
+        autoAccept: Boolean(allowRandomPK),
+      });
+      setPkMatchVisible(false);
+      if (!allowRandomPK) {
+        AlertService.show('PK Challenge Sent', `Challenged ${target.host?.name || 'Broadcaster'} to a 5-min PK Battle!`, 'info');
+      }
+    } catch (err) {
+      AlertService.show('Random Battle', err?.response?.data?.message || 'Could not start random PK.', 'error');
+    } finally {
+      setMatchingRandomPK(false);
+    }
+  };
+
+  const handleInviteFollowedHost = target => {
+    const socket = getSocket();
+    if (!socket?.connected) {
+      AlertService.show('Reconnecting', 'Please wait for live connection.', 'info');
+      return;
+    }
+    socket.emit('live:pk_invite', {
+      roomId,
+      targetRoomId: target._id,
+      durationSeconds: 300,
+      pkType: 'room',
+      autoAccept: false,
+    });
+    setPkMatchVisible(false);
+    AlertService.show('PK Invitation Sent', `Invited ${target.host?.name || 'Broadcaster'} to PK Battle!`, 'info');
   };
 
   const isHalfScreenGame = Boolean(activeGame && !isGameMinimized);
@@ -1015,21 +1064,86 @@ export default function LiveStreamScreen({ navigation, route }) {
   ]);
 
   return (
-    <View style={styles.screen}>
-      {/* 1. Main Video Area (Single Host or PK Split Screen) */}
-      <TouchableWithoutFeedback onPress={handleScreenDoubleTap}>
-        <View style={[styles.videoContainer, { height: videoHeight }]}>
-          {multi ? (
-            <View style={{ position: 'absolute', top: insets.top + 95, left: 4, right: 4, height: height * 0.48 }}>
-              <LiveVideoGrid count={room.seatCount || (room.maxGuests || 3) + 1} host={room.host} guests={guests}
-                hostUid={rtc?.hostUid} localUid={rtc?.agoraUid} isHost={isHost} ready={engineReady}
-                trackId={ar.trackId} frontCamera={ar.frontCamera} camera={camera}
-                muted={muted} onMute={isHost || rtc?.isCoHost ? handleToggleMute : undefined}
-                onCamera={rtc?.isCoHost ? handleToggleCamera : undefined}
-                onJoin={!isHost && !rtc?.isCoHost ? openConnection : undefined} onMuteGuest={muteGuest} />
-            </View>
-          ) : isPK ? (
-            <View style={styles.pkSplitRow}>
+    <View style={[styles.screen, isPK && styles.pkScreenBg]}>
+      {/* 1. Fullscreen / Multi Video Background (only when NOT in PK split mode) */}
+      {!isPK && (
+        <TouchableWithoutFeedback onPress={handleScreenDoubleTap}>
+          <View style={[styles.videoContainer, { height: videoHeight }]}>
+            {multi ? (
+              <View style={{ position: 'absolute', top: insets.top + 95, left: 4, right: 4, height: height * 0.48 }}>
+                <LiveVideoGrid count={room.seatCount || (room.maxGuests || 3) + 1} host={room.host} guests={guests}
+                  hostUid={rtc?.hostUid} localUid={rtc?.agoraUid} isHost={isHost} ready={engineReady}
+                  trackId={ar.trackId} frontCamera={ar.frontCamera} camera={camera}
+                  muted={muted} onMute={isHost || rtc?.isCoHost ? handleToggleMute : undefined}
+                  onCamera={rtc?.isCoHost ? handleToggleCamera : undefined}
+                  onJoin={!isHost && !rtc?.isCoHost ? openConnection : undefined} onMuteGuest={muteGuest} />
+              </View>
+            ) : (
+              <View style={StyleSheet.absoluteFill}>
+                {rtc && engineReady && (isHost || connected) ? (
+                  <>
+                    <AgoraVideoView
+                      key={`host-${isHost ? ar.trackId : rtc.hostUid}`}
+                      style={StyleSheet.absoluteFill}
+                      canvas={{ uid: isHost ? 0 : rtc.hostUid, ...(isHost ? { sourceType: ar.trackId === null ? 0 : 4, mirrorMode: ar.frontCamera ? 1 : 2 } : {}) }}
+                    />
+                    {isHost && (
+                      <ARFaceMaskOverlay
+                        effectId={ar.selectedId}
+                        intensity={ar.intensity}
+                        style={StyleSheet.absoluteFill}
+                      />
+                    )}
+                  </>
+                ) : (
+                  <View style={[styles.avatarFallback, StyleSheet.absoluteFill]}>
+                    <Image source={getUserAvatar(room.host)} style={styles.streamFallbackAvatarLarge} />
+                    <Text style={styles.fallbackTextLarge}>{room.host?.name || 'Broadcaster'}</Text>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {/* Ambient Dark/Gradient Overlay */}
+            <LinearGradient
+              colors={['rgba(0, 0, 0, 0.22)', 'transparent', 'rgba(0, 0, 0, 0.38)']}
+              style={StyleSheet.absoluteFillObject}
+              pointerEvents="none"
+            />
+          </View>
+        </TouchableWithoutFeedback>
+      )}
+
+      {/* 2. Top Header Bar (Host Capsule, Coins, Supporters, Close) */}
+      <View style={[{ paddingTop: insets.top + 8 }, isPK && styles.pkHeaderBg]}>
+        <LiveTopHeader
+          room={room}
+          isHost={isHost}
+          viewerCount={room.viewerCount || 0}
+          diamonds={room.totalDiamonds || room.totalCoins || 0}
+          hourlyRank={room.hourlyRank || 0}
+          level={room.host?.level || 1}
+          topSupporters={room.topSupporters || []}
+          isFollowing={isFollowing}
+          onFollow={followHost}
+          onClose={() => navigation.goBack()}
+          onPressHost={() => room.host?._id && navigation.navigate('UserProfile', { userId: room.host._id })}
+          onPressSupporter={() => setContributionModalVisible(true)}
+        />
+      </View>
+
+      {/* 2b. Clean Stacked PK Area (Blue vs Pink Bar -> Split Video -> Contributor Seats Row) */}
+      {isPK && !multi && (
+        <View style={styles.pkStageWrap}>
+          <LivePKBar
+            isPKActive={isPK}
+            leftScore={leftScore}
+            rightScore={rightScore}
+            timeLeft={pkTimeFormatted}
+          />
+
+          <TouchableWithoutFeedback onPress={handleScreenDoubleTap}>
+            <View style={[styles.pkSplitRow, { height: Math.round(height * 0.39) }]}>
               {/* Left Stream: Broadcaster */}
               <View style={styles.streamHalf}>
                 {rtc && engineReady && (isHost || connected) ? (
@@ -1054,10 +1168,9 @@ export default function LiveStreamScreen({ navigation, route }) {
                     <Text style={styles.fallbackText}>{room.host?.name || 'Broadcaster'}</Text>
                   </View>
                 )}
-                {/* Broadcaster Name & Score Tag */}
-                <View style={styles.streamTagLeft}>
-                  <Text style={styles.starSmall}>⭐</Text>
-                  <Text style={styles.streamScore}>{leftScore}</Text>
+                <View style={styles.pkRankBadgeLeft}>
+                  <Text style={styles.pkRankLabel}>Rank</Text>
+                  <Text style={styles.pkRankValue}>#{room.hourlyRank || 1}</Text>
                 </View>
               </View>
 
@@ -1075,65 +1188,30 @@ export default function LiveStreamScreen({ navigation, route }) {
                     connection={rivalConnection}
                   />
                 )}
-                {/* Rival Broadcaster Name & Score Tag */}
-                <View style={styles.streamTagRight}>
-                  <Text style={styles.streamTagHostText}>💖 {rivalUser?.name || 'Rival broadcaster'} 💖</Text>
-                  <Text style={styles.streamScore}>⭐ {rightScore}</Text>
+                {/* Top-right Rival Host Pill */}
+                <View style={styles.pkRivalPill}>
+                  <Image source={getUserAvatar(rivalUser)} style={styles.pkRivalAvatar} />
+                  <Text style={styles.pkRivalName} numberOfLines={1}>
+                    {rivalUser?.name || 'Rival'}
+                  </Text>
+                </View>
+                <View style={styles.pkRankBadgeRight}>
+                  <Text style={styles.pkRankLabel}>Rank</Text>
+                  <Text style={styles.pkRankValue}>#{rivalUser?.hourlyRank || 2}</Text>
                 </View>
               </View>
             </View>
-          ) : (
-            <View style={StyleSheet.absoluteFill}>
-              {rtc && engineReady && (isHost || connected) ? (
-                <>
-                  <AgoraVideoView
-                    key={`host-${isHost ? ar.trackId : rtc.hostUid}`}
-                    style={StyleSheet.absoluteFill}
-                    canvas={{ uid: isHost ? 0 : rtc.hostUid, ...(isHost ? { sourceType: ar.trackId === null ? 0 : 4, mirrorMode: ar.frontCamera ? 1 : 2 } : {}) }}
-                  />
-                  {isHost && (
-                    <ARFaceMaskOverlay
-                      effectId={ar.selectedId}
-                      intensity={ar.intensity}
-                      style={StyleSheet.absoluteFill}
-                    />
-                  )}
-                </>
-              ) : (
-                <View style={[styles.avatarFallback, StyleSheet.absoluteFill]}>
-                  <Image source={getUserAvatar(room.host)} style={styles.streamFallbackAvatarLarge} />
-                  <Text style={styles.fallbackTextLarge}>{room.host?.name || 'Broadcaster'}</Text>
-                </View>
-              )}
-            </View>
-          )}
+          </TouchableWithoutFeedback>
 
-          {/* Ambient Dark/Gradient Overlay */}
-          <LinearGradient
-            colors={['rgba(0, 0, 0, 0.22)', 'transparent', 'rgba(0, 0, 0, 0.38)']}
-            style={StyleSheet.absoluteFillObject}
-            pointerEvents="none"
+          <LivePKSeatsRow
+            isPKActive={isPK}
+            leftContributors={leftContributors}
+            rightContributors={rightContributors}
+            onPressLeftSeat={() => setContributionModalVisible(true)}
+            onPressRightSeat={() => setContributionModalVisible(true)}
           />
         </View>
-      </TouchableWithoutFeedback>
-
-      {/* 2. Top Header Bar (Host Capsule, Coins, Supporters, Close) */}
-      <View style={{ paddingTop: insets.top + 8 }}>
-        <LiveTopHeader
-          room={room}
-          isHost={isHost}
-          viewerCount={room.viewerCount || 0}
-          diamonds={room.totalDiamonds || room.totalCoins || 0}
-          hourlyRank={room.hourlyRank || 0}
-          level={room.host?.level || 1}
-          topSupporters={room.topSupporters || []}
-          isFollowing={isFollowing}
-          onFollow={followHost}
-          onClose={() => navigation.goBack()}
-          onPressHost={() => room.host?._id && navigation.navigate('UserProfile', { userId: room.host._id })}
-          onPressSupporter={() => setContributionModalVisible(true)}
-        />
-      </View>
+      )}
 
       {/* 3. Luxury Broadcast Gift Banner */}
       <LiveGiftBanner banner={giftBanner} />
@@ -1152,23 +1230,6 @@ export default function LiveStreamScreen({ navigation, route }) {
         </View>;
         })}
       </View>}
-
-      {/* 4. PK Versus Bar */}
-      {isPK && (
-        <View style={styles.pkBarWrapper}>
-          <View style={styles.gentlemanPill}>
-            <Text style={styles.gentlemanText}>🕊️ Be Gentleman 🙏</Text>
-          </View>
-          <LivePKBar
-            isPKActive={isPK}
-            leftScore={leftScore}
-            rightScore={rightScore}
-            timeLeft={pkTimeFormatted}
-            leftContributors={leftContributors}
-            rightContributors={rightContributors}
-          />
-        </View>
-      )}
 
       {/* PK Result Celebration Banner */}
       {Boolean(pkWinnerInfo) && (
@@ -1301,6 +1362,9 @@ export default function LiveStreamScreen({ navigation, route }) {
         onToggleMute={handleToggleMute}
         onToggleCamera={handleToggleCamera}
         onLockRoom={handleToggleLiveLock}
+        onManage={() => { setToolsModalVisible(false); setRequestsVisible(true); }}
+        onMusic={() => { setToolsModalVisible(false); setArPanelTab('Effects'); }}
+        onBlockUser={() => { setToolsModalVisible(false); setContributionModalVisible(true); }}
         onShare={async () => {
           setToolsModalVisible(false);
           sharingRef.current = true;
@@ -1315,6 +1379,23 @@ export default function LiveStreamScreen({ navigation, route }) {
         onEffects={() => { setToolsModalVisible(false); setArPanelTab('Effects'); }}
         onBeauty={() => { setToolsModalVisible(false); setArPanelTab('Beauty'); }}
         onGames={() => { setToolsModalVisible(false); setGamesModalVisible(true); }}
+        bottomPadding={insets.bottom}
+      />
+
+      {/* Random & Followed Host PK Match Sheet */}
+      <LivePKMatchSheet
+        visible={pkMatchVisible}
+        onClose={() => setPkMatchVisible(false)}
+        hostUser={room.host || user}
+        allowRandomPK={allowRandomPK}
+        onToggleRandomPK={setAllowRandomPK}
+        allowHostPK={allowHostPK}
+        onToggleHostPK={setAllowHostPK}
+        followedLiveRooms={allowHostPK ? followedLiveRooms : []}
+        loading={pkCandidatesLoading}
+        matchingRandom={matchingRandomPK}
+        onStartRandomBattle={handleStartRandomBattle}
+        onInviteHost={handleInviteFollowedHost}
         bottomPadding={insets.bottom}
       />
 
@@ -1449,6 +1530,20 @@ export default function LiveStreamScreen({ navigation, route }) {
         durationText={formatDuration(Date.now() - liveStartTime.current)}
         income={room.totalDiamonds || room.totalCoins || 0}
         viewerCount={room.viewerCount || 0}
+        commentCount={messages.filter(m => m.type === 'user').length}
+        gifterCount={Array.isArray(room.topSupporters) ? room.topSupporters.length : 0}
+        onOpenWallet={() => {
+          setEndSummaryVisible(false);
+          navigation.navigate('Wallet');
+        }}
+        onOpenMoreData={() => {
+          setEndSummaryVisible(false);
+          navigation.navigate('LiveHistory');
+        }}
+        onOpenFeedback={() => {
+          setEndSummaryVisible(false);
+          navigation.navigate('MainTabs');
+        }}
       />
     </View>
   );
@@ -1456,9 +1551,10 @@ export default function LiveStreamScreen({ navigation, route }) {
 
 function formatDuration(ms) {
   const totalSecs = Math.max(0, Math.floor(ms / 1000));
-  const mins = Math.floor(totalSecs / 60);
+  const hrs = Math.floor(totalSecs / 3600);
+  const mins = Math.floor((totalSecs % 3600) / 60);
   const secs = totalSecs % 60;
-  return `${String(mins).padStart(2, '0')}min ${String(secs).padStart(2, '0')}s`;
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 const styles = StyleSheet.create({
@@ -1480,8 +1576,75 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   pkSplitRow: {
-    flex: 1,
     flexDirection: 'row',
+    width: '100%',
+  },
+  pkScreenBg: {
+    backgroundColor: '#0A2529',
+  },
+  pkHeaderBg: {
+    backgroundColor: '#1E0B2E',
+    paddingBottom: 6,
+  },
+  pkStageWrap: {
+    width: '100%',
+    zIndex: 12,
+  },
+  pkRivalPill: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    borderRadius: 16,
+    paddingVertical: 3,
+    paddingHorizontal: 6,
+    gap: 5,
+    maxWidth: '72%',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  pkRivalAvatar: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+  },
+  pkRivalName: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  pkRankBadgeLeft: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    backgroundColor: 'rgba(88, 28, 135, 0.78)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    alignItems: 'center',
+  },
+  pkRankBadgeRight: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    backgroundColor: 'rgba(88, 28, 135, 0.78)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    alignItems: 'center',
+  },
+  pkRankLabel: {
+    color: '#E9D5FF',
+    fontSize: 9,
+    fontWeight: '600',
+  },
+  pkRankValue: {
+    color: '#F472B6',
+    fontSize: 11,
+    fontWeight: '800',
   },
   streamHalf: {
     flex: 1,

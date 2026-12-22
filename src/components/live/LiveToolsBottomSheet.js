@@ -25,6 +25,9 @@ export default function LiveToolsBottomSheet({
   onToggleMute,
   onToggleCamera,
   onLockRoom,
+  onManage,
+  onMusic,
+  onBlockUser,
   onShare,
   onReport,
   onDailyTask,
@@ -37,36 +40,28 @@ export default function LiveToolsBottomSheet({
 
   const tools = isHost
     ? [
-        { id: 'games', name: 'Live Games', icon: 'game-controller-outline', action: onGames },
+        { id: 'flip', name: 'Switch Camera', a11y: 'Flip Camera', icon: 'camera-reverse-outline', action: onSwitchCamera },
+        { id: 'mute', name: muted ? 'Mic Off' : 'Microphone', icon: muted ? 'mic-off-outline' : 'mic-outline', action: onToggleMute },
+        { id: 'beauty', name: 'Beauty', icon: 'happy-outline', action: onBeauty || onClose },
+        { id: 'music', name: 'Music', icon: 'musical-notes-outline', action: onMusic || onEffects || onClose },
+        { id: 'manage', name: 'Manage', icon: 'people-outline', action: onManage || onClose },
+        { id: 'share', name: 'Share', icon: 'share-outline', action: onShare },
+        { id: 'block', name: 'Block user', icon: 'person-remove-outline', action: onBlockUser || onClose },
         { id: 'lock', name: isLocked ? 'Make Public' : 'Private Live', icon: isLocked ? 'lock-open-outline' : 'lock-closed-outline', action: onLockRoom },
-        { id: 'flip', name: 'Flip Camera', icon: 'camera-reverse-outline', action: onSwitchCamera },
-        { id: 'mute', name: muted ? 'Unmute' : 'Mute', icon: muted ? 'mic-off-outline' : 'mic-outline', action: onToggleMute },
-        { id: 'share', name: 'Share', icon: 'share-social-outline', action: onShare },
-        { id: 'task', name: 'Daily task', icon: 'calendar-outline', action: onDailyTask },
-        { id: 'beauty', name: 'Beauty', icon: 'sparkles-outline', action: onBeauty || onClose },
-        { id: 'effects', name: 'Effects', icon: 'color-wand-outline', action: onEffects || onClose },
-        { id: 'settings', name: 'Live settings', icon: 'settings-outline', action: onClose },
       ]
     : isCoHost ? [
         { id: 'games', name: 'Live Games', icon: 'game-controller-outline', action: onGames },
-        { id: 'mute', name: muted ? 'Unmute' : 'Mute', icon: muted ? 'mic-off-outline' : 'mic-outline', action: onToggleMute },
+        { id: 'mute', name: muted ? 'Unmute' : 'Microphone', icon: muted ? 'mic-off-outline' : 'mic-outline', action: onToggleMute },
         { id: 'cam', name: camera ? 'Camera Off' : 'Camera On', icon: camera ? 'videocam-outline' : 'videocam-off-outline', action: onToggleCamera },
-        { id: 'flip', name: 'Flip Camera', icon: 'camera-reverse-outline', action: onSwitchCamera },
-        { id: 'beauty', name: 'Beauty', icon: 'sparkles-outline', action: onBeauty },
+        { id: 'flip', name: 'Switch Camera', a11y: 'Flip Camera', icon: 'camera-reverse-outline', action: onSwitchCamera },
+        { id: 'beauty', name: 'Beauty', icon: 'happy-outline', action: onBeauty },
         { id: 'effects', name: 'Effects', icon: 'color-wand-outline', action: onEffects },
-        { id: 'share', name: 'Share', icon: 'share-social-outline', action: onShare },
+        { id: 'share', name: 'Share', icon: 'share-outline', action: onShare },
       ] : [
         { id: 'games', name: 'Live Games', icon: 'game-controller-outline', action: onGames },
         { id: 'report', name: 'Report', icon: 'flag-outline', action: onReport },
-        { id: 'dislike', name: 'Dislike', icon: 'heart-dislike-outline', action: onClose },
+        { id: 'share', name: 'Share', icon: 'share-outline', action: onShare },
         { id: 'task', name: 'Daily task', icon: 'calendar-outline', action: onDailyTask },
-        { id: 'share', name: 'Share', icon: 'share-social-outline', action: onShare },
-        { id: 'screenshot', name: 'Screenshot', icon: 'camera-outline', action: onClose },
-        { id: 'record', name: 'Record', icon: 'videocam-outline', action: onClose },
-        { id: 'voice', name: 'Voice mode', icon: 'headset-outline', action: onClose },
-        { id: 'settings', name: 'Live settings', icon: 'settings-outline', action: onClose },
-        { id: 'origin', name: 'Origin', icon: 'tv-outline', action: onClose },
-        { id: 'line1', name: 'Line 1', icon: 'swap-horizontal-outline', action: onClose },
       ];
 
   return (
@@ -84,14 +79,25 @@ export default function LiveToolsBottomSheet({
           onPress={onClose}
         />
 
-        <View style={[styles.sheetContainer, { paddingBottom: bottomPadding + 14 }]}>
-          <View style={styles.sheetHandle} />
-          <Text style={styles.sheetTitle}>Basic tools</Text>
+        <View style={[styles.sheetContainer, { paddingBottom: bottomPadding + 18 }]}>
+          <View style={styles.headerRow}>
+            <View style={{ width: 28 }} />
+            <Text style={styles.sheetTitle}>More</Text>
+            <TouchableOpacity
+              onPress={onClose}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={styles.closeBtn}
+            >
+              <Icon name="close" size={22} color="#E2E8F0" />
+            </TouchableOpacity>
+          </View>
+          <View style={styles.headerDivider} />
 
           <View style={styles.grid}>
             {tools.map(tool => (
               <TouchableOpacity
                 key={tool.id}
+                accessibilityLabel={tool.a11y || tool.name}
                 activeOpacity={0.75}
                 onPress={() => {
                   if (!tool.action || tool.action === onClose) {
@@ -103,7 +109,7 @@ export default function LiveToolsBottomSheet({
                 style={styles.toolItem}
               >
                 <View style={styles.toolIconWrap}>
-                  <Icon name={tool.icon} size={24} color="#FFF" />
+                  <Icon name={tool.icon} size={24} color="#F8FAFC" />
                 </View>
                 <Text style={styles.toolName} numberOfLines={1}>
                   {tool.name}
@@ -120,56 +126,62 @@ export default function LiveToolsBottomSheet({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
     justifyContent: 'flex-end',
   },
   sheetContainer: {
-    backgroundColor: '#0F1123',
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    paddingTop: 10,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
+    backgroundColor: '#1C1E2B',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingTop: 14,
+    paddingHorizontal: 14,
   },
-  sheetHandle: {
-    width: 36,
-    height: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
-    borderRadius: 2,
-    alignSelf: 'center',
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
     marginBottom: 12,
   },
   sheetTitle: {
-    color: '#FFF',
-    fontSize: 15,
-    fontWeight: '800',
-    marginBottom: 14,
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  closeBtn: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerDivider: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    marginBottom: 18,
   },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
   },
   toolItem: {
-    width: (width - 32) / 5,
+    width: (width - 28) / 4,
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 22,
   },
   toolIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: 'rgba(30, 41, 59, 0.8)',
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   toolName: {
-    color: '#94A3B8',
-    fontSize: 10,
-    fontWeight: '600',
+    color: '#CBD5E1',
+    fontSize: 12,
+    fontWeight: '500',
     textAlign: 'center',
   },
 });

@@ -11,21 +11,14 @@ import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { getUserAvatar } from '../../utils/avatarUtil';
 
-export default function LivePKBar({
+export function LivePKSeatsRow({
   isPKActive = true,
-  leftScore = 140,
-  rightScore = 3240,
-  timeLeft = '04:33',
   leftContributors = [],
   rightContributors = [],
   onPressLeftSeat,
   onPressRightSeat,
 }) {
   if (!isPKActive) return null;
-
-  const total = (leftScore + rightScore) || 1;
-  const leftPercent = Math.max(15, Math.min(85, Math.round((leftScore / total) * 100)));
-  const rightPercent = 100 - leftPercent;
 
   const defaultLeft = [
     { id: 'l1', seat: 1, avatar: null },
@@ -42,232 +35,232 @@ export default function LivePKBar({
   const rightSeats = rightContributors.length > 0 ? rightContributors : defaultRight;
 
   return (
+    <View style={styles.seatsBarContainer}>
+      <View style={styles.seatsRow}>
+        {leftSeats.slice(0, 3).map((item, idx) => (
+          <TouchableOpacity
+            key={item.id || idx}
+            activeOpacity={0.8}
+            onPress={() => onPressLeftSeat && onPressLeftSeat(item)}
+            style={styles.seatCircle}
+          >
+            {item.avatar ? (
+              <Image source={getUserAvatar(item)} style={styles.seatCircleAvatar} />
+            ) : (
+              <MaterialCommunityIcons name="sofa-single" size={16} color="#E2E8F0" />
+            )}
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      <LinearGradient
+        colors={['#7C3AED', '#C026D3', '#EC4899']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={styles.validPkPill}
+      >
+        <Text style={styles.validPkText}>valid PK &gt;=500 💎</Text>
+      </LinearGradient>
+
+      <View style={styles.seatsRow}>
+        {rightSeats.slice(0, 3).map((item, idx) => (
+          <TouchableOpacity
+            key={item.id || idx}
+            activeOpacity={0.8}
+            onPress={() => onPressRightSeat && onPressRightSeat(item)}
+            style={styles.seatCircle}
+          >
+            {item.avatar ? (
+              <Image source={getUserAvatar(item)} style={styles.seatCircleAvatar} />
+            ) : (
+              <MaterialCommunityIcons name="sofa-single" size={16} color="#E2E8F0" />
+            )}
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export default function LivePKBar({
+  isPKActive = true,
+  leftScore = 0,
+  rightScore = 0,
+  timeLeft = '05:00',
+  hideTimer = false,
+}) {
+  if (!isPKActive) return null;
+
+  const total = leftScore + rightScore;
+  const leftPercent = total > 0
+    ? Math.max(15, Math.min(85, Math.round((leftScore / total) * 100)))
+    : 50;
+  const rightPercent = 100 - leftPercent;
+
+  return (
     <View style={styles.container}>
-      {/* Dynamic Versus Progress Bar */}
+      {/* Full-width Blue (Left) vs Pink (Right) Score Progress Bar */}
       <View style={styles.barTrack}>
         <LinearGradient
-          colors={['#EC4899', '#DB2777', '#BE185D']}
+          colors={['#00B4FF', '#0EA5E9', '#38BDF8']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 0 }}
           style={[styles.barLeft, { width: `${leftPercent}%` }]}
-        />
+        >
+          <Text style={styles.barScoreLeft}>★ {Number(leftScore).toLocaleString()}</Text>
+        </LinearGradient>
+
         <LinearGradient
-          colors={['#0284C7', '#0EA5E9', '#38BDF8']}
+          colors={['#FF006E', '#EC4899', '#F43F5E']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 0 }}
           style={[styles.barRight, { width: `${rightPercent}%` }]}
-        />
-        <View style={styles.vsGlowPoint} />
+        >
+          <Text style={styles.barScoreRight}>{Number(rightScore).toLocaleString()} ★</Text>
+        </LinearGradient>
+
+        {/* Center Clash Spark */}
+        <View style={[styles.vsGlowPoint, { left: `${leftPercent}%` }]} />
       </View>
 
-      {/* Duel Detail Controls & Seat Rings */}
-      <View style={styles.detailRow}>
-        {/* Left Team: Score & Seats (3, 2, 1) */}
-        <View style={styles.sideGroup}>
-          <View style={styles.scorePillLeft}>
-            <Text style={styles.starIcon}>⭐</Text>
-            <Text style={styles.scoreTextLeft}>{Number(leftScore).toLocaleString()}</Text>
-          </View>
-
-          <View style={styles.seatsRow}>
-            {leftSeats.slice(0, 3).map((item, idx) => (
-              <TouchableOpacity
-                key={item.id || idx}
-                activeOpacity={0.8}
-                onPress={() => onPressLeftSeat && onPressLeftSeat(item)}
-                style={[styles.seatRing, styles.seatRingPink]}
-              >
-                {item.avatar ? (
-                  <Image source={getUserAvatar(item)} style={styles.seatAvatar} />
-                ) : (
-                  <MaterialCommunityIcons name="armchair" size={12} color="#F472B6" />
-                )}
-                <Text style={styles.seatNum}>{item.seat || (idx + 1)}</Text>
-              </TouchableOpacity>
-            ))}
+      {!hideTimer && (
+        <View style={styles.timerOverlayWrap} pointerEvents="none">
+          <View style={styles.timerPill}>
+            <Text style={styles.timerPkLabel}>PK </Text>
+            <Text style={styles.timerValue}>{timeLeft}</Text>
           </View>
         </View>
-
-        {/* Center: PK Timer & VS Badge */}
-        <View style={styles.centerBadge}>
-          <LinearGradient
-            colors={['#7C3AED', '#4338CA']}
-            style={styles.vsGradient}
-          >
-            <Text style={styles.vsText}>PK</Text>
-            <Text style={styles.timerText}>{timeLeft}</Text>
-          </LinearGradient>
-        </View>
-
-        {/* Right Team: Seats (1, 2, 3) & Score */}
-        <View style={[styles.sideGroup, { justifyContent: 'flex-end' }]}>
-          <View style={styles.seatsRow}>
-            {rightSeats.slice(0, 3).map((item, idx) => (
-              <TouchableOpacity
-                key={item.id || idx}
-                activeOpacity={0.8}
-                onPress={() => onPressRightSeat && onPressRightSeat(item)}
-                style={[styles.seatRing, styles.seatRingBlue]}
-              >
-                {item.avatar ? (
-                  <Image source={getUserAvatar(item)} style={styles.seatAvatar} />
-                ) : (
-                  <MaterialCommunityIcons name="armchair" size={12} color="#38BDF8" />
-                )}
-                <Text style={styles.seatNum}>{item.seat || (idx + 1)}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <View style={styles.scorePillRight}>
-            <Text style={styles.scoreTextRight}>{Number(rightScore).toLocaleString()}</Text>
-            <Text style={styles.starIcon}>⭐</Text>
-          </View>
-        </View>
-      </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    marginVertical: 4,
-    zIndex: 15,
+    width: '100%',
+    zIndex: 20,
+    position: 'relative',
   },
   barTrack: {
-    height: 7,
+    height: 20,
     flexDirection: 'row',
     width: '100%',
     position: 'relative',
+    overflow: 'hidden',
   },
   barLeft: {
     height: '100%',
+    justifyContent: 'center',
+    paddingLeft: 10,
   },
   barRight: {
     height: '100%',
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+    paddingRight: 10,
+  },
+  barScoreLeft: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '900',
+    textShadowColor: 'rgba(0,0,0,0.45)',
+    textShadowRadius: 3,
+  },
+  barScoreRight: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '900',
+    textShadowColor: 'rgba(0,0,0,0.45)',
+    textShadowRadius: 3,
   },
   vsGlowPoint: {
     position: 'absolute',
-    top: -2,
-    bottom: -2,
+    top: -1,
+    bottom: -1,
     width: 6,
-    left: '50%',
     marginLeft: -3,
-    backgroundColor: '#FFF',
+    backgroundColor: '#FFFFFF',
     borderRadius: 3,
-    shadowColor: '#FFF',
+    shadowColor: '#FFFFFF',
     shadowOpacity: 1,
-    shadowRadius: 5,
-    elevation: 4,
+    shadowRadius: 6,
+    elevation: 6,
   },
-  detailRow: {
+  timerOverlayWrap: {
+    position: 'absolute',
+    top: 20,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 25,
+  },
+  timerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(15, 18, 30, 0.78)',
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+    borderBottomLeftRadius: 10,
+    borderBottomRightRadius: 10,
+    borderWidth: 1,
+    borderTopWidth: 0,
+    borderColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  timerPkLabel: {
+    color: '#FBBF24',
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  timerValue: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  seatsBarContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 8,
-    marginTop: 4,
-  },
-  sideGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flex: 1,
-  },
-  scorePillLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(236, 72, 153, 0.25)',
-    borderRadius: 12,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderWidth: 1,
-    borderColor: 'rgba(236, 72, 153, 0.4)',
-  },
-  scoreTextLeft: {
-    color: '#FFF',
-    fontWeight: '800',
-    fontSize: 11,
-    marginLeft: 2,
-  },
-  scorePillRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(14, 165, 233, 0.25)',
-    borderRadius: 12,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderWidth: 1,
-    borderColor: 'rgba(14, 165, 233, 0.4)',
-  },
-  scoreTextRight: {
-    color: '#FFF',
-    fontWeight: '800',
-    fontSize: 11,
-    marginRight: 2,
-  },
-  starIcon: {
-    fontSize: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: 'rgba(12, 22, 34, 0.92)',
+    zIndex: 18,
   },
   seatsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 8,
   },
-  seatRing: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+  seatCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(148, 163, 184, 0.35)',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    backgroundColor: 'rgba(15, 23, 42, 0.7)',
-    position: 'relative',
-  },
-  seatRingPink: {
-    borderColor: '#EC4899',
-  },
-  seatRingBlue: {
-    borderColor: '#0EA5E9',
-  },
-  seatAvatar: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-  },
-  seatNum: {
-    position: 'absolute',
-    bottom: -4,
-    right: -2,
-    fontSize: 7,
-    fontWeight: '900',
-    color: '#FFF',
-    textShadowColor: '#000',
-    textShadowRadius: 2,
-  },
-  centerBadge: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  vsGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-    gap: 4,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.3)',
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    overflow: 'hidden',
   },
-  vsText: {
-    color: '#FEF08A',
-    fontWeight: '900',
+  seatCircleAvatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+  },
+  validPkPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+  },
+  validPkText: {
+    color: '#FFFFFF',
     fontSize: 11,
-  },
-  timerText: {
-    color: '#FFF',
-    fontWeight: '700',
-    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.2,
   },
 });
 

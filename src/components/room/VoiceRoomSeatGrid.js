@@ -161,7 +161,12 @@ function VoiceRoomSeatGrid({
               {row.map((seat, colIdx) => {
                 const isRedSide = colIdx < 2;
                 const isOccupied = Boolean(seat?.user);
-                const isSpeaking = isOccupied && speakingSeatIndices.includes(seat.seatIndex);
+                const isSpeaking = isOccupied && Boolean(
+                  seat?.isSpeaking ||
+                  (typeof speakingSeatIndices?.has === 'function'
+                    ? (speakingSeatIndices.has(seat.seatIndex) || speakingSeatIndices.has(Number(seat.seatIndex)) || speakingSeatIndices.has(String(seat.seatIndex)))
+                    : Array.isArray(speakingSeatIndices) && speakingSeatIndices.includes(seat.seatIndex))
+                );
                 const seatNumLabel = `No.${(seat?.seatIndex ?? (rowIdx * 4 + colIdx)) + 1}`;
                 return (
                   <TouchableOpacity
@@ -172,22 +177,22 @@ function VoiceRoomSeatGrid({
                   >
                     <View
                       style={{
-                        width: 52,
-                        height: 52,
-                        borderRadius: 26,
-                        borderWidth: 2,
+                        width: 54,
+                        height: 54,
+                        borderRadius: 27,
+                        borderWidth: isOccupied ? (isSpeaking ? 2.5 : 1.5) : 1.5,
                         borderColor: isSpeaking ? '#FDE047' : (isRedSide ? 'rgba(252,165,165,0.75)' : 'rgba(147,197,253,0.75)'),
-                        backgroundColor: 'rgba(148,163,184,0.38)',
+                        backgroundColor: 'rgba(148,163,184,0.35)',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        overflow: 'hidden',
+                        position: 'relative',
                       }}
                     >
                       {isOccupied ? (
                         <AvatarWithFrame
                           user={seat.user}
                           size={48}
-                          frame={seat.user?.equippedFrameAsset || seat.user?.equippedFrame || null}
+                          frame={seat.user?.equippedFrameAsset || seat.user?.equippedFrame || seat.user?.effectiveIdentity?.avatarFrame || seat.user?.avatarFrame || null}
                           showOnlineDot={false}
                         />
                       ) : seat?.isLocked ? (
@@ -195,6 +200,11 @@ function VoiceRoomSeatGrid({
                       ) : (
                         <Icon name="mic" size={22} color="#E2E8F0" />
                       )}
+                      {isOccupied && seat?.isMuted ? (
+                        <View style={styles.micMuteBadge}>
+                          <Icon name="mic-off" size={8} color="#FFF" />
+                        </View>
+                      ) : null}
                     </View>
                     <Text
                       numberOfLines={1}

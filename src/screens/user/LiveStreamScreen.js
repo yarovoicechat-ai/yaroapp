@@ -34,6 +34,7 @@ import LiveTopHeader from '../../components/live/LiveTopHeader';
 import LiveGiftBanner from '../../components/live/LiveGiftBanner';
 import LivePKBar, { LivePKSeatsRow } from '../../components/live/LivePKBar';
 import LivePKMatchSheet from '../../components/live/LivePKMatchSheet';
+import LiveViewersModal from '../../components/live/LiveViewersModal';
 import FloatingGameBannerWidget from '../../components/room/FloatingGameBannerWidget';
 import LiveChatOverlay from '../../components/live/LiveChatOverlay';
 import LiveFloatingSideBadges from '../../components/live/LiveFloatingSideBadges';
@@ -119,6 +120,11 @@ export default function LiveStreamScreen({ navigation, route }) {
   const [comboEmoji, setComboEmoji] = useState('❤️');
   const [recentGift, setRecentGift] = useState(null);
   const [giftBanner, setGiftBanner] = useState(null);
+  const lastLiveGiftComboRef = useRef({ key: '', count: 0, ts: 0, tick: 0 });
+  const [onlineViewers, setOnlineViewers] = useState(
+    Array.isArray(room?.onlineViewers) ? room.onlineViewers : [],
+  );
+  const [viewersModalVisible, setViewersModalVisible] = useState(false);
   const [messages, setMessages] = useState([]);
 
   // Live Room In-Screen Games State
@@ -369,10 +375,25 @@ export default function LiveStreamScreen({ navigation, route }) {
       },
     });
     const visual = resolveGiftVisual(data.gift || data);
-    const quantity = data.quantity || data.gift?.quantity || 1;
-    setComboCount(quantity);
+    const quantity = Number(data.quantity || data.gift?.quantity || 1);
+    const senderKey = String(data.sender?.id || data.sender?._id || data.sender?.name || '');
+    const giftKey = String(data.gift?.id || data.gift?._id || data.gift?.name || '');
+    const receiverKey = String(data.receiver?.id || data.receiverId || roomRef.current?.host?._id || 'host');
+    const comboKey = `${senderKey}:${giftKey}:${receiverKey}`;
+    const nowTs = Date.now();
+    const prevCombo = lastLiveGiftComboRef.current;
+    const isSameCombo = prevCombo.key === comboKey && (nowTs - prevCombo.ts) < 5000;
+    const nextCount = isSameCombo ? prevCombo.count + quantity : quantity;
+    const nextTick = isSameCombo ? prevCombo.tick + 1 : 1;
+    lastLiveGiftComboRef.current = { key: comboKey, count: nextCount, ts: nowTs, tick: nextTick };
+
+    setComboCount(nextCount);
     setComboEmoji(visual.giftIcon || '🎁');
     setGiftBanner({
+      comboKey,
+      comboTick: nextTick,
+      count: nextCount,
+      giftEmoji: visual.giftIcon || '🎁',
       senderName: data.sender?.name,
       receiverName: data.receiver?.name || roomRef.current?.host?.name || 'Broadcaster',
       giftName: data.gift?.name,
@@ -382,7 +403,7 @@ export default function LiveStreamScreen({ navigation, route }) {
       giftEmoji: visual.giftIcon || '🎁',
       giftImage: visual.giftImage,
       giftName: data.gift?.name || 'Gift',
-      count: quantity,
+      count: nextCount,
     });
     setRoom((current) => ({
       ...current,
@@ -402,8 +423,21 @@ export default function LiveStreamScreen({ navigation, route }) {
     const handlers = {
       connect: join,
       'live:chat_message': message => setMessages(current => [...current.slice(-49), message]),
-      'live:viewer_joined': data => setRoom(current => ({ ...current, viewerCount: data.viewerCount })),
-      'live:viewer_left': data => setRoom(current => ({ ...current, viewerCount: data.viewerCount })),
+      'live:viewer_joined': data => {
+        setRoom(current => ({ ...current, viewerCount: data.viewerCount }));
+        if (data?.user?.id) {
+          setOnlineViewers(prev => {
+            const filtered = prev.filter(v => String(v.id || v._id) !== String(data.user.id));
+            return [data.user, ...filtered].slice(0, 100);
+          });
+        }
+      },
+      'live:viewer_left': data => {
+        setRoom(current => ({ ...current, viewerCount: data.viewerCount }));
+        if (data?.userId) {
+          setOnlineViewers(prev => prev.filter(v => String(v.id || v._id) !== String(data.userId)));
+        }
+      },
       'live:like_update': data => setLikeCount(data.totalLikes),
       'live:gift_received': receiveGift,
       'entry:effect': data => {
@@ -759,6 +793,9 @@ export default function LiveStreamScreen({ navigation, route }) {
             const res = await apiUtil.post(`/live/rooms/${roomId}/heartbeat`);
             if (!disposed && res.data?.data) {
               const next = res.data.data;
+              if (Array.isArray(next.onlineViewers)) {
+                setOnlineViewers(next.onlineViewers);
+              }
               setRoom(prev => ({
                 ...prev,
                 ...next,
@@ -1124,11 +1161,13 @@ export default function LiveStreamScreen({ navigation, route }) {
           hourlyRank={room.hourlyRank || 0}
           level={room.host?.level || 1}
           topSupporters={room.topSupporters || []}
+          onlineViewers={onlineViewers}
           isFollowing={isFollowing}
           onFollow={followHost}
           onClose={() => navigation.goBack()}
           onPressHost={() => room.host?._id && navigation.navigate('UserProfile', { userId: room.host._id })}
           onPressSupporter={() => setContributionModalVisible(true)}
+          onPressViewers={() => setViewersModalVisible(true)}
         />
       </View>
 
@@ -1476,6 +1515,17 @@ export default function LiveStreamScreen({ navigation, route }) {
         onClose={() => setContributionModalVisible(false)}
         roomId={roomId}
         hostId={room.host?._id || room.host}
+      />
+
+      {/* Online Viewers Full List Modal */}
+      <LiveViewersModal
+        visible={viewersModalVisible}
+        onClose={() => setViewersModalVisible(false)}
+        roomId={roomId}
+        initialViewers={onlineViewers}
+        viewerCount={room.viewerCount || 0}
+        onPressViewer={uid => openUserProfile(uid)}
+        bottomPadding={insets.bottom}
       />
 
       <RoomEntryEffectEngine activeEntry={activeEntry} onComplete={id => {

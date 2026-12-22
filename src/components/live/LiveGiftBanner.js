@@ -12,46 +12,75 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 export default function LiveGiftBanner({ banner }) {
   const translateX = useRef(new Animated.Value(350)).current;
   const opacity = useRef(new Animated.Value(0)).current;
+  const qtyScale = useRef(new Animated.Value(1)).current;
+  const lastComboKeyRef = useRef('');
+  const hideTimerRef = useRef(null);
 
   useEffect(() => {
-    if (!banner) return;
-    translateX.setValue(350);
-    opacity.setValue(0);
+    if (!banner) {
+      lastComboKeyRef.current = '';
+      return;
+    }
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
 
-    Animated.sequence([
+    const comboKey = banner.comboKey || `${banner.senderName || ''}:${banner.giftName || ''}:${banner.receiverName || ''}`;
+    const isSameCombo = comboKey && comboKey === lastComboKeyRef.current;
+    lastComboKeyRef.current = comboKey;
+
+    if (!isSameCombo) {
+      translateX.setValue(350);
+      opacity.setValue(0);
       Animated.parallel([
         Animated.timing(translateX, {
           toValue: 0,
-          duration: 400,
+          duration: 320,
           useNativeDriver: true,
         }),
         Animated.timing(opacity, {
           toValue: 1,
-          duration: 300,
+          duration: 240,
           useNativeDriver: true,
         }),
-      ]),
-      Animated.delay(3500),
+      ]).start();
+    } else {
+      // Same user + same gift: keep the SAME banner and pop x2, x3, ...
+      qtyScale.setValue(1.42);
+      Animated.spring(qtyScale, {
+        toValue: 1,
+        friction: 5,
+        tension: 120,
+        useNativeDriver: true,
+      }).start();
+    }
+
+    hideTimerRef.current = setTimeout(() => {
       Animated.parallel([
         Animated.timing(translateX, {
           toValue: -350,
-          duration: 400,
+          duration: 340,
           useNativeDriver: true,
         }),
         Animated.timing(opacity, {
           toValue: 0,
-          duration: 300,
+          duration: 260,
           useNativeDriver: true,
         }),
-      ]),
-    ]).start();
-  }, [banner]);
+      ]).start(() => {
+        lastComboKeyRef.current = '';
+      });
+    }, 3800);
+
+    return () => {
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    };
+  }, [banner, banner?.count, banner?.comboTick, opacity, translateX, qtyScale]);
 
   if (!banner) return null;
 
   const sender = banner.senderName || 'VIP Supporter';
   const receiver = banner.receiverName || 'Broadcaster';
   const giftName = banner.giftName || 'Luxury Gift';
+  const count = Number(banner.count || 1);
 
   return (
     <Animated.View
@@ -85,11 +114,15 @@ export default function LiveGiftBanner({ banner }) {
         <Text style={styles.actionText}> sent </Text>
 
         <View style={styles.giftPill}>
-          <Text style={styles.giftEmoji}>🎁</Text>
+          <Text style={styles.giftEmoji}>{banner.giftEmoji || '🎁'}</Text>
           <Text style={styles.giftName} numberOfLines={1}>
             {giftName}
           </Text>
         </View>
+
+        <Animated.Text style={[styles.comboQtyText, { transform: [{ scale: qtyScale }] }]}>
+          {' '}x{count}
+        </Animated.Text>
 
         <Text style={styles.actionText}> to </Text>
 
@@ -173,6 +206,13 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 11,
     maxWidth: 90,
+  },
+  comboQtyText: {
+    color: '#FEF08A',
+    fontWeight: '900',
+    fontSize: 13,
+    textShadowColor: 'rgba(0,0,0,0.6)',
+    textShadowRadius: 3,
   },
 });
 

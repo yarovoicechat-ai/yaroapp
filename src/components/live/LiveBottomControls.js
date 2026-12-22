@@ -84,7 +84,7 @@ export default function LiveBottomControls({
               style={styles.iconCircle}
               accessibilityLabel="Guest Requests"
             >
-              <MaterialCommunityIcons name="account-multiple-plus-outline" size={20} color="#FFF" />
+              <MaterialCommunityIcons name="sofa-single" size={20} color="#FFF" />
               {requestCount > 0 && (
                 <View style={styles.requestBadge}>
                   <Text style={styles.requestBadgeText}>{requestCount > 9 ? '9+' : requestCount}</Text>
@@ -99,7 +99,7 @@ export default function LiveBottomControls({
             style={styles.iconCircle}
             accessibilityLabel="PK Battle"
           >
-            <MaterialCommunityIcons name="link-variant" size={22} color="#FFF" />
+            <MaterialCommunityIcons name="sofa-single" size={20} color="#FFF" />
           </TouchableOpacity>
         )}
 

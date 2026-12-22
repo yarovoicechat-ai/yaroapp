@@ -155,13 +155,19 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
     scale.setValue(0.72);
     translateY.setValue(34);
     ribbonOpacity.setValue(0);
+    flightOpacity.setValue(0);
+    flightScale.setValue(1);
+    flightX.setValue(width / 2 - 26);
+    flightY.setValue(height * 0.45 - 26);
+    burstOpacity.setValue(0);
+    burstScale.setValue(0.2);
 
     const requestedDuration = Number(animation.duration || gift.duration || 4200);
     const duration = isSvga
       ? Math.min(12000, Math.max(4500, requestedDuration))
       : Math.min(12000, Math.max(2400, requestedDuration));
     const enterDuration = 360;
-    const exitDuration = 360;
+    const exitDuration = 300;
     const holdDuration = Math.max(1200, duration - enterDuration - exitDuration);
     const sequence = Animated.sequence([
       Animated.parallel([
@@ -178,9 +184,36 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
       Animated.delay(holdDuration),
       Animated.parallel([
         Animated.timing(opacity, { toValue: 0, duration: exitDuration, useNativeDriver: true }),
-        Animated.timing(scale, { toValue: 1.08, duration: exitDuration, useNativeDriver: true }),
+        Animated.timing(scale, { toValue: 0.55, duration: exitDuration, useNativeDriver: true }),
         Animated.timing(ribbonOpacity, { toValue: 0, duration: 220, useNativeDriver: true }),
+        Animated.timing(flightOpacity, { toValue: 1, duration: 120, useNativeDriver: true }),
       ]),
+      Animated.parallel([
+        Animated.timing(flightX, {
+          toValue: targetX,
+          duration: 520,
+          easing: Easing.inOut(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(flightY, {
+          toValue: targetY,
+          duration: 520,
+          easing: Easing.inOut(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(flightScale, {
+          toValue: 0.2,
+          duration: 520,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.parallel([
+        Animated.timing(flightOpacity, { toValue: 0, duration: 160, useNativeDriver: true }),
+        Animated.timing(burstOpacity, { toValue: 1, duration: 60, useNativeDriver: true }),
+        Animated.timing(burstScale, { toValue: 1.5, duration: 240, useNativeDriver: true }),
+      ]),
+      Animated.timing(burstOpacity, { toValue: 0, duration: 180, useNativeDriver: true }),
     ]);
 
     sequence.start(({ finished }) => {
@@ -303,6 +336,42 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
             <Text style={styles.quantityText}>x{quantity}</Text>
           </View>
         </LinearGradient>
+      </Animated.View>
+      {/* Post-animation gift icon that flies into recipient's avatar & vanishes */}
+      <Animated.View
+        style={[
+          styles.flightVisual,
+          {
+            opacity: flightOpacity,
+            transform: [{ translateX: flightX }, { translateY: flightY }, { scale: flightScale }],
+          },
+        ]}
+      >
+        {giftVisual.giftImage ? (
+          <GiftMedia
+            source={giftVisual.giftImage}
+            mediaType={gift.mediaType}
+            style={styles.flightImage}
+            resizeMode="contain"
+            repeat
+            muted
+          />
+        ) : (
+          <Text style={styles.flightEmoji}>{giftVisual.giftIcon || '🎁'}</Text>
+        )}
+      </Animated.View>
+      <Animated.View
+        style={[
+          styles.burst,
+          {
+            left: target.x - 30,
+            top: target.y - 30,
+            opacity: burstOpacity,
+            transform: [{ scale: burstScale }],
+          },
+        ]}
+      >
+        <MaterialCommunityIcons name="star-four-points" size={36} color="#FDE68A" />
       </Animated.View>
     </View>
   );

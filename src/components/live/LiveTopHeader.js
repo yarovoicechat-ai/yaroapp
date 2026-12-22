@@ -10,12 +10,14 @@ import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { getUserAvatar } from '../../utils/avatarUtil';
+import { receiverPositionRegistry } from '../gift/constants/giftConfig';
 
 export default function LiveTopHeader({
   room = {},
   isHost = false,
   viewerCount = 0,
   topSupporters = [],
+  onlineViewers = [],
   diamonds = 0,
   hourlyRank = 0,
   level = 1,
@@ -24,12 +26,16 @@ export default function LiveTopHeader({
   onClose,
   onPressHost,
   onPressSupporter,
+  onPressViewers,
 }) {
   const host = room.host || {};
   const hostName = host.name || room.title || 'Live Broadcaster';
   const hostAvatar = getUserAvatar(host);
+  const hostAvatarRef = React.useRef(null);
 
-  const supporters = topSupporters;
+  const displayAvatars = (Array.isArray(onlineViewers) && onlineViewers.length > 0)
+    ? onlineViewers
+    : topSupporters;
 
   return (
     <View style={styles.container}>
@@ -41,7 +47,21 @@ export default function LiveTopHeader({
           onPress={onPressHost}
           style={styles.hostPill}
         >
-          <View style={styles.hostAvatarWrap}>
+          <View
+            ref={hostAvatarRef}
+            onLayout={() => {
+              hostAvatarRef.current?.measureInWindow?.((x, y, w, h) => {
+                if (w > 0 && h > 0) {
+                  const cx = x + w / 2;
+                  const cy = y + h / 2;
+                  [host?._id, host?.id, host?.userId, host?.name, 'host', 'Host', 'Broadcaster']
+                    .filter(Boolean)
+                    .forEach(key => receiverPositionRegistry.setTargetCenter?.(key, { x: cx, y: cy }));
+                }
+              });
+            }}
+            style={styles.hostAvatarWrap}
+          >
             <Image source={hostAvatar} style={styles.hostAvatar} />
             <View style={styles.onlineDot} />
           </View>
@@ -84,28 +104,36 @@ export default function LiveTopHeader({
           )}
         </TouchableOpacity>
 
-        {/* Top 3 Supporters */}
+        {/* Top 3 Online Viewers / Supporters */}
         <View style={styles.supportersWrap}>
-          {supporters.slice(0, 3).map((sup, idx) => (
+          {displayAvatars.slice(0, 3).map((person, idx) => (
             <TouchableOpacity
-              key={sup.id || idx}
+              key={person.id || person._id || idx}
               activeOpacity={0.8}
-              onPress={() => onPressSupporter && onPressSupporter(sup)}
+              onPress={() => (onPressViewers ? onPressViewers() : onPressSupporter?.(person))}
               style={styles.supporterItem}
             >
-              <Image source={getUserAvatar(sup)} style={styles.supporterAvatar} />
-              <View style={[styles.supporterCrown, { backgroundColor: sup.crown || '#F59E0B' }]}>
-                <Text style={styles.supporterScoreText}>{sup.score || '1K'}</Text>
-              </View>
+              <Image source={getUserAvatar(person)} style={styles.supporterAvatar} />
+              {Boolean(person.score) && (
+                <View style={[styles.supporterCrown, { backgroundColor: person.crown || '#F59E0B' }]}>
+                  <Text style={styles.supporterScoreText}>{person.score}</Text>
+                </View>
+              )}
             </TouchableOpacity>
           ))}
         </View>
 
-        {/* Viewers Pill */}
-        <View style={styles.viewersPill}>
+        {/* Clickable Viewers Count Pill (opens full Online Users list) */}
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={onPressViewers}
+          accessibilityLabel="Online viewers list"
+          style={styles.viewersPill}
+        >
           <Icon name="people" size={13} color="#FFF" />
           <Text style={styles.viewersCount}>{viewerCount || 0}</Text>
-        </View>
+          <Icon name="caret-down" size={9} color="#CBD5E1" style={{ marginLeft: 2 }} />
+        </TouchableOpacity>
 
         {/* Close Button */}
         <TouchableOpacity

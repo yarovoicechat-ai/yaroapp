@@ -72,6 +72,7 @@ import {
   receiverPositionRegistry,
 } from '../../components/gift';
 import { resolveGiftVisual, isGiftImageUri } from '../../components/gift/giftMediaUtils';
+import { mergeGiftNotificationList } from '../../components/gift/GiftRoomNotification';
 import { roomGiftRecipients } from '../../utils/giftRecipients';
 import RoomToolsModal from '../../components/room/RoomToolsModal';
 import RoomThreeDotModal from '../../components/room/RoomThreeDotModal';
@@ -1198,7 +1199,7 @@ export default function VoiceRoomScreen() {
         timestamp: Date.now() + idx,
       }));
 
-      setRoomGiftNotifications((prev) => [...prev, ...newNotifs].slice(-15));
+      setRoomGiftNotifications((prev) => mergeGiftNotificationList(prev, newNotifs));
 
       const localAnimation = {
         id: 'anim-' + Date.now(),
@@ -1276,10 +1277,8 @@ export default function VoiceRoomScreen() {
       }
     },
     onRoomNotification: (notif) => {
-      if (Array.isArray(notif)) {
-        setRoomGiftNotifications((prev) => [...prev, ...notif].slice(-15));
-      } else if (notif) {
-        setRoomGiftNotifications((prev) => [...prev, notif].slice(-15));
+      if (notif) {
+        setRoomGiftNotifications((prev) => mergeGiftNotificationList(prev, notif));
       }
     },
   });

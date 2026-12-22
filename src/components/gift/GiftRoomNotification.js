@@ -21,29 +21,78 @@ const FLOW_COLORS = [
   ['rgba(217,70,239,0.96)', 'rgba(124,58,237,0.94)'],
 ];
 
+export function mergeGiftNotificationList(prevList = [], incoming) {
+  const items = Array.isArray(incoming) ? incoming : (incoming ? [incoming] : []);
+  if (!items.length) return prevList;
+  const next = [...prevList];
+  items.forEach((item) => {
+    if (!item) return;
+    const senderKey = String(item.senderId || item.senderName || '').trim().toLowerCase();
+    const giftKey = String(item.giftId || item.giftName || '').trim().toLowerCase();
+    const receiverKey = String(
+      item.receiverId || item.receivers?.[0]?.id || item.receivers?.[0]?._id || item.receiverText || item.receiverName || ''
+    ).trim().toLowerCase();
+    const existingIdx = next.findIndex((cur) => {
+      const cSender = String(cur.senderId || cur.senderName || '').trim().toLowerCase();
+      const cGift = String(cur.giftId || cur.giftName || '').trim().toLowerCase();
+      const cRec = String(
+        cur.receiverId || cur.receivers?.[0]?.id || cur.receivers?.[0]?._id || cur.receiverText || cur.receiverName || ''
+      ).trim().toLowerCase();
+      return senderKey && giftKey && cSender === senderKey && cGift === giftKey && cRec === receiverKey;
+    });
+    if (existingIdx !== -1) {
+      const existing = next[existingIdx];
+      next[existingIdx] = {
+        ...existing,
+        quantity: Number(existing.quantity || 1) + Number(item.quantity || 1),
+        comboTick: Number(existing.comboTick || 0) + 1,
+        timestamp: Date.now(),
+      };
+    } else {
+      next.push({ ...item, comboTick: Number(item.comboTick || 0) });
+    }
+  });
+  return next.slice(-15);
+}
+
 function NotificationItem({ item, index, onDismiss }) {
   const slideAnim = useRef(new Animated.Value(-width * 0.9)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
+  const qtyScaleAnim = useRef(new Animated.Value(1)).current;
+  const enteredRef = useRef(false);
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
 
   useEffect(() => {
-    const delay = Math.min((index || 0) * 120, 800);
-    const startTimer = setTimeout(() => {
-      Animated.parallel([
-        Animated.spring(slideAnim, {
-          toValue: 0,
-          friction: 7,
-          tension: 58,
-          useNativeDriver: true,
-        }),
-        Animated.timing(opacityAnim, {
-          toValue: 1,
-          duration: 180,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    }, delay);
+    const delay = enteredRef.current ? 0 : Math.min((index || 0) * 120, 800);
+    let startTimer = null;
+    if (!enteredRef.current) {
+      enteredRef.current = true;
+      startTimer = setTimeout(() => {
+        Animated.parallel([
+          Animated.spring(slideAnim, {
+            toValue: 0,
+            friction: 7,
+            tension: 58,
+            useNativeDriver: true,
+          }),
+          Animated.timing(opacityAnim, {
+            toValue: 1,
+            duration: 180,
+            useNativeDriver: true,
+          }),
+        ]).start();
+      }, delay);
+    } else {
+      // Pop animation on x2, x3, ... combo increment without re-sliding the banner
+      qtyScaleAnim.setValue(1.42);
+      Animated.spring(qtyScaleAnim, {
+        toValue: 1,
+        friction: 5,
+        tension: 120,
+        useNativeDriver: true,
+      }).start();
+    }
 
     const timer = setTimeout(() => {
       Animated.parallel([
@@ -61,10 +110,10 @@ function NotificationItem({ item, index, onDismiss }) {
     }, 4200 + delay);
 
     return () => {
-      clearTimeout(startTimer);
+      if (startTimer) clearTimeout(startTimer);
       clearTimeout(timer);
     };
-  }, [item.id, index, opacityAnim, slideAnim]);
+  }, [item.id, item.quantity, item.comboTick, index, opacityAnim, slideAnim, qtyScaleAnim]);
 
   const giftVisual = resolveGiftVisual(item);
   const giftImage = giftVisual.giftImage;
@@ -111,9 +160,9 @@ function NotificationItem({ item, index, onDismiss }) {
           ) : (
             <MaterialCommunityIcons name="gift-outline" size={23} color="#FEF08A" />
           )}
-          <View style={styles.quantityPill}>
+          <Animated.View style={[styles.quantityPill, { transform: [{ scale: qtyScaleAnim }] }]}>
             <Text style={styles.quantityText}>×{Number(item.quantity || 1)}</Text>
-          </View>
+          </Animated.View>
         </View>
 
         <View style={styles.receiverWrap}>

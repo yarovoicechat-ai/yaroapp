@@ -14,6 +14,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { getUserAvatar } from '../../utils/avatarUtil';
+import SvgaView from '../SvgaView';
 
 export default function LivePKMatchSheet({
   visible,
@@ -81,14 +82,12 @@ export default function LivePKMatchSheet({
               </View>
 
               <View style={styles.pkEmblemWrap}>
-                <LinearGradient
-                  colors={['#FF2D75', '#7C3AED', '#0EA5E9']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.pkEmblemCircle}
-                >
-                  <Text style={styles.pkEmblemText}>PK</Text>
-                </LinearGradient>
+                <SvgaView
+                  source="animations/pkIndex.svga"
+                  loops={0}
+                  resizeMode="contain"
+                  style={{ width: 92, height: 92 }}
+                />
               </View>
 
               <View style={styles.questionCircle}>

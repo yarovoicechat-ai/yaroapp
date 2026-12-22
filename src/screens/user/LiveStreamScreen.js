@@ -224,6 +224,7 @@ export default function LiveStreamScreen({ navigation, route }) {
   const [rightContributors, setRightContributors] = useState(room.pk?.rightContributors || []);
   const [pkSecondsRemaining, setPkSecondsRemaining] = useState(300);
   const [pkWinnerInfo, setPkWinnerInfo] = useState(null);
+  const [showPkIntroSvga, setShowPkIntroSvga] = useState(false);
   const [rivalRtc, setRivalRtc] = useState(null);
   const [rivalConnection, setRivalConnection] = useState(null);
   const [pkMatchVisible, setPkMatchVisible] = useState(false);
@@ -510,6 +511,8 @@ export default function LiveStreamScreen({ navigation, route }) {
       'live:pk_started': data => {
         setIsPK(true);
         setPkWinnerInfo(null);
+        setShowPkIntroSvga(true);
+        setTimeout(() => setShowPkIntroSvga(false), 3200);
         if (data.rivalHost) setRivalUser(data.rivalHost);
         if (data.rivalRtc?.channelName && data.rivalRtc?.token && engineRef.current?.joinChannelEx) {
           try {
@@ -1282,6 +1285,18 @@ export default function LiveStreamScreen({ navigation, route }) {
         </View>;
         })}
       </View>}
+
+      {/* PK Start Intro SVGA Animation */}
+      {showPkIntroSvga && (
+        <View style={styles.pkResultBannerOverlay} pointerEvents="none">
+          <SvgaView
+            source="animations/pkIndex.svga"
+            loops={1}
+            resizeMode="contain"
+            style={{ width: width * 0.85, height: 240 }}
+          />
+        </View>
+      )}
 
       {/* PK Result Celebration SVGA + Score Banner */}
       {Boolean(pkWinnerInfo) && (

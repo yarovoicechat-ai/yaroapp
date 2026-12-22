@@ -295,12 +295,19 @@ export default function LiveStreamScreen({ navigation, route }) {
     setActiveEntry(null);
   }, [roomId, giftQueue.clearQueue]);
 
+  const balanceRefreshTimerRef = useRef(null);
   const refreshBalance = async () => {
     try {
       const response = await apiUtil.get('/user/profile');
       const profile = response.data?.data?.user || response.data?.data;
       setCoinBalance(Number(profile?.diamonds ?? profile?.coins ?? 0));
     } catch (_) { /* Keep the last confirmed balance while offline. */ }
+  };
+  const scheduleRefreshBalance = () => {
+    if (balanceRefreshTimerRef.current) clearTimeout(balanceRefreshTimerRef.current);
+    balanceRefreshTimerRef.current = setTimeout(() => {
+      refreshBalance();
+    }, 1500);
   };
   const openRecharge = () => {
     setGiftModalVisible(false);
@@ -412,7 +419,7 @@ export default function LiveStreamScreen({ navigation, route }) {
     }));
     setLeftScore(data.leftScore || 0);
     setRightScore(data.rightScore || 0);
-    refreshBalance();
+    scheduleRefreshBalance();
   };
 
   useEffect(() => {
@@ -914,20 +921,25 @@ export default function LiveStreamScreen({ navigation, route }) {
   };
 
   const handleSendGift = async ({ gift, quantity, receiver }) => {
-    if (giftSendingRef.current) return;
-    giftSendingRef.current = true;
-    setSendingGift(true);
+    const unitPrice = Number(gift?.price || gift?.cost || 0);
+    const qty = Math.max(1, Number(quantity || 1));
+    const estCost = unitPrice * qty;
+    if (estCost > 0) {
+      setCoinBalance(prev => Math.max(0, Number(prev || 0) - estCost));
+    }
     try {
       const response = await apiUtil.post('/live/rooms/' + roomId + '/gift', {
-        giftId: gift.id, quantity, target: receiver === rivalUser ? 'rival' : 'host',
+        giftId: gift.id, quantity: qty, target: receiver === rivalUser ? 'rival' : 'host',
       });
       setRoom(current => ({ ...current, totalDiamonds: response.data?.data?.totalDiamonds ?? current.totalDiamonds }));
       if (response.data?.data?.giftEvent) receiveGift(response.data.data.giftEvent);
-      setGiftModalVisible(false);
-      refreshBalance();
+      scheduleRefreshBalance();
     } catch (e) {
+      if (estCost > 0) {
+        setCoinBalance(prev => Number(prev || 0) + estCost);
+      }
       AlertService.show('Gift not sent', e.response?.data?.message || 'Please try again.', 'error');
-    } finally { giftSendingRef.current = false; setSendingGift(false); }
+    }
   };
 
   const handleSayHi = () => {

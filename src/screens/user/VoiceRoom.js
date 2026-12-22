@@ -1128,10 +1128,17 @@ export default function VoiceRoomScreen() {
     };
   }, [fetchRoomContributors]);
 
+  const contributionDebounceRef = useRef(null);
+  useEffect(() => () => {
+    if (contributionDebounceRef.current) clearTimeout(contributionDebounceRef.current);
+  }, []);
+
   const recordContribution = useCallback(() => {
-    // HTTP success and socket delivery can refer to the same gift. Read the
-    // persisted total instead of incrementing twice for those notifications.
-    fetchRoomContributors();
+    // Debounce HTTP contributor refresh during rapid gift bursts so VoiceRoom never lags
+    if (contributionDebounceRef.current) clearTimeout(contributionDebounceRef.current);
+    contributionDebounceRef.current = setTimeout(() => {
+      fetchRoomContributors();
+    }, 2500);
   }, [fetchRoomContributors]);
 
   const giftHook = useGift({
@@ -1158,26 +1165,26 @@ export default function VoiceRoomScreen() {
         if (prev.some((m) => m.id === txId || (data.transactionId && m.transactionId === data.transactionId))) {
           return prev;
         }
-        return [
-          ...prev,
-          {
-            id: txId,
-            transactionId: data.transactionId || txId,
-            type: 'gift',
-            user: user?.name || 'You',
-            avatar: user?.avatar || user?.image || null,
-            gift: giftName,
-            giftName: giftName,
-            giftIcon: giftVisual.giftIcon,
-            giftImage: giftVisual.giftImage || null,
-            to: receiverNames,
-            count: data.quantity || 1,
-            combo: data.comboCount || 1,
-            isSvip: Number(data.sender?.svipLevel || user?.svipLevel || 0) > 0,
-            svipLevel: data.sender?.svipLevel || user?.svipLevel || null,
-            timestamp: Date.now(),
-          },
-        ];
+          return [
+            ...prev.slice(-79),
+            {
+              id: txId,
+              transactionId: data.transactionId || txId,
+              type: 'gift',
+              user: user?.name || 'You',
+              avatar: user?.avatar || user?.image || null,
+              gift: giftName,
+              giftName: giftName,
+              giftIcon: giftVisual.giftIcon,
+              giftImage: giftVisual.giftImage || null,
+              to: receiverNames,
+              count: data.quantity || 1,
+              combo: data.comboCount || 1,
+              isSvip: Number(data.sender?.svipLevel || user?.svipLevel || 0) > 0,
+              svipLevel: data.sender?.svipLevel || user?.svipLevel || null,
+              timestamp: Date.now(),
+            },
+          ];
       });
 
       // Multi-sending patti support: Generate a separate notification patti for each receiver
@@ -1249,7 +1256,7 @@ export default function VoiceRoomScreen() {
             return prev;
           }
           return [
-            ...prev,
+            ...prev.slice(-79),
             {
               id: msgId,
               transactionId: payload.transactionId,

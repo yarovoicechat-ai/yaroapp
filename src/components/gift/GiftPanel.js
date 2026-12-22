@@ -275,7 +275,7 @@ export default function GiftPanel({
     }
 
     const now = Date.now();
-    if (now - lastSendTimeRef.current < 90) {
+    if (now - lastSendTimeRef.current < 60) {
       return; // Fast debounce against accidental micro-jitters
     }
     lastSendTimeRef.current = now;
@@ -384,6 +384,7 @@ export default function GiftPanel({
             ) : (
               <FlatList
                 data={gifts}
+                extraData={selectedGift?._id || selectedGift?.id || ''}
                 keyExtractor={giftKeyExtractor}
                 renderItem={renderGiftItem}
                 numColumns={4}

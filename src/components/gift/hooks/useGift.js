@@ -24,6 +24,7 @@ export function useGift({
   const [gifts, setGifts] = useState([]);
   const [loadingGifts, setLoadingGifts] = useState(false);
   const catalogLoadedRef = useRef(false);
+  const lastCatalogFetchAtRef = useRef(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGift, setSelectedGift] = useState(null);
   const [selectedQuantity, setSelectedQuantity] = useState(1);
@@ -70,7 +71,14 @@ export function useGift({
     }
   }, []);
 
-  const refreshCatalog = useCallback(() => Promise.all([fetchCategories(), fetchGifts()]), [fetchCategories, fetchGifts]);
+  const refreshCatalog = useCallback(() => {
+    const now = Date.now();
+    if (catalogLoadedRef.current && now - lastCatalogFetchAtRef.current < 60000) {
+      return Promise.resolve();
+    }
+    lastCatalogFetchAtRef.current = now;
+    return Promise.all([fetchCategories(), fetchGifts()]);
+  }, [fetchCategories, fetchGifts]);
 
   useEffect(() => {
     refreshCatalog();
@@ -175,7 +183,6 @@ export function useGift({
       }, 3500);
 
       const requestId = `gift_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-      setSending(true);
       try {
         const response = await apiUtil.post('/gifts/send', {
           requestId,
@@ -221,8 +228,6 @@ export function useGift({
           'error',
         );
         return { success: false, reason: 'REQUEST_FAILED' };
-      } finally {
-        setSending(false);
       }
     },
     [

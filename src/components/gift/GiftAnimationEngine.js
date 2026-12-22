@@ -3,6 +3,7 @@ import {
   Animated,
   Dimensions,
   Easing,
+  Image,
   StyleSheet,
   Text,
   View,
@@ -337,7 +338,7 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
           </View>
         </LinearGradient>
       </Animated.View>
-      {/* Post-animation gift icon that flies into recipient's avatar & vanishes */}
+      {/* Post-animation lightweight static gift icon that flies into recipient's avatar & vanishes */}
       <Animated.View
         style={[
           styles.flightVisual,
@@ -347,14 +348,11 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
           },
         ]}
       >
-        {giftVisual.giftImage ? (
-          <GiftMedia
-            source={giftVisual.giftImage}
-            mediaType={gift.mediaType}
+        {(giftVisual.staticImage || (giftVisual.giftImage && !/\.svga(?:[?#]|$)/i.test(giftVisual.giftImage))) ? (
+          <Image
+            source={{ uri: giftVisual.staticImage || giftVisual.giftImage }}
             style={styles.flightImage}
             resizeMode="contain"
-            repeat
-            muted
           />
         ) : (
           <Text style={styles.flightEmoji}>{giftVisual.giftIcon || '🎁'}</Text>

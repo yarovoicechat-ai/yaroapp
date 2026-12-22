@@ -4424,9 +4424,9 @@ const styles = StyleSheet.create({
   subHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     paddingHorizontal: 14,
-    marginTop: 4,
+    marginTop: -2,
   },
   trophyBadgeCapsule: {
     flexDirection: 'row',
@@ -4569,8 +4569,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 32,
-    marginBottom: 6,
+    gap: 20,
+    marginBottom: 2,
   },
   topFeaturedSeatItem: {
     alignItems: 'center',
@@ -4639,7 +4639,7 @@ const styles = StyleSheet.create({
   },
   seatsAreaContainer: {
     paddingHorizontal: 8,
-    marginTop: 8,
+    marginTop: 2,
     zIndex: 95,
     elevation: 8,
   },

@@ -436,7 +436,7 @@ function VoiceRoomSeatGrid({
         {bottomSeatRows.map((row, rowIdx) => {
           const seatWidth = isSixPerRow ? (width - 12) / 6 : (isCompactLayout ? (width - 16) / 5 : (width - 24) / 4);
           return (
-          <View key={`bottom-row-${rowIdx}`} style={[styles.seatsRow, { marginTop: 10, position: 'relative' }]}>
+          <View key={`bottom-row-${rowIdx}`} style={[styles.seatsRow, { marginTop: 4, position: 'relative' }]}>
             {row.map((seat, colIdx) => {
               if (colIdx >= row.length - 1) return null;
               const adjBond = findSeatBond(seat?.user, row[colIdx + 1]?.user, roomBonds);

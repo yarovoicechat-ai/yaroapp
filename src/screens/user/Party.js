@@ -36,6 +36,7 @@ import CountryPickerModal from '../../components/party/CountryPickerModal';
 import CreateRoomModal from '../../components/party/CreateRoomModal';
 import DailyCheckinModal from '../../components/party/DailyCheckinModal';
 import RoomLockModal from '../../components/room/RoomLockModal';
+import SvgaView from '../../components/SvgaView';
 
 const PARTY_BG = require('../../assets/backgraund/party_bg.png');
 const PARTY_MINE_ICON = require('../../assets/icons/party_mine_room.png');
@@ -1387,7 +1388,7 @@ export default function PartyScreen() {
           setCountryPickerVisible(false);
         }}
       />
-      {/* Daily Task Pill Only (Go Live FAB removed as requested) */}
+      {/* Animated Daily Task SVGA Floating Icon */}
       {isDailyTaskEnabled && (
         <View
           pointerEvents="box-none"
@@ -1398,19 +1399,16 @@ export default function PartyScreen() {
         >
           <TouchableOpacity
             activeOpacity={0.88}
-            style={styles.floatingDailyTaskBtn}
+            accessibilityLabel="Daily Task"
+            style={{ width: 72, height: 72, alignItems: 'center', justifyContent: 'center' }}
             onPress={() => setDailyCheckinVisible(true)}
           >
-            <LinearGradient
-              colors={['#F59E0B', '#EF4444', '#EC4899']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.floatingDailyTaskGradient}
-            >
-              <MaterialCommunityIcons name="calendar-check" size={18} color="#FFF" style={{ marginRight: 5 }} />
-              <Text style={styles.floatingDailyTaskText}>Daily Task</Text>
-              <View style={styles.dailyTaskDot} />
-            </LinearGradient>
+            <SvgaView
+              source="animations/daily_task_entry.svga"
+              loops={0}
+              resizeMode="contain"
+              style={{ width: 72, height: 72 }}
+            />
           </TouchableOpacity>
         </View>
       )}

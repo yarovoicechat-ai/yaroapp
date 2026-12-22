@@ -23,6 +23,7 @@ import { getSocket } from '../../sockets';
 import { normalizePKRoomId, roomPKView } from '../../utils/roomPkState';
 import { giftMatchesCategory } from '../../utils/giftCatalog';
 import YaroCoinIcon from '../YaroCoinIcon';
+import SvgaView from '../SvgaView';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -1118,20 +1119,37 @@ export default function RoomPKPanel({
               </View>
             )}
 
-            {/* PK Result Banner when finished */}
-            {Boolean(match && match.status === 'finished') && (
-              <View testID="pk-result-card" style={[styles.liveScoreboardCard, { borderColor: '#F59E0B' }]}>
-                <View style={styles.liveHeaderRow}>
-                  <Text style={[styles.liveBadge, { color: '#FCD34D' }]}>BATTLE FINISHED</Text>
-                  <Text style={[styles.liveTimerText, { color: '#F59E0B' }]}>{view.result || 'FINISHED'}</Text>
+            {/* PK Result Banner + Win/Lose/Draw SVGA when finished */}
+            {Boolean(match && match.status === 'finished') && (() => {
+              const sA = Number(match.scores?.[0] || 0);
+              const sB = Number(match.scores?.[1] || 0);
+              const resStr = String(view.result || '').toLowerCase();
+              const pkSvga =
+                resStr.includes('draw') || sA === sB
+                  ? 'animations/pk_result_draw.svga'
+                  : (resStr.includes('lose') || resStr.includes('defeat') || sB > sA)
+                  ? 'animations/pk_result_lose.svga'
+                  : 'animations/pk_result_win.svga';
+              return (
+                <View testID="pk-result-card" style={[styles.liveScoreboardCard, { borderColor: '#F59E0B', alignItems: 'center' }]}>
+                  <SvgaView
+                    source={pkSvga}
+                    loops={1}
+                    resizeMode="contain"
+                    style={{ width: 220, height: 110, marginBottom: 4 }}
+                  />
+                  <View style={[styles.liveHeaderRow, { width: '100%' }]}>
+                    <Text style={[styles.liveBadge, { color: '#FCD34D' }]}>BATTLE FINISHED</Text>
+                    <Text style={[styles.liveTimerText, { color: '#F59E0B' }]}>{view.result || 'FINISHED'}</Text>
+                  </View>
+                  <View style={[styles.liveScoresRow, { width: '100%' }]}>
+                    <Text style={[styles.scoreNum, { color: '#F59E0B' }]}>{sA}</Text>
+                    <Text style={styles.vsCenter}>VS</Text>
+                    <Text style={[styles.scoreNum, { color: '#38BDF8' }]}>{sB}</Text>
+                  </View>
                 </View>
-                <View style={styles.liveScoresRow}>
-                  <Text style={[styles.scoreNum, { color: '#F59E0B' }]}>{match.scores?.[0] || 0}</Text>
-                  <Text style={styles.vsCenter}>VS</Text>
-                  <Text style={[styles.scoreNum, { color: '#38BDF8' }]}>{match.scores?.[1] || 0}</Text>
-                </View>
-              </View>
-            )}
+              );
+            })()}
 
             {/* Dynamic Seats Grid (Rows of 5 Seats) */}
             <View style={styles.seatsGridContainer}>

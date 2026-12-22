@@ -58,6 +58,7 @@ import { getSocket } from '../../sockets';
 import { ARManager, ARFilterPanel, ARFaceMaskOverlay, useARSession, useARLifecycle } from '../../features/YaroAR';
 import LiveVideoGrid from '../../components/live/LiveVideoGrid';
 import GiftAnimationEngine from '../../components/gift/GiftAnimationEngine';
+import SvgaView from '../../components/SvgaView';
 import { useGiftQueue } from '../../components/gift/hooks/useGiftQueue';
 import { resolveGiftVisual } from '../../components/gift/giftMediaUtils';
 import RoomEntryEffectEngine from '../../components/room/RoomEntryEffectEngine';
@@ -1282,9 +1283,21 @@ export default function LiveStreamScreen({ navigation, route }) {
         })}
       </View>}
 
-      {/* PK Result Celebration Banner */}
+      {/* PK Result Celebration SVGA + Score Banner */}
       {Boolean(pkWinnerInfo) && (
         <View style={styles.pkResultBannerOverlay} pointerEvents="none">
+          <SvgaView
+            source={
+              pkWinnerInfo.winner === 'left'
+                ? 'animations/pk_result_win.svga'
+                : pkWinnerInfo.winner === 'right'
+                ? 'animations/pk_result_lose.svga'
+                : 'animations/pk_result_draw.svga'
+            }
+            loops={1}
+            resizeMode="contain"
+            style={{ width: width * 0.85, height: 220, marginBottom: -12 }}
+          />
           <LinearGradient
             colors={['#7C3AED', '#EC4899', '#EF4444']}
             start={{ x: 0, y: 0 }}

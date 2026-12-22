@@ -20,6 +20,7 @@ import { AuthContext } from '../../context/AuthProvider';
 import { AlertService } from '../../utils/AlertService';
 import { apiPublic, getApiErrorMessage } from '../../utils/apiUtil';
 import MithiChatLogo from '../../components/MithiChatLogo';
+import SvgaView from '../../components/SvgaView';
 import { signInWithGoogleProvider } from '../../configs/googleSignIn';
 
 const { width, height } = Dimensions.get('window');
@@ -132,12 +133,25 @@ const AuthBubbleWelcome = () => {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
 
-      {/* Light Theme Background Gradient */}
+      {/* Fallback Dark Base + Full-Screen Animated SVGA Login Background */}
       <LinearGradient
-        colors={['#F8FAFC', '#F1F5F9', '#EEF2FF']}
+        colors={['#120624', '#1E0B38', '#0D071B']}
         style={StyleSheet.absoluteFillObject}
+      />
+      <SvgaView
+        source="animations/icon_login_bg1.svga"
+        resizeMode="cover"
+        scaleMode="aspectFill"
+        loops={0}
+        muteBuiltInAudio
+        style={StyleSheet.absoluteFillObject}
+      />
+      <LinearGradient
+        colors={['rgba(10, 5, 22, 0.25)', 'rgba(10, 5, 22, 0.35)', 'rgba(10, 5, 22, 0.62)']}
+        style={StyleSheet.absoluteFillObject}
+        pointerEvents="none"
       />
 
       <SafeAreaView style={styles.safeArea}>
@@ -265,7 +279,7 @@ export default AuthBubbleWelcome;
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#120624',
   },
   safeArea: {
     flex: 1,
@@ -284,16 +298,20 @@ const styles = StyleSheet.create({
   promptHeading: {
     fontSize: 22,
     fontWeight: 'bold',
-    color: '#0F172A',
+    color: '#FFFFFF',
     textAlign: 'center',
     marginBottom: 4,
     letterSpacing: 0.5,
+    textShadowColor: 'rgba(0,0,0,0.65)',
+    textShadowRadius: 6,
   },
   promptSubheading: {
     fontSize: 13,
-    color: '#64748B',
+    color: '#E2E8F0',
     textAlign: 'center',
     marginBottom: 24,
+    textShadowColor: 'rgba(0,0,0,0.55)',
+    textShadowRadius: 4,
   },
   bubbleWrapper: {
     width: '100%',

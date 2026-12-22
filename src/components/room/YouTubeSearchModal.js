@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
   FlatList,
   Image,
+  Keyboard,
   Modal,
   ScrollView,
   StyleSheet,
@@ -30,8 +31,11 @@ export default function YouTubeSearchModal({
   const [videos, setVideos] = useState([]);
   const [nextPageToken, setNextPageToken] = useState(null);
   const [error, setError] = useState('');
+  const latestRequestIdRef = useRef(0);
+  const searchDebounceRef = useRef(null);
 
   const fetchVideos = useCallback(async (query = '', pageToken = '', isAppend = false) => {
+    const requestId = ++latestRequestIdRef.current;
     if (isAppend) {
       setLoadingMore(true);
     } else {
@@ -53,6 +57,8 @@ export default function YouTubeSearchModal({
         }
       }
 
+      if (requestId !== latestRequestIdRef.current) return;
+
       const list = res?.data?.data?.items || res?.data?.items || [];
       const items = Array.isArray(list) ? list : [];
       const nextToken = res?.data?.data?.nextPageToken || res?.data?.nextPageToken || null;
@@ -71,9 +77,13 @@ export default function YouTubeSearchModal({
         }
       }
     } catch (err) {
+      if (requestId !== latestRequestIdRef.current) return;
       if (err?.response?.status === 401) {
         try {
+          const q = String(query || '').trim();
+          const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
           const publicRes = await apiPublic.get(`/youtube/search?q=${encodeURIComponent(q)}${tokenParam}`);
+          if (requestId !== latestRequestIdRef.current) return;
           const pList = publicRes?.data?.data?.items || publicRes?.data?.items || [];
           setVideos(Array.isArray(pList) ? pList : []);
           setNextPageToken(publicRes?.data?.data?.nextPageToken || publicRes?.data?.nextPageToken || null);
@@ -90,8 +100,10 @@ export default function YouTubeSearchModal({
         setError(err?.response?.data?.message || 'Unable to load YouTube videos. Tap Retry to try again.');
       }
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      if (requestId === latestRequestIdRef.current) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   }, []);
 
@@ -101,12 +113,26 @@ export default function YouTubeSearchModal({
   };
 
   useEffect(() => {
-    if (visible) {
-      fetchVideos(searchQuery);
+    if (!visible) return undefined;
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current);
     }
-  }, [visible, fetchVideos]);
+    const trimmed = String(searchQuery || '').trim();
+    if (!trimmed) {
+      fetchVideos('', '', false);
+      return undefined;
+    }
+    searchDebounceRef.current = setTimeout(() => {
+      setNextPageToken(null);
+      fetchVideos(trimmed, '', false);
+    }, 450);
+    return () => {
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    };
+  }, [visible, searchQuery, fetchVideos]);
 
   const handleCategoryPress = (cat) => {
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
     const query = cat === 'All' ? '' : cat;
     setSearchQuery(query);
     setNextPageToken(null);
@@ -114,11 +140,14 @@ export default function YouTubeSearchModal({
   };
 
   const handleSearchSubmit = () => {
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    Keyboard.dismiss();
     setNextPageToken(null);
     fetchVideos(searchQuery, '', false);
   };
 
   const handleClear = () => {
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
     setSearchQuery('');
     setNextPageToken(null);
     fetchVideos('', '', false);
@@ -161,7 +190,9 @@ export default function YouTubeSearchModal({
         {/* Search Bar Input */}
         <View style={styles.searchBarContainer}>
           <View style={styles.searchInputRow}>
-            <Icon name="search" size={20} color="#94A3B8" style={{ marginRight: 8 }} />
+            <TouchableOpacity onPress={handleSearchSubmit} style={{ marginRight: 8 }}>
+              <Icon name="search" size={20} color="#64748B" />
+            </TouchableOpacity>
             <TextInput
               style={styles.searchInput}
               placeholder="Search Youtube Videos"
@@ -178,6 +209,19 @@ export default function YouTubeSearchModal({
                 <Icon name="close-circle" size={18} color="#94A3B8" />
               </TouchableOpacity>
             )}
+            <TouchableOpacity
+              onPress={handleSearchSubmit}
+              activeOpacity={0.8}
+              style={{
+                backgroundColor: '#EF4444',
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 16,
+                marginLeft: 6,
+              }}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>Search</Text>
+            </TouchableOpacity>
           </View>
         </View>
 

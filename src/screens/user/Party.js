@@ -423,7 +423,19 @@ export default function PartyScreen() {
       const list = res.data?.data?.rooms || res.data?.data || [];
       if (Array.isArray(list)) {
         hasLoadedRoomsRef.current = true;
-        setRooms(dedupeRooms([...list]));
+        const myBlockedSet = new Set(
+          (Array.isArray(user?.blockedUsers) ? user.blockedUsers : []).map((b) =>
+            String(typeof b === 'object' ? (b?._id || b?.id || b?.userId || '') : b)
+          ).filter(Boolean)
+        );
+        const visibleRooms = myBlockedSet.size > 0
+          ? list.filter((room) => {
+              const ownerObjId = String(room?.ownerId?._id || room?.owner?._id || room?.ownerId || '');
+              const ownerUserId = String(room?.ownerId?.userId || room?.owner?.userId || room?.ownerUserId || '');
+              return !myBlockedSet.has(ownerObjId) && !myBlockedSet.has(ownerUserId);
+            })
+          : list;
+        setRooms(dedupeRooms([...visibleRooms]));
       } else {
         setRooms([]);
       }

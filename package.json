@@ -1,6 +1,6 @@
 {
   "name": "MyNewApp",
-  "version": "0.3.5",
+  "version": "0.3.0",
   "private": true,
   "scripts": {
     "android": "react-native run-android",

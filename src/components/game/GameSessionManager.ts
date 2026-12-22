@@ -334,6 +334,7 @@ export class GameSessionManager {
     const unsubBet = gameBridge.on<{
       spotId: string;
       amount: number;
+      roundNumber?: number;
       playerId?: string;
       reqId?: string;
     }>('BET_REQUEST', payload => {
@@ -341,6 +342,7 @@ export class GameSessionManager {
       const sessionIdSnapshot = this.sessionId;
       const amount = Number(payload.amount);
       const spotId = payload.spotId || 'general';
+      const roundNumber = Math.max(1, Math.floor(Number(payload.roundNumber) || 1));
       const idempotencyKey =
         payload.reqId ||
         `gk_bet_${sessionIdSnapshot}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}_${spotId}`;
@@ -354,6 +356,7 @@ export class GameSessionManager {
             gameId: this.activeGame?.gameId || 'greedy-king',
             amount,
             betTarget: spotId,
+            roundNumber,
             idempotencyKey,
           });
 

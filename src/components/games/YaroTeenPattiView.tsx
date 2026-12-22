@@ -115,7 +115,10 @@ const TEEN_PATTI_BOOTSTRAP_JS = `
       if (curBal < amt) {
         if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
           window.ReactNativeWebView.postMessage(JSON.stringify({
+            version: 1,
             type: 'RECHARGE_REQUEST',
+            requestId: 'tp_rch_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+            sessionId: window.__YARO_SESSION_ID__ || '',
             payload: { required: amt, current: curBal },
             timestamp: Date.now()
           }));
@@ -126,7 +129,10 @@ const TEEN_PATTI_BOOTSTRAP_JS = `
       window.__YARO_TP_PENDING_BETS__[reqId] = { position: position, amount: amt, net: net };
       if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
         window.ReactNativeWebView.postMessage(JSON.stringify({
+          version: 1,
           type: 'BET_REQUEST',
+          requestId: reqId,
+          sessionId: window.__YARO_SESSION_ID__ || '',
           payload: { spotId: String(position || 'B'), amount: amt, reqId: reqId },
           timestamp: Date.now()
         }));
@@ -151,8 +157,9 @@ const TEEN_PATTI_BOOTSTRAP_JS = `
     } catch (e) {}
   };
 
-  window.onNativeMessage = function(msg) {
+  window.onNativeMessage = function(rawMsg) {
     try {
+      var msg = typeof rawMsg === 'string' ? JSON.parse(rawMsg) : rawMsg;
       var payload = (msg && msg.payload) || msg || {};
       var action = payload.action;
       if (typeof payload.balanceAfter === 'number' && !isNaN(payload.balanceAfter)) {
@@ -171,6 +178,8 @@ const TEEN_PATTI_BOOTSTRAP_JS = `
       }
     } catch (e) {}
   };
+  // GameBridge.sendToCocos delivers messages via window.__YARO_COCOS_RECEIVER__
+  window.__YARO_COCOS_RECEIVER__ = window.onNativeMessage;
 
   var tries = 0;
   var bootTimer = setInterval(function() {

@@ -383,6 +383,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
           window.sendToNative('BET_REQUEST', {
             spotId: spot.spotId,
             amount: amt,
+            roundNumber: Number(this.__yaroRoundId) || 1,
             playerId: this.network ? this.network.playerId : '',
             reqId: reqId
           }, reqId);
@@ -1190,6 +1191,7 @@ export function buildGameWebViewInitScript(options?: { isGreedyKing?: boolean })
             window.sendToNative('BET_REQUEST', {
               spotId: spotId,
               amount: amount,
+              roundNumber: Number(window.gameManager && window.gameManager.__yaroRoundId) || 1,
               playerId: parsed.playerId,
               reqId: reqId
             }, reqId);

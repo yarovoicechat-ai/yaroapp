@@ -216,6 +216,10 @@ export default function LiveStreamScreen({ navigation, route }) {
   const [rightContributors, setRightContributors] = useState(room.pk?.rightContributors || []);
   const [pkSecondsRemaining, setPkSecondsRemaining] = useState(300);
   const [pkWinnerInfo, setPkWinnerInfo] = useState(null);
+  const [rivalRtc, setRivalRtc] = useState(null);
+  const [rivalConnection, setRivalConnection] = useState(null);
+  const rivalConnectionRef = useRef(null);
+  const sharingRef = useRef(false);
   const pkTimerIntervalRef = useRef(null);
   const pkTimeFormatted = `${String(Math.floor(pkSecondsRemaining / 60)).padStart(2, '0')}:${String(pkSecondsRemaining % 60).padStart(2, '0')}`;
 
@@ -255,17 +259,9 @@ export default function LiveStreamScreen({ navigation, route }) {
     }
   };
 
-  const handleLiveLockSuccess = async (pin) => {
-    try {
-      const res = await apiUtil.post(`/live/rooms/${roomId}/lock`, { isLocked: true, pin });
-      if (res.data?.success) {
-        setRoom(prev => ({ ...prev, isPrivate: true }));
-        setLiveLockModalVisible(false);
-        AlertService.show('Private Live 🔒', 'Your live stream is now private. Viewers must enter the password to join.', 'success');
-      }
-    } catch (err) {
-      AlertService.show('Error', err.response?.data?.message || 'Failed to make live private', 'error');
-    }
+  const handleLiveLockSuccess = async () => {
+    setRoom(prev => ({ ...prev, isPrivate: true }));
+    setLiveLockModalVisible(false);
   };
 
   const engineRef = useRef(null);
@@ -465,6 +461,32 @@ export default function LiveStreamScreen({ navigation, route }) {
         setIsPK(true);
         setPkWinnerInfo(null);
         if (data.rivalHost) setRivalUser(data.rivalHost);
+        if (data.rivalRtc?.channelName && data.rivalRtc?.token && engineRef.current?.joinChannelEx) {
+          try {
+            if (rivalConnectionRef.current) {
+              engineRef.current.leaveChannelEx?.(rivalConnectionRef.current);
+              rivalConnectionRef.current = null;
+            }
+            const localUidForRival = Number(rtcRef.current?.agoraUid || Math.floor(100000 + Math.random() * 899999));
+            const conn = { channelId: data.rivalRtc.channelName, localUid: localUidForRival };
+            const joinExRes = engineRef.current.joinChannelEx(
+              data.rivalRtc.token,
+              conn,
+              {
+                clientRoleType: ClientRoleType.ClientRoleAudience,
+                publishCameraTrack: false,
+                publishMicrophoneTrack: false,
+                autoSubscribeAudio: true,
+                autoSubscribeVideo: true,
+              },
+            );
+            if (joinExRes === undefined || joinExRes >= 0) {
+              rivalConnectionRef.current = conn;
+              setRivalRtc(data.rivalRtc);
+              setRivalConnection(conn);
+            }
+          } catch (_) { /* Fallback to rival avatar if multi-channel subscribe fails */ }
+        }
         if (data.leftScore !== undefined) setLeftScore(data.leftScore);
         if (data.rightScore !== undefined) setRightScore(data.rightScore);
         if (data.leftContributors) setLeftContributors(data.leftContributors);
@@ -493,13 +515,20 @@ export default function LiveStreamScreen({ navigation, route }) {
       },
       'live:pk_ended': data => {
         if (pkTimerIntervalRef.current) clearInterval(pkTimerIntervalRef.current);
+        if (rivalConnectionRef.current && engineRef.current?.leaveChannelEx) {
+          try { engineRef.current.leaveChannelEx(rivalConnectionRef.current); } catch (_) {}
+          rivalConnectionRef.current = null;
+        }
+        setRivalConnection(null);
+        setRivalRtc(null);
         setIsPK(false);
         setLeftContributors([]);
         setRightContributors([]);
+        const amHost = Boolean(rtcRef.current?.isHost);
         const outcome = data?.winner === 'left'
-          ? (isHost ? 'VICTORY 🏆' : 'HOST WON 🏆')
+          ? (amHost ? 'VICTORY 🏆' : 'HOST WON 🏆')
           : data?.winner === 'right'
-          ? (isHost ? 'DEFEAT 💔' : 'RIVAL WON 👑')
+          ? (amHost ? 'DEFEAT 💔' : 'RIVAL WON 👑')
           : 'DRAW MATCH 🤝';
         setPkWinnerInfo({
           outcome,
@@ -574,6 +603,10 @@ export default function LiveStreamScreen({ navigation, route }) {
     const closingEngine = engineRef.current;
     await releaseAR();
     if (rtcRef.current?.isCoHost) getSocket()?.emit('live:leave_guest', { roomId });
+    if (rivalConnectionRef.current) {
+      try { closingEngine?.leaveChannelEx?.(rivalConnectionRef.current); } catch (_) {}
+      rivalConnectionRef.current = null;
+    }
     closingEngine?.stopPreview();
     closingEngine?.leaveChannel();
     captureStarted.current = false;
@@ -655,6 +688,9 @@ export default function LiveStreamScreen({ navigation, route }) {
           onFirstRemoteVideoFrame: (_connection, uid) => {
             if (!disposed && Number(uid) === Number(data.rtc.hostUid)) setRemoteReady(true);
           },
+          onRemoteVideoStateChanged: (_connection, uid, state) => {
+            if (!disposed && Number(uid) === Number(data.rtc.hostUid) && state === 2) setRemoteReady(true);
+          },
           onUserOffline: (_connection, uid) => {
             if (!disposed && Number(uid) === Number(data.rtc.hostUid)) {
               setRemoteReady(false);
@@ -669,7 +705,7 @@ export default function LiveStreamScreen({ navigation, route }) {
           },
           onTokenPrivilegeWillExpire: async () => {
             try {
-              const renewed = await apiUtil.post(`/live/rooms/${roomId}/join`);
+              const renewed = await apiUtil.post(`/live/rooms/${roomId}/join`, { pin: route.params?.pin });
               if (!disposed) engine.renewToken(renewed.data.data.rtc.token);
             } catch (e) {
               if (!disposed) {
@@ -713,7 +749,17 @@ export default function LiveStreamScreen({ navigation, route }) {
           if (closing.current) return;
           try {
             const res = await apiUtil.post(`/live/rooms/${roomId}/heartbeat`);
-            if (!disposed) setRoom(res.data.data);
+            if (!disposed && res.data?.data) {
+              const next = res.data.data;
+              setRoom(prev => ({
+                ...prev,
+                ...next,
+                host: next.host && typeof next.host === 'object' ? next.host : prev.host,
+                topSupporters: Array.isArray(next.topSupporters) && next.topSupporters.length > 0
+                  ? next.topSupporters
+                  : prev.topSupporters,
+              }));
+            }
           } catch (e) {
             if (
               !disposed &&
@@ -746,7 +792,8 @@ export default function LiveStreamScreen({ navigation, route }) {
     setup();
     const appState = AppState.addEventListener('change', state => {
       if (
-        state !== 'active' &&
+        state === 'background' &&
+        !sharingRef.current &&
         (rtcRef.current?.isHost || captureStarted.current) &&
         captureStarted.current
       ) {
@@ -1020,6 +1067,14 @@ export default function LiveStreamScreen({ navigation, route }) {
                   <Image source={getUserAvatar(rivalUser)} style={styles.streamFallbackAvatar} />
                   <Text style={styles.fallbackText}>{rivalUser?.name || 'Rival broadcaster'}</Text>
                 </View>
+                {Boolean(rivalConnection && rivalRtc?.rivalHostUid && engineReady) && (
+                  <AgoraVideoView
+                    key={`rival-${rivalConnection.channelId}-${rivalRtc.rivalHostUid}`}
+                    style={StyleSheet.absoluteFill}
+                    canvas={{ uid: rivalRtc.rivalHostUid }}
+                    connection={rivalConnection}
+                  />
+                )}
                 {/* Rival Broadcaster Name & Score Tag */}
                 <View style={styles.streamTagRight}>
                   <Text style={styles.streamTagHostText}>💖 {rivalUser?.name || 'Rival broadcaster'} 💖</Text>
@@ -1204,8 +1259,13 @@ export default function LiveStreamScreen({ navigation, route }) {
 
           {/* 7. Bottom Action Controls Bar */}
           <LiveBottomControls
+            isHost={Boolean(isHost)}
+            isPK={isPK}
+            requestCount={joinRequests.length}
             onOpenChat={() => setChatInputVisible(true)}
-            onOpenPK={isHost ? () => setRequestsVisible(true) : rtc?.isCoHost ? () => setToolsModalVisible(true) : openConnection}
+            onDirectPK={handleTogglePK}
+            onOpenRequests={() => setRequestsVisible(true)}
+            onOpenPK={isHost ? handleTogglePK : rtc?.isCoHost ? () => setToolsModalVisible(true) : openConnection}
             onOpenGift={() => setGiftModalVisible(true)}
             onOpenTools={() => setToolsModalVisible(true)}
             onOpenGames={() => setGamesModalVisible(true)}
@@ -1241,7 +1301,15 @@ export default function LiveStreamScreen({ navigation, route }) {
         onToggleMute={handleToggleMute}
         onToggleCamera={handleToggleCamera}
         onLockRoom={handleToggleLiveLock}
-        onShare={() => { setToolsModalVisible(false); Share.share({ message: 'Join my live on Yaro: https://yaroapp.in/room/' + roomId }); }}
+        onShare={async () => {
+          setToolsModalVisible(false);
+          sharingRef.current = true;
+          try {
+            await Share.share({ message: 'Join my live on Yaro: https://yaroapp.in/room/' + roomId });
+          } catch (_) {} finally {
+            setTimeout(() => { sharingRef.current = false; }, 1000);
+          }
+        }}
         onReport={() => { setToolsModalVisible(false); reportHost(); }}
         onDailyTask={() => { setToolsModalVisible(false); AlertService.show('Live tasks', 'Live task rewards are currently unavailable.', 'info'); }}
         onEffects={() => { setToolsModalVisible(false); setArPanelTab('Effects'); }}

@@ -3076,6 +3076,26 @@ export default function VoiceRoomScreen() {
               <MaterialCommunityIcons name="chat-processing-outline" size={22} color="#FFF" />
             </TouchableOpacity>
 
+            {/* Direct PK Battle Trigger (Outside menu for Owner/Admin) */}
+            {(isRoomOwner || isCurrentUserAdmin || isContextOwnerMatch) && (
+              <TouchableOpacity
+                style={styles.voicePkPillBtn}
+                onPress={() => setPkPanelVisible(true)}
+                activeOpacity={0.85}
+                accessibilityLabel="PK Battle"
+              >
+                <LinearGradient
+                  colors={['#FF1493', '#7C3AED']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.voicePkPillGradient}
+                >
+                  <MaterialCommunityIcons name="sword-cross" size={14} color="#FFF" />
+                  <Text style={styles.voicePkPillText}>PK</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            )}
+
             {/* 4. Luxury Gift Tray Trigger */}
             <GiftButton
               onPress={() => setGiftPanelVisible((prev) => !prev)}
@@ -3154,6 +3174,26 @@ export default function VoiceRoomScreen() {
             >
               <MaterialCommunityIcons name="emoticon-happy-outline" size={23} color="#FFF" />
             </TouchableOpacity>
+
+            {/* Direct PK Battle Trigger (Outside menu for Owner/Admin) */}
+            {(isRoomOwner || isCurrentUserAdmin || isContextOwnerMatch) && (
+              <TouchableOpacity
+                style={styles.voicePkPillBtn}
+                onPress={() => setPkPanelVisible(true)}
+                activeOpacity={0.85}
+                accessibilityLabel="PK Battle"
+              >
+                <LinearGradient
+                  colors={['#FF1493', '#7C3AED']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.voicePkPillGradient}
+                >
+                  <MaterialCommunityIcons name="sword-cross" size={14} color="#FFF" />
+                  <Text style={styles.voicePkPillText}>PK</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            )}
 
             {/* 5. Luxury Gift Tray Trigger */}
             <GiftButton
@@ -7289,5 +7329,30 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     backgroundColor: '#00F0FF',
+  },
+  voicePkPillBtn: {
+    borderRadius: 19,
+    overflow: 'hidden',
+    elevation: 5,
+    shadowColor: '#FF1493',
+    shadowOpacity: 0.45,
+    shadowRadius: 5,
+  },
+  voicePkPillGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    height: 36,
+    gap: 3,
+    borderRadius: 19,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.3)',
+  },
+  voicePkPillText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.4,
   },
 });

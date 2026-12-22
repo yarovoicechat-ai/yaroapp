@@ -9,8 +9,13 @@ import LinearGradient from 'react-native-linear-gradient';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 export default function LiveBottomControls({
+  isHost = false,
+  isPK = false,
+  requestCount = 0,
   onOpenChat,
   onOpenPK,
+  onDirectPK,
+  onOpenRequests,
   onOpenGift,
   onOpenTools,
   onOpenGames,
@@ -36,7 +41,7 @@ export default function LiveBottomControls({
 
       {/* Right Controls Row */}
       <View style={styles.rightButtonsRow}>
-        {/* 1. Gift Box Button (Swapped: now in the position where Menu used to be) */}
+        {/* 1. Gift Box Button */}
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={onOpenGift}
@@ -53,17 +58,52 @@ export default function LiveBottomControls({
           </LinearGradient>
         </TouchableOpacity>
 
-        {/* 2. Link / PK Mic Button */}
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={onOpenPK}
-          style={styles.iconCircle}
-          accessibilityLabel="PK Battle"
-        >
-          <MaterialCommunityIcons name="link-variant" size={22} color="#FFF" />
-        </TouchableOpacity>
+        {/* 2. Direct PK Button (Outside menu for Host) OR Co-Host Link for Viewers */}
+        {isHost ? (
+          <>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={onDirectPK || onOpenPK}
+              style={styles.pkPillBtn}
+              accessibilityLabel="PK Battle"
+            >
+              <LinearGradient
+                colors={isPK ? ['#EF4444', '#DC2626'] : ['#FF1493', '#7C3AED']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.pkPillGradient}
+              >
+                <MaterialCommunityIcons name="sword-cross" size={16} color="#FFF" />
+                <Text style={styles.pkPillText}>{isPK ? 'End PK' : 'PK'}</Text>
+              </LinearGradient>
+            </TouchableOpacity>
 
-        {/* 3. Menu Button (Swapped: now in the far-right position where Gift used to be) */}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={onOpenRequests || onOpenPK}
+              style={styles.iconCircle}
+              accessibilityLabel="Guest Requests"
+            >
+              <MaterialCommunityIcons name="account-multiple-plus-outline" size={20} color="#FFF" />
+              {requestCount > 0 && (
+                <View style={styles.requestBadge}>
+                  <Text style={styles.requestBadgeText}>{requestCount > 9 ? '9+' : requestCount}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </>
+        ) : (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={onOpenPK}
+            style={styles.iconCircle}
+            accessibilityLabel="PK Battle"
+          >
+            <MaterialCommunityIcons name="link-variant" size={22} color="#FFF" />
+          </TouchableOpacity>
+        )}
+
+        {/* 3. Menu Button */}
         <TouchableOpacity
           accessibilityLabel="Live menu"
           onPress={onOpenTools}
@@ -170,6 +210,50 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  pkPillBtn: {
+    borderRadius: 20,
+    overflow: 'hidden',
+    elevation: 6,
+    shadowColor: '#FF1493',
+    shadowOpacity: 0.5,
+    shadowRadius: 6,
+  },
+  pkPillGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 11,
+    height: 38,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.35)',
+    borderRadius: 20,
+  },
+  pkPillText: {
+    color: '#FFF',
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+  },
+  requestBadge: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#EF4444',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+    borderWidth: 1,
+    borderColor: '#FFF',
+  },
+  requestBadgeText: {
+    color: '#FFF',
+    fontSize: 9,
+    fontWeight: '900',
   },
 });
 

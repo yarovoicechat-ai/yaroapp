@@ -239,6 +239,7 @@ export default function CreateLiveScreen({ navigation, route }) {
       const arEffectId=arSettings.selectedId;
       await releasePreview();
       setCameraReady(false);
+      await new Promise(resolve => setTimeout(resolve, 150));
       navigation.navigate('LiveStream', {
         roomId: room._id,
         room,
@@ -487,12 +488,12 @@ export default function CreateLiveScreen({ navigation, route }) {
             ]}
           >
             <Icon
-              name={isPrivateLive ? 'lock-closed' : (user?.canPrivateLive ? 'lock-open-outline' : 'lock-closed-outline')}
+              name={isPrivateLive ? 'lock-closed' : 'lock-open-outline'}
               size={18}
-              color={isPrivateLive ? '#C084FC' : (user?.canPrivateLive ? '#94A3B8' : '#64748B')}
+              color={isPrivateLive ? '#C084FC' : '#94A3B8'}
             />
             <Text style={[styles.roomTypeBottomText, isPrivateLive && { color: '#E9D5FF', fontWeight: 'bold' }]}>
-              {isPrivateLive ? 'Private 🔒' : (user?.canPrivateLive ? 'Public Live' : 'Private (Locked)')}
+              {isPrivateLive ? 'Private 🔒' : 'Public Live'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -625,20 +626,16 @@ export default function CreateLiveScreen({ navigation, route }) {
               <View style={styles.roomTypeInfo}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <Text style={styles.roomTypeOptionTitle}>Private Live</Text>
-                  {user?.canPrivateLive ? (
-                    <View style={{ backgroundColor: 'rgba(16, 185, 129, 0.2)', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 }}>
-                      <Text style={{ color: '#10B981', fontSize: 10, fontWeight: '700' }}>ENABLED</Text>
-                    </View>
-                  ) : (
-                    <View style={{ backgroundColor: 'rgba(239, 68, 68, 0.2)', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 }}>
-                      <Text style={{ color: '#EF4444', fontSize: 10, fontWeight: '700' }}>ADMIN ONLY</Text>
-                    </View>
-                  )}
+                  <View style={{ backgroundColor: isPrivateLive ? 'rgba(16, 185, 129, 0.2)' : 'rgba(168, 85, 247, 0.2)', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 }}>
+                    <Text style={{ color: isPrivateLive ? '#10B981' : '#C084FC', fontSize: 10, fontWeight: '700' }}>
+                      {isPrivateLive ? 'ACTIVE' : '4-DIGIT PIN'}
+                    </Text>
+                  </View>
                 </View>
                 <Text style={styles.roomTypeOptionSub}>
-                  {user?.canPrivateLive
-                    ? (isPrivateLive ? 'Protected with 4-digit PIN. Tap to change or remove.' : 'Set a 4-digit PIN. Only authorized viewers can enter.')
-                    : 'Option requires activation by Admin Panel for your user ID.'}
+                  {isPrivateLive
+                    ? 'Protected with 4-digit PIN. Tap to turn off.'
+                    : 'Set a 4-digit PIN. Only viewers with password can enter.'}
                 </Text>
               </View>
               <Icon

@@ -104,7 +104,7 @@ export default function LiveListScreen({ navigation }) {
   useFocusEffect(
     useCallback(() => {
       const now = Date.now();
-      if (now - lastRoomFocusFetchRef.current >= 10000) {
+      if (now - lastRoomFocusFetchRef.current >= 2000) {
         lastRoomFocusFetchRef.current = now;
         fetchRooms();
       }

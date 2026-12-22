@@ -16,6 +16,7 @@ import {
   FlatList,
   TouchableOpacity,
   Dimensions,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
@@ -452,11 +453,33 @@ const Massage = ({ route }) => {
     };
   }, [appendGiftMessage, conversationId, user, otherUser]);
 
+  const scrollToBottom = useCallback((animated = true) => {
+    requestAnimationFrame(() => {
+      scrollViewRef.current?.scrollToEnd({ animated });
+    });
+  }, []);
+
+  // Mark all unread messages in this conversation as seen immediately when focused
+  // and whenever new incoming messages arrive while viewing the conversation.
+  const latestMessageId = messages.length > 0 ? String(messages[messages.length - 1]?._id || messages[messages.length - 1]?.id || '') : '';
   useEffect(() => {
-    if (scrollViewRef.current) {
-      scrollViewRef.current.scrollToEnd({ animated: true });
+    if (!isFocused || !conversationId) return;
+    apiUtil.post('/chat/seen', { conversationId }).catch(() => {});
+  }, [isFocused, conversationId, latestMessageId]);
+
+  useEffect(() => {
+    if (messages.length > 0) {
+      scrollToBottom(true);
     }
-  }, [messages]);
+  }, [messages.length, latestMessageId, scrollToBottom]);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener('keyboardDidShow', () => {
+      scrollToBottom(true);
+      setTimeout(() => scrollToBottom(true), 120);
+    });
+    return () => showSub.remove();
+  }, [scrollToBottom]);
 
   const handleCopyMessage = (msg) => {
     setSelectedMessageAction(null);
@@ -790,14 +813,15 @@ const Massage = ({ route }) => {
         {/* Message Thread */}
         <FlatList
           ref={scrollViewRef}
+          style={{ flex: 1 }}
           data={messages}
           keyExtractor={(msg, index) => String(msg?._id || msg?.transactionId || index)}
           viewabilityConfig={viewabilityConfig}
           onViewableItemsChanged={onViewableMessagesChanged}
-          contentContainerStyle={[styles.chatThread, { paddingBottom: inputBarHeight + 16 }]}
-          onContentSizeChange={() =>
-            scrollViewRef.current?.scrollToEnd({ animated: true })
-          }
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[styles.chatThread, { paddingBottom: 20 }]}
+          onContentSizeChange={() => scrollToBottom(true)}
+          onLayout={() => scrollToBottom(false)}
           showsVerticalScrollIndicator={false}
           renderItem={({ item: msg, index }) => {
             if (!msg) return null;
@@ -1747,11 +1771,10 @@ const styles = StyleSheet.create({
 
   // Bottom Input Panel Styling
   bottomBarContainer: {
-    position: 'absolute',
-    bottom: 0,
     width: '100%',
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingTop: 8,
+    paddingBottom: 12,
     backgroundColor: 'transparent',
   },
   inputBoxWrapper: {

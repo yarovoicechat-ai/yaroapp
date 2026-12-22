@@ -2991,15 +2991,24 @@ export default function VoiceRoomScreen() {
           keyExtractor={(item) => item.id}
           showsVerticalScrollIndicator={false}
           style={styles.chatFlatList}
+          contentContainerStyle={{
+            paddingBottom: isChatBarExpanded
+              ? Math.max(88, (isKeyboardVisible ? Math.max(keyboardHeight, keyboardLift) : 0) + 74)
+              : 28,
+          }}
+          keyboardShouldPersistTaps="handled"
           initialNumToRender={12}
           maxToRenderPerBatch={6}
           windowSize={5}
           updateCellsBatchingPeriod={50}
           removeClippedSubviews={true}
           onContentSizeChange={() => {
-            if (chatMessages.length !== lastScrolledCountRef.current) {
-              lastScrolledCountRef.current = chatMessages.length;
-              chatListRef.current?.scrollToEnd({ animated: true });
+            const latestId = chatMessages.length > 0 ? chatMessages[chatMessages.length - 1]?.id : null;
+            if (latestId && latestId !== lastScrolledCountRef.current) {
+              lastScrolledCountRef.current = latestId;
+              requestAnimationFrame(() => {
+                chatListRef.current?.scrollToEnd({ animated: true });
+              });
             }
           }}
           onLayout={({ nativeEvent }) => {
@@ -3007,7 +3016,9 @@ export default function VoiceRoomScreen() {
             if (nextWidth > 0 && Math.abs(nextWidth - chatContentWidth) > 2) {
               setChatContentWidth(nextWidth);
             }
-            chatListRef.current?.scrollToEnd({ animated: false });
+            requestAnimationFrame(() => {
+              chatListRef.current?.scrollToEnd({ animated: false });
+            });
           }}
           renderItem={renderChatItem}
         />

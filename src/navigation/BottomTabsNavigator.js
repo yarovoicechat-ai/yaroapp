@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Icon from "react-native-vector-icons/Ionicons";
 import LinearGradient from "react-native-linear-gradient";
 import Svg, { Path } from "react-native-svg";
-import { TabActions } from "@react-navigation/native";
+import { TabActions, useFocusEffect } from "@react-navigation/native";
 
 import Home from "../screens/user/LiveListScreen";
 import CreateLiveScreen from "../screens/user/CreateLiveScreen";
@@ -277,6 +277,12 @@ export default function BottomTabsNavigator() {
     if (currentUserId) fetchUnread(true);
   }, [currentUserId, fetchUnread]);
 
+  useFocusEffect(
+    useCallback(() => {
+      if (currentUserId) fetchUnread(true);
+    }, [currentUserId, fetchUnread])
+  );
+
   useEffect(() => {
     const socket = getSocket();
     if (!socket || !currentUserId) return;
@@ -285,9 +291,12 @@ export default function BottomTabsNavigator() {
       const msg = message?._doc || message;
       const senderId = String(msg?.sender?._id || msg?.sender || '');
       if (senderId && senderId !== currentUserId) {
-        setTotalUnread((prev) => prev + 1);
         const currentRoute = navigationRef.isReady() ? navigationRef.getCurrentRoute() : null;
-        if (currentRoute?.name !== 'Chat' || String(currentRoute?.params?.conversationId) !== String(convId)) {
+        const isViewingThisConv =
+          currentRoute?.name === 'Chat' &&
+          String(currentRoute?.params?.conversationId || '') === String(convId || '');
+        if (!isViewingThisConv) {
+          setTotalUnread((prev) => prev + 1);
           showMessageNotification({
             type: 'message',
             conversationId: convId,
@@ -316,7 +325,7 @@ export default function BottomTabsNavigator() {
   }, [currentUserId, fetchUnread]);
 
   const onTabStateChange = useCallback(() => {
-    if (currentUserId) fetchUnread(false);
+    if (currentUserId) fetchUnread(true);
   }, [currentUserId, fetchUnread]);
 
   const renderTabBar = useCallback(

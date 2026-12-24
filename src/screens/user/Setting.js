@@ -79,8 +79,8 @@ export default function Setting() {
       if (res.data.success) {
         setShowDeleteModal(false);
         AlertService.show(
-          'Account Deleted',
-          'Your account and personal data have been deleted. You will now be logged out.',
+          'Deletion Request Submitted',
+          'Your account deletion request has been sent to the Admin Panel for review and approval.',
           'success',
           [
             {

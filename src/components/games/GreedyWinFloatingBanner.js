@@ -25,13 +25,16 @@ const SPOT_EMOJI_MAP = {
   pizza: '🍕',
   fruit_bowl: '🥗',
   hot_dog: '🌭',
+  teen_patti: '🃏',
 };
 
 export function getGreedyWinBannerMeta(payload = {}) {
   const multiplier = Math.max(1, Number(payload.multiplier || 5));
   const winAmount = Math.max(0, Number(payload.winAmount || 0));
   const spotId = String(payload.spotId || payload.betTarget || '').trim().toLowerCase();
-  const emoji = SPOT_EMOJI_MAP[spotId] || (multiplier >= 45 ? '🌭' : multiplier >= 25 ? '🥗' : multiplier >= 15 ? '🍕' : '🎰');
+  const rawGameName = String(payload.gameName || '').trim();
+  const isTeenPatti = spotId === 'teen_patti' || rawGameName.toLowerCase().includes('teen patti');
+  const emoji = SPOT_EMOJI_MAP[spotId] || (isTeenPatti ? '🃏' : multiplier >= 45 ? '🌭' : multiplier >= 25 ? '🥗' : multiplier >= 15 ? '🍕' : '🎰');
   const isJackpot = multiplier >= 15;
   const isSuperJackpot = multiplier >= 45;
   const userName = String(payload.userName || payload.name || 'Player').trim() || 'Player';
@@ -44,17 +47,21 @@ export function getGreedyWinBannerMeta(payload = {}) {
     winAmount,
     formattedWin,
     multiplier,
-    multiplierLabel: `x${multiplier}`,
+    multiplierLabel: isTeenPatti && multiplier <= 1 ? 'WIN' : `x${multiplier}`,
     emoji,
     spotName: String(payload.spotName || '').trim(),
+    gameName: isTeenPatti ? 'Teen Patti' : 'Greedy',
+    isTeenPatti,
     isJackpot,
     isSuperJackpot,
     gradientColors: isSuperJackpot
       ? ['#7F1D1D', '#DC2626', '#D97706']
-      : isJackpot
-        ? ['#581C87', '#9333EA', '#D97706']
-        : ['#1E1B4B', '#4338CA', '#7C3AED'],
-    borderColor: isSuperJackpot ? '#FDE047' : isJackpot ? '#FBBF24' : '#C4B5FD',
+      : isTeenPatti
+        ? ['#064E3B', '#059669', '#D97706']
+        : isJackpot
+          ? ['#581C87', '#9333EA', '#D97706']
+          : ['#1E1B4B', '#4338CA', '#7C3AED'],
+    borderColor: isSuperJackpot ? '#FDE047' : isTeenPatti ? '#6EE7B7' : isJackpot ? '#FBBF24' : '#C4B5FD',
   };
 }
 
@@ -168,7 +175,7 @@ export default function GreedyWinFloatingBanner() {
               <Text style={styles.userName} numberOfLines={1}>
                 {activeBanner.userName}
               </Text>
-              <Text style={styles.wonLabel}> won in Greedy!</Text>
+              <Text style={styles.wonLabel}> won in {activeBanner.gameName || 'Greedy'}!</Text>
             </View>
             <View style={styles.bottomLine}>
               <Text style={styles.coinText}>🪙 {activeBanner.formattedWin}</Text>

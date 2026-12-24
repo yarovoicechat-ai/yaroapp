@@ -349,7 +349,8 @@ export const AuthProvider = ({ children }) => {
     ]);
     setRole(nextRole);
     setIsAuthenticated(true);
-    await Promise.allSettled([
+    // Run profile hydration, push permission, and socket init in background so login UI transitions immediately.
+    void Promise.allSettled([
       fetchUserProfile(),
       requestUserPermission(),
       (async () => {

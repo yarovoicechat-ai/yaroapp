@@ -137,7 +137,7 @@ export const InviteNewHostsModal = ({
                   onPress={() =>
                     AlertService.show(
                       'How to Invite',
-                      'Ask the user for their User ID and unique 6-character Host Code from Me -> Join Agency, then enter both below and tap Send Invitation.',
+                      'Ask the user for their User ID, enter it below, and tap Send Invitation. The host will receive an invite request to accept.',
                       'info'
                     )
                   }
@@ -205,30 +205,6 @@ export const InviteNewHostsModal = ({
               keyboardType="number-pad"
               value={targetHostId}
               onChangeText={setTargetHostId}
-            />
-
-            <View style={styles.hostCodeLabelRow}>
-              <Text style={styles.fieldLabel}>Host Code</Text>
-              <TouchableOpacity
-                onPress={() =>
-                  AlertService.show(
-                    'How to get Host Code?',
-                    'The invited user can find their unique 6-character Host Code inside their Yaro app under Me -> Join Agency.',
-                    'info'
-                  )
-                }
-              >
-                <Text style={styles.howToGetPink}>How to get?</Text>
-              </TouchableOpacity>
-            </View>
-            <TextInput
-              style={styles.softGrayField}
-              placeholder="Please Enter Host Code"
-              placeholderTextColor="#94A3B8"
-              value={targetHostCode}
-              onChangeText={setTargetHostCode}
-              autoCapitalize="none"
-              autoCorrect={false}
             />
 
             <TouchableOpacity

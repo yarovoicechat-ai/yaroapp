@@ -23,11 +23,11 @@ class SystemBarsModule(private val context: ReactApplicationContext) : ReactCont
       // Cover the native surface exposed while the IME is being removed too.
       activity.window.setBackgroundDrawable(ColorDrawable(color))
       activity.window.decorView.setBackgroundColor(color)
-      activity.window.navigationBarColor = if (isRoom) color else Color.TRANSPARENT
+      activity.window.navigationBarColor = color
       WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         .isAppearanceLightNavigationBars = !isRoom
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        activity.window.isNavigationBarContrastEnforced = false
+        activity.window.isNavigationBarContrastEnforced = true
       }
     }
   }

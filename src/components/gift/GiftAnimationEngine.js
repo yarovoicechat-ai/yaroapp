@@ -28,6 +28,7 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
   const flightScale = useRef(new Animated.Value(0.85)).current;
   const flightX = useRef(new Animated.Value(width / 2 - 26)).current;
   const flightY = useRef(new Animated.Value(height * 0.55 - 26)).current;
+  const extraProgress = useRef(new Animated.Value(0)).current;
   const burstOpacity = useRef(new Animated.Value(0)).current;
   const burstScale = useRef(new Animated.Value(0.2)).current;
   const onCompleteRef = useRef(onAnimationComplete);
@@ -56,6 +57,9 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
   const visualUrl = animationUrl || ((PREMIUM_TYPES.has(animationType) || isSvga) ? giftVisual.giftImage : '');
   const animationId = animation?.id || animation?.animationId || null;
   const receiver = firstReceiver(animation);
+  const receiversList = Array.isArray(animation?.receivers) && animation.receivers.length > 0
+    ? animation.receivers
+    : (receiver ? [receiver] : []);
   const receiverId = receiver?.id || receiver?._id || receiver?.userId || receiver?.name;
   const target = receiverPositionRegistry.getTargetCenter(receiverId) || {
     x: width / 2,
@@ -63,6 +67,20 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
   };
   const targetX = Math.max(8, Math.min(width - 60, target.x - 26));
   const targetY = Math.max(24, Math.min(height - 72, target.y - 26));
+  const extraTargets = receiversList.slice(1, 13).map((rec, idx) => {
+    const rid = rec?.id || rec?._id || rec?.userId || rec?.name || `extra_${idx}`;
+    const c = receiverPositionRegistry.getTargetCenter(rid) || {
+      x: width / 2,
+      y: height * 0.28,
+    };
+    return {
+      key: `${rid}_${idx}`,
+      x: c.x,
+      y: c.y,
+      tx: Math.max(8, Math.min(width - 60, c.x - 26)),
+      ty: Math.max(24, Math.min(height - 72, c.y - 26)),
+    };
+  });
   const isFlightAnimation = !fullScreen && !PREMIUM_TYPES.has(animationType) && !isSvga;
   const flightSource = isSvga ? animationUrl : (giftVisual.giftImage || animationUrl);
   const hasAnyVisual = Boolean(visualUrl || flightSource || giftVisual.giftIcon);
@@ -100,6 +118,7 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
       flightScale.setValue(0.85);
       flightX.setValue(width / 2 - 26);
       flightY.setValue(height * 0.55 - 26);
+      extraProgress.setValue(0);
       burstOpacity.setValue(0);
       burstScale.setValue(0.2);
 
@@ -112,6 +131,12 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
         }),
         Animated.timing(flightY, {
           toValue: targetY,
+          duration: 760,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(extraProgress, {
+          toValue: 1,
           duration: 760,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
@@ -160,6 +185,7 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
     flightScale.setValue(1.15);
     flightX.setValue(width / 2 - 32);
     flightY.setValue(height * 0.44 - 32);
+    extraProgress.setValue(0);
     burstOpacity.setValue(0);
     burstScale.setValue(0.35);
 
@@ -203,6 +229,12 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
           easing: Easing.inOut(Easing.cubic),
           useNativeDriver: true,
         }),
+        Animated.timing(extraProgress, {
+          toValue: 1,
+          duration: 680,
+          easing: Easing.inOut(Easing.cubic),
+          useNativeDriver: true,
+        }),
         Animated.timing(flightScale, {
           toValue: 0.78,
           duration: 680,
@@ -237,6 +269,7 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
     flightScale,
     flightX,
     flightY,
+    extraProgress,
     gift.duration,
     hasAnyVisual,
     mediaReady,
@@ -254,7 +287,8 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
 
   const quantity = Number(animation.quantity || 1);
   const senderName = animation.sender?.name || 'User';
-  const receiverName = receiver?.name || 'Host';
+  const baseReceiverName = receiver?.name || 'Host';
+  const receiverName = receiversList.length > 1 ? `${baseReceiverName} +${receiversList.length - 1}` : baseReceiverName;
 
   if (isFlightAnimation) {
     return (
@@ -303,6 +337,63 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
         >
           <MaterialCommunityIcons name="star-four-points" size={40} color="#FDE68A" />
         </Animated.View>
+        {extraTargets.map((et) => (
+          <React.Fragment key={et.key}>
+            <Animated.View
+              style={[
+                styles.flightVisual,
+                {
+                  opacity: flightOpacity,
+                  transform: [
+                    {
+                      translateX: extraProgress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [width / 2 - 26, et.tx],
+                      }),
+                    },
+                    {
+                      translateY: extraProgress.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [height * 0.55 - 26, et.ty],
+                      }),
+                    },
+                    { scale: flightScale },
+                  ],
+                },
+              ]}
+            >
+              {(giftVisual.staticImage || (giftVisual.giftImage && !/\.svga(?:[?#]|$)/i.test(giftVisual.giftImage))) ? (
+                <Image
+                  source={{ uri: giftVisual.staticImage || giftVisual.giftImage }}
+                  style={styles.flightImage}
+                  resizeMode="contain"
+                />
+              ) : giftVisual.giftIcon ? (
+                <Text style={styles.flightEmoji}>{giftVisual.giftIcon}</Text>
+              ) : (
+                <MaterialCommunityIcons name="gift" size={44} color="#FDE68A" />
+              )}
+              {quantity > 1 ? (
+                <View style={styles.flightQuantity}>
+                  <Text style={styles.flightQuantityText}>x{quantity}</Text>
+                </View>
+              ) : null}
+            </Animated.View>
+            <Animated.View
+              style={[
+                styles.burst,
+                {
+                  left: et.x - 30,
+                  top: et.y - 30,
+                  opacity: burstOpacity,
+                  transform: [{ scale: burstScale }],
+                },
+              ]}
+            >
+              <MaterialCommunityIcons name="star-four-points" size={40} color="#FDE68A" />
+            </Animated.View>
+          </React.Fragment>
+        ))}
       </View>
     );
   }
@@ -380,6 +471,58 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
       >
         <MaterialCommunityIcons name="star-four-points" size={38} color="#FEF08A" />
       </Animated.View>
+      {extraTargets.map((et) => (
+        <React.Fragment key={`post_${et.key}`}>
+          <Animated.View
+            style={[
+              styles.flightVisual,
+              styles.avatarFlightHalo,
+              {
+                opacity: flightOpacity,
+                transform: [
+                  {
+                    translateX: extraProgress.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [width / 2 - 32, et.tx - 6],
+                    }),
+                  },
+                  {
+                    translateY: extraProgress.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [height * 0.44 - 32, et.ty - 6],
+                    }),
+                  },
+                  { scale: flightScale },
+                ],
+              },
+            ]}
+          >
+            {(giftVisual.staticImage || (giftVisual.giftImage && !/\.svga(?:[?#]|$)/i.test(giftVisual.giftImage))) ? (
+              <Image
+                source={{ uri: giftVisual.staticImage || giftVisual.giftImage }}
+                style={styles.avatarFlightImage}
+                resizeMode="contain"
+              />
+            ) : (
+              <Text style={styles.flightEmoji}>{giftVisual.giftIcon || '🎁'}</Text>
+            )}
+          </Animated.View>
+          <Animated.View
+            style={[
+              styles.burst,
+              styles.avatarArrivalRing,
+              {
+                left: et.x - 32,
+                top: et.y - 32,
+                opacity: burstOpacity,
+                transform: [{ scale: burstScale }],
+              },
+            ]}
+          >
+            <MaterialCommunityIcons name="star-four-points" size={38} color="#FEF08A" />
+          </Animated.View>
+        </React.Fragment>
+      ))}
     </View>
   );
 }

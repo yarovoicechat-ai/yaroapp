@@ -90,6 +90,48 @@ export class ARController extends ARSession {
         this.restoreWhenActive = false;
       });
   }
+  private applyAgoraFilters(
+    effectId: string | null,
+    intensity: number,
+    beautyIntensity: number,
+    adjustments: ARAdjustments,
+  ) {
+    const engine = this.engine;
+    if (!engine) return;
+    const beautyPresets: Record<string, { s: number; l: number; r: number; sh: number; c?: number; contrast?: number }> = {
+      'yaro-beauty': { s: 0.75, l: 0.6, r: 0.35, sh: 0.35, c: 0.4 },
+      'natural-skin': { s: 0.4, l: 0.3, r: 0.15, sh: 0.25, c: 0.25 },
+      'smooth-skin': { s: 0.9, l: 0.55, r: 0.15, sh: 0.25, c: 0.3 },
+      'pink-glow': { s: 0.7, l: 0.65, r: 0.55, sh: 0.35, c: 0.5 },
+      'golden-shine': { s: 0.65, l: 0.7, r: 0.3, sh: 0.45, c: 0.6 },
+      'rosy-cheeks': { s: 0.75, l: 0.55, r: 0.65, sh: 0.35, c: 0.4 },
+      'soft-makeup': { s: 0.8, l: 0.6, r: 0.4, sh: 0.4, c: 0.45 },
+      'bright-eyes': { s: 0.55, l: 0.85, r: 0.2, sh: 0.65, c: 0.35 },
+      'lip-tint': { s: 0.65, l: 0.5, r: 0.5, sh: 0.3, c: 0.45 },
+    };
+    const p = (effectId && beautyPresets[effectId]) || { s: 0.6, l: 0.5, r: 0.28, sh: 0.35, c: 0.45 };
+    const factor = Math.max(0.05, Math.min(1.0, intensity));
+    const bFactor = Math.max(0.05, Math.min(1.0, beautyIntensity));
+    const contrastLevel = adjustments.contrast > 1.15 ? 2 : adjustments.contrast < 0.75 ? 0 : 1;
+    try {
+      engine.enableVideo?.();
+      engine.setBeautyEffectOptions?.(true, {
+        lighteningContrastLevel: contrastLevel,
+        lighteningLevel: Math.max(0, Math.min(1, p.l * bFactor + adjustments.brightness * 0.35)),
+        smoothnessLevel: Math.max(0, Math.min(1, p.s * bFactor)),
+        rednessLevel: Math.max(0, Math.min(1, p.r * bFactor + Math.max(0, adjustments.warmth) * 0.2)),
+        sharpnessLevel: Math.max(0, Math.min(1, (p.sh + adjustments.sharpness * 0.35) * factor)),
+      });
+      const colorStrength = Math.max(
+        0,
+        Math.min(1, (p.c ?? 0.35) * factor + (adjustments.saturation - 1) * 0.4),
+      );
+      engine.setColorEnhanceOptions?.(colorStrength > 0.02, {
+        strengthLevel: colorStrength,
+        skinProtect: true,
+      });
+    } catch {}
+  }
   select(effectId: string, options?: { intensity: number; beautyIntensity: number; adjustments: ARAdjustments; frontCamera: boolean }) {
     return this.serialize(async () => {
       const effect = getEffect(effectId);
@@ -98,49 +140,25 @@ export class ARController extends ARSession {
       }
       this.effectState(effectId, 'loading');
       try {
+        const snap = this.getSnapshot();
         const intensity = clampIntensity(options?.intensity ?? effect.intensity.default);
+        const beautyIntensity = clampIntensity(options?.beautyIntensity ?? snap.beautyIntensity);
+        const adjustments = options?.adjustments ?? snap.adjustments;
         if (options) {
           this.frontCamera = options.frontCamera;
           this.update({ frontCamera: options.frontCamera });
         }
 
-        // Apply Agora hardware beauty preset
-        const beautyPresets: Record<string, { s: number; l: number; r: number; sh: number; c?: number }> = {
-          'yaro-beauty': { s: 0.75, l: 0.6, r: 0.35, sh: 0.35, c: 0.4 },
-          'natural-skin': { s: 0.4, l: 0.3, r: 0.15, sh: 0.25 },
-          'smooth-skin': { s: 0.9, l: 0.55, r: 0.15, sh: 0.25 },
-          'pink-glow': { s: 0.7, l: 0.65, r: 0.55, sh: 0.35, c: 0.5 },
-          'golden-shine': { s: 0.65, l: 0.7, r: 0.3, sh: 0.45, c: 0.6 },
-          'rosy-cheeks': { s: 0.75, l: 0.55, r: 0.65, sh: 0.35 },
-          'soft-makeup': { s: 0.8, l: 0.6, r: 0.4, sh: 0.4 },
-          'bright-eyes': { s: 0.55, l: 0.85, r: 0.2, sh: 0.65 },
-          'lip-tint': { s: 0.65, l: 0.5, r: 0.5, sh: 0.3 },
-        };
-        const p = beautyPresets[effectId] || { s: 0.6, l: 0.5, r: 0.25, sh: 0.3, c: 0.3 };
-        const factor = Math.max(0.1, Math.min(1.0, intensity));
-        try {
-          this.engine?.setBeautyEffectOptions?.(true, {
-            lighteningContrastLevel: 1,
-            lighteningLevel: Math.max(0, Math.min(1, p.l * factor)),
-            smoothnessLevel: Math.max(0, Math.min(1, p.s * factor)),
-            rednessLevel: Math.max(0, Math.min(1, p.r * factor)),
-            sharpnessLevel: Math.max(0, Math.min(1, p.sh * factor)),
-          });
-          if (p.c) {
-            this.engine?.setColorEnhanceOptions?.(true, {
-              strengthLevel: Math.max(0, Math.min(1, p.c * factor)),
-              skinProtect: true,
-            });
-          }
-        } catch {}
+        this.applyAgoraFilters(effectId, intensity, beautyIntensity, adjustments);
 
-        const previous = this.getSnapshot().selectedId;
+        const previous = snap.selectedId;
         if (previous && previous !== effectId) this.effectState(previous, 'available');
         this.effectState(effectId, 'active');
         this.update({
           selectedId: effectId,
           intensity,
-          ...(options ? { beautyIntensity: clampIntensity(options.beautyIntensity), adjustments: options.adjustments } : {}),
+          beautyIntensity,
+          adjustments,
           error: null,
           status: 'running',
         });
@@ -227,16 +245,20 @@ export class ARController extends ARSession {
   intensity(value: number) {
     return this.serialize(async () => {
       const safe = clampIntensity(value);
-      if (this.getSnapshot().trackId !== null)
+      const snap = this.getSnapshot();
+      if (snap.trackId !== null)
         await ARBridge.native().setIntensity(safe);
+      this.applyAgoraFilters(snap.selectedId, safe, snap.beautyIntensity, snap.adjustments);
       this.update({ intensity: safe });
     });
   }
   beauty(value: number) {
     return this.serialize(async () => {
       const safe = clampIntensity(value);
-      if (this.getSnapshot().trackId !== null)
+      const snap = this.getSnapshot();
+      if (snap.trackId !== null)
         await ARBridge.native().setBeautyIntensity(safe);
+      this.applyAgoraFilters(snap.selectedId, snap.intensity, safe, snap.adjustments);
       this.update({ beautyIntensity: safe });
     });
   }
@@ -251,22 +273,8 @@ export class ARController extends ARSession {
         warmth: Math.max(-1, Math.min(1, values.warmth)),
         sharpness: Math.max(0, Math.min(1, values.sharpness)),
       };
-      try {
-        const factor = Math.max(0.1, Math.min(1.0, this.getSnapshot().intensity));
-        this.engine?.setBeautyEffectOptions?.(true, {
-          lighteningContrastLevel: safe.contrast > 1 ? 2 : safe.contrast < 0.5 ? 0 : 1,
-          lighteningLevel: Math.max(0, Math.min(1, (0.5 + safe.brightness * 0.4) * factor)),
-          smoothnessLevel: factor * 0.7,
-          rednessLevel: 0.3 * factor,
-          sharpnessLevel: Math.max(0, Math.min(1, safe.sharpness * factor)),
-        });
-        if (safe.saturation !== 1) {
-          this.engine?.setColorEnhanceOptions?.(true, {
-            strengthLevel: Math.max(0, Math.min(1, safe.saturation * 0.5)),
-            skinProtect: true,
-          });
-        }
-      } catch {}
+      const snap = this.getSnapshot();
+      this.applyAgoraFilters(snap.selectedId, snap.intensity, snap.beautyIntensity, safe);
       this.update({ adjustments: safe });
     });
   }
@@ -313,6 +321,19 @@ export class ARController extends ARSession {
         this.restoreWhenActive = restore && !this.foreground;
       }
     }
+    try {
+      this.engine?.setBeautyEffectOptions?.(false, {
+        lighteningContrastLevel: 1,
+        lighteningLevel: 0,
+        smoothnessLevel: 0,
+        rednessLevel: 0,
+        sharpnessLevel: 0,
+      });
+      this.engine?.setColorEnhanceOptions?.(false, {
+        strengthLevel: 0,
+        skinProtect: true,
+      });
+    } catch {}
     if (selected && this.getSnapshot().effectStates[selected] === 'active') this.effectState(selected, 'available');
     this.update({
       trackId: null,

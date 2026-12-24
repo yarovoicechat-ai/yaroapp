@@ -482,7 +482,9 @@ export default function CpSpaceScreen() {
               {sendingInvite ? (
                 <ActivityIndicator color="#FFFFFF" />
               ) : (
-                <Text style={styles.submitBtnText}>Send Invite</Text>
+                <Text style={styles.submitBtnText}>
+                  Send Invite ({(inviteRelationType === 'cp' ? 100000 : inviteRelationType === 'bestfriend' ? 75000 : 50000).toLocaleString()} Coins)
+                </Text>
               )}
             </TouchableOpacity>
           </View>

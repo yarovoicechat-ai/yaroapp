@@ -62,6 +62,14 @@ const THEMES = {
     unitName: 'Clan Coins',
     desc: 'Top Family Guilds & Dynasty Rankings',
   },
+  Game: {
+    name: 'Game',
+    gradient: ['#064E3B', '#047857', '#10B981'],
+    accent: '#34D399',
+    unitIcon: '🎮',
+    unitName: 'Win Coins',
+    desc: 'Top Greedy & Teen Patti Winners',
+  },
 };
 
 // Crown Frame for Rank 1 Podium
@@ -235,7 +243,7 @@ export default function Ranking() {
 
   const normalizeCat = (cat) => {
     if (cat === 'Honor' || cat === 'Wealth') return 'Wealth';
-    if (cat === 'Charm' || cat === 'Room' || cat === 'Family') return cat;
+    if (cat === 'Charm' || cat === 'Room' || cat === 'Family' || cat === 'Game') return cat;
     return 'Wealth';
   };
   const [activeCategory, setActiveCategory] = useState(normalizeCat(route?.params?.initialCategory)); // 'Wealth' | 'Charm' | 'Room'
@@ -282,7 +290,13 @@ export default function Ranking() {
         }
         return;
       }
-      const metric = activeCategory === 'Wealth' ? 'coins' : activeCategory === 'Charm' ? 'beans' : 'rooms';
+      const metric = activeCategory === 'Wealth'
+        ? 'coins'
+        : activeCategory === 'Charm'
+          ? 'beans'
+          : activeCategory === 'Game'
+            ? 'game'
+            : 'rooms';
       const range = activePeriod.toLowerCase();
       const res = await apiUtil.get('/live/ranking', { params: { type: metric, range } });
 
@@ -394,9 +408,9 @@ export default function Ranking() {
           <Icon name="chevron-back" size={24} color="#FFF" />
         </TouchableOpacity>
 
-        {/* 1. Category Switcher (Wealth | Charm | Room | Family) */}
+        {/* 1. Category Switcher (Wealth | Charm | Room | Family | Game) */}
         <View style={styles.categoryPillContainer}>
-          {['Wealth', 'Charm', 'Room', 'Family'].map((cat) => {
+          {['Wealth', 'Charm', 'Room', 'Family', 'Game'].map((cat) => {
             const isActive = activeCategory === cat;
             return (
               <TouchableOpacity

@@ -517,8 +517,8 @@ const Massage = ({ route }) => {
       return;
     }
 
-    if (messageContentToSend.length > 50) {
-      AlertService.show('Limit Exceeded', '1 message me maximum 50 characters hi bhej sakte hain.', 'error');
+    if (messageContentToSend.length > 200) {
+      AlertService.show('Limit Exceeded', '1 message me maximum 200 characters hi bhej sakte hain.', 'error');
       return;
     }
 
@@ -1263,17 +1263,17 @@ const Massage = ({ route }) => {
             </TouchableOpacity>
 
             <TextInput
-              placeholder="Type your message (max 50)..."
+              placeholder="Type your message (max 200)..."
               placeholderTextColor="#94A3B8"
               style={styles.messageInput}
               value={inputText}
               onChangeText={setInputText}
-              maxLength={50}
+              maxLength={200}
               multiline
             />
             {inputText.length > 0 && (
-              <Text style={{ fontSize: 10, color: inputText.length >= 45 ? '#ff3b30' : '#8B5CF6', marginRight: 6, fontWeight: 'bold' }}>
-                {inputText.length}/50
+              <Text style={{ fontSize: 10, color: inputText.length >= 185 ? '#ff3b30' : '#8B5CF6', marginRight: 6, fontWeight: 'bold' }}>
+                {inputText.length}/200
               </Text>
             )}
 

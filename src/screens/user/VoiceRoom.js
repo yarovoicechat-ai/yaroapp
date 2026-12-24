@@ -921,13 +921,14 @@ export default function VoiceRoomScreen() {
     ))
   );
 
+  const currentUserAllIds = [user?.userId, user?._id, user?.id, currentUserId].filter(Boolean).map(String);
   const isCurrentUserAdmin = Boolean(
     isRoomOwner ||
     isContextOwnerMatch ||
     isEffectiveGlobalRoomManager ||
     contextIsGlobalRoomManager ||
     isOfficialModeratorForThisRoom ||
-    (currentUserId && Array.isArray(admins) && admins.map(String).includes(currentUserId))
+    (Array.isArray(admins) && admins.some((admId) => currentUserAllIds.includes(String(admId))))
   );
 
   const stopMusicMixingRef = useRef(stopMusicMixing);
@@ -3775,7 +3776,8 @@ export default function VoiceRoomScreen() {
       <RoomAdminListModal
         visible={adminListModalVisible}
         onClose={() => setAdminListModalVisible(false)}
-        roomId={room?.id || room?.roomId || route?.params?.roomId}
+        roomId={currentRoomId || room?.roomId || room?.id || route?.params?.roomId}
+        isOwner={isRoomOwner || isContextOwnerMatch}
         canManageAdmin={canAssignRoomAdminForThisRoom}
       />
 

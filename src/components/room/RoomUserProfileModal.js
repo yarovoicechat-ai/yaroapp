@@ -215,18 +215,30 @@ export default function RoomUserProfileModal({
     (hasUniqueId ? 'VIP' : 'ID');
 
   // Room roles
+  const targetUserAllIds = [
+    targetUserId,
+    user?.userId,
+    user?.id,
+    user?._id,
+    resolvedProfile?.userId,
+    resolvedProfile?.id,
+    resolvedProfile?._id,
+  ].filter(Boolean).map(String);
   const ownerIdStr = String(roomOwnerId || '');
-  const isTargetOwner = Boolean(ownerIdStr && targetUserId === ownerIdStr);
-  const isTargetAdmin = admins.some((admId) => String(admId) === targetUserId);
-  const isTargetChatBanned = bannedChatUsers.some((id) => String(id) === targetUserId);
+  const isTargetOwner = Boolean(ownerIdStr && targetUserAllIds.includes(ownerIdStr));
+  const isTargetAdmin = admins.some((admId) => targetUserAllIds.includes(String(admId)));
+  const isTargetChatBanned = bannedChatUsers.some((id) => targetUserAllIds.includes(String(id)));
 
   // Seat
   const targetSeat = seats.find((s) => {
     if (!s || !s.user) return false;
-    const sUid = String(s.user.userId || s.user._id || s.user.id || '');
-    return sUid === targetUserId;
+    const sIds = [s.user.userId, s.user._id, s.user.id].filter(Boolean).map(String);
+    return sIds.some((sid) => targetUserAllIds.includes(sid));
   });
-  const isTargetMuted = targetSeat?.isMuted || mutedUsers.some((id) => String(id) === targetUserId);
+  const isTargetMuted = Boolean(
+    targetSeat?.isMuted ||
+    mutedUsers.some((id) => targetUserAllIds.includes(String(id)))
+  );
 
   const hasOfficialBanUserPower = Boolean(
     canBanUser ||

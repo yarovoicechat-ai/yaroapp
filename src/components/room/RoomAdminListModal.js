@@ -13,7 +13,7 @@ import {
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { apiUtil } from '../../utils/apiUtil';
 import { AlertService } from '../../utils/AlertService';
-import { getSocket } from '../../utils/socket';
+import { getSocket } from '../../sockets';
 
 export default function RoomAdminListModal({
   visible,
@@ -26,11 +26,22 @@ export default function RoomAdminListModal({
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(false);
   const [removingId, setRemovingId] = useState(null);
+  const canRemove = Boolean(isOwner || canManageAdmin);
 
   useEffect(() => {
-    if (visible && roomId) {
+    if (!visible || !roomId) return undefined;
+    loadAdmins();
+    const sock = getSocket();
+    if (!sock) return undefined;
+    const handleAdminSync = () => {
       loadAdmins();
-    }
+    };
+    sock.on('voice_room:admin_updated', handleAdminSync);
+    sock.on('voice_room:moderation_state', handleAdminSync);
+    return () => {
+      sock.off('voice_room:admin_updated', handleAdminSync);
+      sock.off('voice_room:moderation_state', handleAdminSync);
+    };
   }, [visible, roomId]);
 
   const loadAdmins = async () => {
@@ -66,19 +77,17 @@ export default function RoomAdminListModal({
           onPress: async () => {
             setRemovingId(adminId);
             try {
-              const sock = getSocket();
-              if (sock) {
-                sock.emit('voice_room:toggle_admin', {
-                  roomId,
-                  targetUserId: adminId,
-                });
-              }
-              const res = await apiUtil.post(`/voice-club/rooms/${roomId}/admins/remove`, {
+              const res = await apiUtil.post(`/voice-club/rooms/${encodeURIComponent(String(roomId))}/admins/remove`, {
                 targetUserId: adminId,
               });
               if (res.data?.success) {
                 AlertService.show('Admin Removed', `${adminName} has been removed from room admins.`, 'success');
-                setAdmins((prev) => prev.filter((a) => String(a.userId || a._id || a.id) !== adminId));
+                setAdmins((prev) => prev.filter((a) => {
+                  const candidateIds = [a?.userId, a?._id, a?.id].filter(Boolean).map(String);
+                  return !candidateIds.includes(adminId);
+                }));
+              } else {
+                AlertService.show('Notice', res.data?.message || 'Could not remove admin', 'info');
               }
             } catch (err) {
               AlertService.show('Notice', err?.response?.data?.message || err?.message || 'Could not remove admin', 'info');
@@ -161,20 +170,22 @@ export default function RoomAdminListModal({
                     </View>
 
                     {/* Red Minus Button (Remove Admin) */}
-                    <TouchableOpacity
-                      style={styles.removeBtn}
-                      onPress={() => handleRemoveAdmin(adm)}
-                      disabled={isRemoving}
-                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    >
-                      {isRemoving ? (
-                        <ActivityIndicator size="small" color="#EF4444" />
-                      ) : (
-                        <View style={styles.redMinusCircle}>
-                          <View style={styles.whiteMinusLine} />
-                        </View>
-                      )}
-                    </TouchableOpacity>
+                    {canRemove && (
+                      <TouchableOpacity
+                        style={styles.removeBtn}
+                        onPress={() => handleRemoveAdmin(adm)}
+                        disabled={isRemoving}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                      >
+                        {isRemoving ? (
+                          <ActivityIndicator size="small" color="#EF4444" />
+                        ) : (
+                          <View style={styles.redMinusCircle}>
+                            <View style={styles.whiteMinusLine} />
+                          </View>
+                        )}
+                      </TouchableOpacity>
+                    )}
                   </View>
                 );
               })}

@@ -1474,7 +1474,14 @@ export const VoiceRoomProvider = ({ children }) => {
       console.warn('InCallManager keepScreen notice:', inCallErr?.message);
     }
 
-    const hostObj = actuallyOwner
+    const isOfficialAccount = Boolean(
+      currentUser?.isOfficial ||
+      currentUser?.officialPowers?.isFullPower ||
+      currentUser?.isGlobalRoomManager
+    );
+    const shouldAutoSeatOwner = Boolean(actuallyOwner && !isOfficialAccount);
+
+    const hostObj = shouldAutoSeatOwner
       ? {
           userId: currentUserId,
           name: currentUser?.name || 'You (Host)',
@@ -1488,12 +1495,12 @@ export const VoiceRoomProvider = ({ children }) => {
         }
       : null;
 
-    desiredLocalAudioRef.current = { isOnSeat: actuallyOwner, isMuted: !actuallyOwner };
-    isMutedRef.current = !actuallyOwner;
+    desiredLocalAudioRef.current = { isOnSeat: shouldAutoSeatOwner, isMuted: !shouldAutoSeatOwner };
+    isMutedRef.current = !shouldAutoSeatOwner;
     const initialSeats = buildInitialSeats(customSeats, hostObj);
     setSeats(initialSeats);
 
-    if (actuallyOwner) {
+    if (shouldAutoSeatOwner) {
       setCurrentSeatIndex(0);
       setIsMuted(false);
     } else {
@@ -1559,7 +1566,7 @@ export const VoiceRoomProvider = ({ children }) => {
                   myUserId &&
                   (isSameUser(mergedUser, myUserId) ||
                    isSameUser(mergedUser, currentUserRef.current) ||
-                   (s.seatIndex === 0 && Boolean(isOwner || roomData?.isSelfHost)))
+                   (s.seatIndex === 0 && Boolean(isOwner || roomData?.isSelfHost) && !isOfficialAccount))
                 ),
               }
             : null,
@@ -1608,7 +1615,7 @@ export const VoiceRoomProvider = ({ children }) => {
           });
         });
       }
-      const mySeat = mapped.find((s) => s.user && (s.user.isCurrentUser || (s.seatIndex === 0 && Boolean(ownerFlag))));
+      const mySeat = mapped.find((s) => s.user && (s.user.isCurrentUser || (s.seatIndex === 0 && Boolean(ownerFlag) && !isOfficialAccount)));
       if (mySeat) {
         setCurrentSeatIndex(mySeat.seatIndex);
         currentSeatIndexRef.current = mySeat.seatIndex;

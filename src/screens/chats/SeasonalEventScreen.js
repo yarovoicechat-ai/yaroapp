@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -15,11 +15,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import Icon from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import { AuthContext } from '../../context/AuthProvider';
 import { apiPublic } from '../../utils/apiUtil';
 import { getUserAvatar } from '../../utils/avatarUtil';
 import { formatCompactBalance } from '../../utils/numberUtil';
+import { AlertService } from '../../utils/AlertService';
 import { getAppTopSafeInset, getStackScreenBottomPadding } from '../../utils/safeAreaUtils';
 import { normalizeEventImageUrl } from '../../components/room/EventBannerSlider';
+import {
+  CheckInRewardsModal,
+  EventFloatingActions,
+  EventFooterDisclaimer,
+  EventRulesModal,
+  LiveTickerBar,
+  LuxuryCountdownBar,
+  TopEventBannerStrip,
+  useEventCountdown,
+} from '../../components/events/LuxuryEventChrome';
 
 export const SEASONAL_THEMES = {
   winter: {
@@ -107,13 +119,66 @@ export default function SeasonalEventScreen() {
     : 'winter';
   const theme = getSeasonalTheme(eventType);
 
-  const [activeSide, setActiveSide] = useState('event'); // 'event' | 'rewards'
+  const { user } = useContext(AuthContext);
+  const [activeSide, setActiveSide] = useState('event'); // 'event' | 'shop' | 'rewards'
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [eventData, setEventData] = useState(null);
   const [leaderboard, setLeaderboard] = useState([]);
   const [topRewards, setTopRewards] = useState(FALLBACK_TOP_REWARDS[eventType]);
+  const [rulesVisible, setRulesVisible] = useState(false);
+  const [checkInVisible, setCheckInVisible] = useState(false);
+  const [spentOffset, setSpentOffset] = useState(0);
+  const countdown = useEventCountdown(eventType === 'christmas' ? 192 : 240);
+
+  const availablePoints = useMemo(() => {
+    const earned = Math.floor(Number(user?.spentDiamonds || 0) / 100);
+    return Math.max(0, earned - spentOffset);
+  }, [user?.spentDiamonds, spentOffset]);
+
+  const seasonalShopItems = useMemo(
+    () =>
+      eventType === 'christmas'
+        ? [
+            { id: 'c1', icon: '🎅', title: 'Santa Frame', cost: 150, surplus: 20 },
+            { id: 'c2', icon: '🛷', title: 'Sleigh Ride', cost: 500, surplus: 10 },
+            { id: 'c3', icon: '🎄', title: 'Holly Crown', cost: 240, surplus: 15 },
+            { id: 'c4', icon: '💎', title: '100 Diamonds', cost: 150, surplus: 50 },
+            { id: 'c5', icon: '💎', title: '500 Diamonds', cost: 750, surplus: 25 },
+            { id: 'c6', icon: '🔔', title: 'Jingle Bubble', cost: 40, surplus: 80 },
+          ]
+        : [
+            { id: 'w1', icon: '❄️', title: 'Aurora Frame', cost: 150, surplus: 20 },
+            { id: 'w2', icon: '🐉', title: 'Ice Dragon', cost: 500, surplus: 10 },
+            { id: 'w3', icon: '💎', title: 'Frost Halo', cost: 240, surplus: 15 },
+            { id: 'w4', icon: '💎', title: '100 Diamonds', cost: 150, surplus: 50 },
+            { id: 'w5', icon: '💎', title: '500 Diamonds', cost: 750, surplus: 25 },
+            { id: 'w6', icon: '🏔️', title: 'Glacier Bubble', cost: 40, surplus: 80 },
+          ],
+    [eventType],
+  );
+
+  const handleSelectTopStrip = (key) => {
+    if (key === 'winter') {
+      navigation.navigate('WinterEvent', { eventType: 'winter' });
+      return;
+    }
+    if (key === 'christmas') {
+      navigation.navigate('ChristmasEvent', { eventType: 'christmas' });
+      return;
+    }
+    navigation.navigate('EventHub', { initialEvent: key });
+  };
+
+  const handleRedeemShop = (item) => {
+    if (availablePoints < item.cost) {
+      AlertService.show('Insufficient Points', `Need ${item.cost} points (100 Diamonds gifted = 1 Point).`, 'warning');
+      return;
+    }
+    setSpentOffset((p) => p + item.cost);
+    AlertService.show('Redeemed!', `Redeemed ${item.icon} ${item.title}!`, 'success');
+  };
 
   const loadSeasonalEvent = useCallback(async (isRefresh = false) => {
     try {
@@ -226,23 +291,32 @@ export default function SeasonalEventScreen() {
             </TouchableOpacity>
             <View style={styles.livePill}>
               <Text style={styles.livePillText}>
-                {eventType === 'christmas' ? '🎄 SPECIAL FESTIVAL' : '❄️ SEASONAL EVENT'}
+                {eventType === 'christmas' ? '🎄 CHRISTMAS CARNIVAL' : '❄️ WINTER WONDERLAND'}
               </Text>
             </View>
-            <View style={{ width: 38 }} />
+            <TouchableOpacity
+              onPress={() => setCheckInVisible(true)}
+              style={[styles.livePill, { borderColor: '#FDE047' }]}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.livePillText}>📅 Check-In</Text>
+            </TouchableOpacity>
           </View>
+
+          <TopEventBannerStrip activeKey={eventType} onSelect={handleSelectTopStrip} />
 
           <Text style={styles.decorText}>{theme.decorations}</Text>
           <Text style={styles.heroTitle}>{eventData?.title || theme.defaultTitle}</Text>
           <Text style={styles.heroSubtitle}>
             {eventData?.description || theme.subtitle}
           </Text>
+          <LuxuryCountdownBar {...countdown} accent={theme.accent} />
 
           {heroBannerUri ? (
             <Image source={{ uri: heroBannerUri }} style={styles.heroBannerImg} resizeMode="cover" />
           ) : null}
 
-          {/* Two-Side Switcher: Event (Left) | Rewards Top 1-10 (Right) */}
+          {/* Three-Tab Luxury Switcher: Ranking | Point Shop | Top 1-10 Rewards */}
           <View style={[styles.dualTabBar, { borderColor: theme.cardBorder }]}>
             <TouchableOpacity
               style={styles.dualTabBtn}
@@ -261,18 +335,47 @@ export default function SeasonalEventScreen() {
             <TouchableOpacity
               style={styles.dualTabBtn}
               activeOpacity={0.85}
+              onPress={() => setActiveSide('shop')}
+            >
+              {activeSide === 'shop' ? (
+                <LinearGradient colors={theme.tabActiveGradient} style={styles.dualTabActiveFill}>
+                  <Text style={styles.dualTabTextActive}>🛍️ Point Shop</Text>
+                </LinearGradient>
+              ) : (
+                <Text style={styles.dualTabText}>🛍️ Point Shop</Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.dualTabBtn}
+              activeOpacity={0.85}
               onPress={() => setActiveSide('rewards')}
             >
               {activeSide === 'rewards' ? (
                 <LinearGradient colors={theme.tabActiveGradient} style={styles.dualTabActiveFill}>
-                  <Text style={styles.dualTabTextActive}>{theme.rewardTabLabel}</Text>
+                  <Text style={styles.dualTabTextActive}>🎁 Rewards</Text>
                 </LinearGradient>
               ) : (
-                <Text style={styles.dualTabText}>{theme.rewardTabLabel}</Text>
+                <Text style={styles.dualTabText}>🎁 Rewards</Text>
               )}
             </TouchableOpacity>
           </View>
         </LinearGradient>
+
+        <EventFloatingActions
+          onOpenRules={() => setRulesVisible(true)}
+          onOpenCheckIn={() => setCheckInVisible(true)}
+          shareTitle={theme.defaultTitle}
+        />
+
+        <LiveTickerBar
+          messages={
+            eventType === 'christmas'
+              ? ['S***a won Golden Santa Frame 🎅', 'R***n redeemed Reindeer Sleigh 🛷']
+              : ['K***n won Aurora Crown Frame ❄️', 'A***j redeemed Ice Dragon Entry 🐉']
+          }
+          borderColor={theme.cardBorder}
+        />
 
         {loading ? (
           <ActivityIndicator size="large" color={theme.accent} style={{ marginTop: 48 }} />
@@ -338,7 +441,7 @@ export default function SeasonalEventScreen() {
                     />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.rankName} numberOfLines={1}>{entry.name}</Text>
-                      <Text style={styles.rankLevel}>Lv.{entry.wealthLevel || 1}</Text>
+                      <Text style={styles.rankLevel}>Lv.{entry.wealthLevel || 1} · Qualified</Text>
                     </View>
                     <Text style={[styles.rankScore, { color: theme.accent }]}>
                       🪙 {formatCompactBalance(entry.score || 0)}
@@ -346,6 +449,48 @@ export default function SeasonalEventScreen() {
                   </TouchableOpacity>
                 ))
               )}
+            </View>
+          </View>
+        ) : activeSide === 'shop' ? (
+          <View style={styles.bodyWrap}>
+            <View style={[styles.missionCard, { backgroundColor: theme.cardBg, borderColor: theme.cardBorder, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
+              <View>
+                <Text style={styles.missionTitle}>⭐ Available Points: {availablePoints.toLocaleString()}</Text>
+                <Text style={styles.missionDesc}>100 Diamonds gifted = 1 Event Point</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setCheckInVisible(true)}
+                style={{ backgroundColor: theme.accentSoft, borderWidth: 1, borderColor: theme.accent, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}
+              >
+                <Text style={{ color: theme.accent, fontWeight: '900', fontSize: 11.5 }}>Check-In</Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+              {seasonalShopItems.map((item) => (
+                <View
+                  key={item.id}
+                  style={{
+                    width: '31.5%',
+                    backgroundColor: theme.cardBg,
+                    borderColor: theme.cardBorder,
+                    borderWidth: 1,
+                    borderRadius: 14,
+                    padding: 10,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ color: '#CBD5E1', fontSize: 9, alignSelf: 'flex-start' }}>Surplus:{item.surplus}</Text>
+                  <Text style={{ fontSize: 26, marginVertical: 4 }}>{item.icon}</Text>
+                  <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '800' }} numberOfLines={1}>{item.title}</Text>
+                  <Text style={{ color: theme.accent, fontSize: 11.5, fontWeight: '900', marginVertical: 4 }}>{item.cost} ⭐</Text>
+                  <TouchableOpacity onPress={() => handleRedeemShop(item)} activeOpacity={0.85} style={{ width: '100%' }}>
+                    <LinearGradient colors={theme.tabActiveGradient} style={{ borderRadius: 999, paddingVertical: 5, alignItems: 'center' }}>
+                      <Text style={{ color: '#FFF', fontSize: 11, fontWeight: '900' }}>Redeem</Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                </View>
+              ))}
             </View>
           </View>
         ) : (
@@ -413,7 +558,24 @@ export default function SeasonalEventScreen() {
             })}
           </View>
         )}
+        <EventFooterDisclaimer />
       </ScrollView>
+
+      <EventRulesModal
+        visible={rulesVisible}
+        onClose={() => setRulesVisible(false)}
+        title={`${theme.defaultTitle} Rules`}
+        rules={[
+          'Send gifts in any Voice Room to earn Event Ranking Points and Point Shop Glory Points.',
+          'Top 1 to Top 10 gifters on the leaderboard win exclusive Coins, Frames, and Entrance Vehicles.',
+          'Use Check-In Rewards daily and unlock Epic rewards by gifting 2,000 Diamonds.',
+        ]}
+      />
+      <CheckInRewardsModal
+        visible={checkInVisible}
+        onClose={() => setCheckInVisible(false)}
+        themeTitle={eventType === 'christmas' ? 'Christmas Check-In' : 'Winter Check-In'}
+      />
     </View>
   );
 }

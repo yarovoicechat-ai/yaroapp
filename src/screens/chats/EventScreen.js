@@ -175,6 +175,37 @@ export default function EventScreen() {
         contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPadding + 40 }]}
         showsVerticalScrollIndicator={false}
       >
+        {/* Luxury Event Hub Carousel */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 10, paddingBottom: 14 }}
+        >
+          {[
+            { key: 'annual', title: 'Annual Reward', sub: '12/4 - 12/31', icon: '👑', colors: ['#7F1D1D', '#DC2626'] },
+            { key: 'agency_battle', title: 'Agency Battle', sub: 'N=100 Bracket', icon: '⚔️', colors: ['#1E3A8A', '#2563EB'] },
+            { key: 'gifter_glory', title: '2026 Gifter Glory', sub: 'Point Shop', icon: '🏆', colors: ['#27272A', '#92400E'] },
+            { key: 'weekly_cp', title: 'Weekly CP', sub: 'Ferris Wheel', icon: '💝', colors: ['#581C87', '#DB2777'] },
+            { key: 'recharge', title: 'Recharge Event', sub: 'Draw Cards', icon: '💰', colors: ['#991B1B', '#D97706'] },
+            { key: 'lucky_draw', title: 'Lucky Draw', sub: 'Spin Wheel', icon: '🎡', colors: ['#4C1D95', '#7C3AED'] },
+          ].map((ev) => (
+            <TouchableOpacity
+              key={ev.key}
+              activeOpacity={0.88}
+              onPress={() => navigation.navigate('EventHub', { initialEvent: ev.key })}
+              style={{ width: 132, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(253,224,71,0.45)' }}
+            >
+              <LinearGradient colors={ev.colors} style={{ padding: 12, minHeight: 88, justifyContent: 'space-between' }}>
+                <Text style={{ fontSize: 20 }}>{ev.icon}</Text>
+                <View>
+                  <Text style={{ color: '#FEF08A', fontSize: 13, fontWeight: '900' }} numberOfLines={1}>{ev.title}</Text>
+                  <Text style={{ color: '#E2E8F0', fontSize: 10.5, fontWeight: '700', marginTop: 2 }}>{ev.sub} →</Text>
+                </View>
+              </LinearGradient>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
         {activeTab === 'all' && (() => {
           const winterEv = officialEvents.find((e) => e.eventType === 'winter' && !e.isHidden);
           const christmasEv = officialEvents.find((e) => e.eventType === 'christmas' && !e.isHidden);

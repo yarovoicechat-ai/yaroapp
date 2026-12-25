@@ -42,6 +42,26 @@ export default function FloatingEventBannerWidget({
       title: 'Volunteer',
     });
 
+    // 1b. Luxury Event Hub quick slides (Annual, Agency Battle, Gifter Glory, Weekly CP, Recharge, Lucky Draw)
+    [
+      { id: 'hub-annual', key: 'annual', title: 'Annual', sub: 'Reward', icon: '👑', colors: ['#7F1D1D', '#DC2626'] },
+      { id: 'hub-battle', key: 'agency_battle', title: 'Agency', sub: 'Battle', icon: '⚔️', colors: ['#1E3A8A', '#2563EB'] },
+      { id: 'hub-glory', key: 'gifter_glory', title: 'Gifter', sub: 'Glory 2026', icon: '🏆', colors: ['#78350F', '#D97706'] },
+      { id: 'hub-cp', key: 'weekly_cp', title: 'Weekly', sub: 'CP Wheel', icon: '💝', colors: ['#581C87', '#DB2777'] },
+      { id: 'hub-recharge', key: 'recharge', title: 'Recharge', sub: 'Draw', icon: '💰', colors: ['#991B1B', '#D97706'] },
+      { id: 'hub-wheel', key: 'lucky_draw', title: 'Lucky', sub: 'Wheel', icon: '🎡', colors: ['#4C1D95', '#7C3AED'] },
+    ].forEach((hub) => {
+      items.push({
+        id: hub.id,
+        type: 'event_hub',
+        hubKey: hub.key,
+        title: hub.title,
+        sub: hub.sub,
+        icon: hub.icon,
+        colors: hub.colors,
+      });
+    });
+
     // 2. All published Management/Admin Panel App Events (each slides like a banner)
     if (publishedEvents.length > 0) {
       publishedEvents
@@ -107,6 +127,12 @@ export default function FloatingEventBannerWidget({
       if (onPressSupport) onPressSupport();
       return;
     }
+    if (slide.type === 'event_hub') {
+      try {
+        navigation.navigate('EventHub', { initialEvent: slide.hubKey || 'annual' });
+        return;
+      } catch (_) {}
+    }
     if (slide.eventType === 'winter' || slide.actionUrl === 'WinterEvent') {
       try {
         navigation.navigate('WinterEvent', { eventType: 'winter' });
@@ -163,6 +189,22 @@ export default function FloatingEventBannerWidget({
                   <MaterialCommunityIcons name="trophy-award" size={19} color="#FEF08A" />
                   <Text style={styles.sideEventTitle}>Event</Text>
                   <Text style={styles.sideEventSub} numberOfLines={1}>Volunteer</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            );
+          }
+
+          if (item.type === 'event_hub') {
+            return (
+              <TouchableOpacity
+                style={styles.slideItem}
+                activeOpacity={0.85}
+                onPress={() => handleSlidePress(item)}
+              >
+                <LinearGradient colors={item.colors} style={styles.sideEventGradient}>
+                  <Text style={{ fontSize: 17 }}>{item.icon}</Text>
+                  <Text style={styles.sideEventTitle}>{item.title}</Text>
+                  <Text style={styles.sideEventSub} numberOfLines={1}>{item.sub}</Text>
                 </LinearGradient>
               </TouchableOpacity>
             );

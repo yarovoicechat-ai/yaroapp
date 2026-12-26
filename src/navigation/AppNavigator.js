@@ -181,10 +181,11 @@ const AnimatedSplash = ({ onFinish }) => {
 import { AppState } from "react-native";
 import InAppUpdateService from "../services/InAppUpdateService";
 import MandatoryUpdateScreen from "../components/MandatoryUpdateScreen";
+import MaintenanceScreen from "../components/MaintenanceScreen";
 import { executePendingDeepLink } from "../utils/deepLinkHandler";
 
 export default function AppNavigator() {
-  const { user, loading, isAuthenticated } = useContext(AuthContext);
+  const { user, loading, isAuthenticated, maintenanceConfig, refreshSystemConfig } = useContext(AuthContext);
   const [splashFinished, setSplashFinished] = useState(false);
   const [updateStatus, setUpdateStatus] = useState({
     checking: true,
@@ -242,6 +243,17 @@ export default function AppNavigator() {
       <MandatoryUpdateScreen
         updateInfo={updateStatus.updateInfo}
         onUpdateCompleted={() => checkAppUpdate()}
+      />
+    );
+  }
+
+  // MAINTENANCE MODE GATE: Show scheduled maintenance screen & resume countdown
+  if (maintenanceConfig?.maintenanceMode) {
+    return (
+      <MaintenanceScreen
+        message={maintenanceConfig.maintenanceMessage}
+        resumeAt={maintenanceConfig.maintenanceResumeAt}
+        onRetry={refreshSystemConfig}
       />
     );
   }

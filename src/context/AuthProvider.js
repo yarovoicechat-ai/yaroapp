@@ -43,6 +43,26 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(defaultUser);
   const userRef = useRef(defaultUser);
   const [role, setRole] = useState('user');
+  const [maintenanceConfig, setMaintenanceConfig] = useState({
+    maintenanceMode: false,
+    maintenanceMessage: '',
+    maintenanceResumeAt: null,
+  });
+
+  const refreshSystemConfig = useCallback(async () => {
+    try {
+      const res = await apiUtil.get('/system-config/public');
+      const d = res.data?.data;
+      if (d) {
+        setDynamicDefaultAssets(d);
+        setMaintenanceConfig({
+          maintenanceMode: Boolean(d.maintenanceMode),
+          maintenanceMessage: d.maintenanceMessage || '',
+          maintenanceResumeAt: d.maintenanceResumeAt || null,
+        });
+      }
+    } catch (_) {}
+  }, []);
   const [hosts, setHosts] = useState([]);
   const [equippedFrame, setEquippedFrameState] = useState(null);
   const [equippedMicWave, setEquippedMicWaveState] = useState(null);
@@ -287,11 +307,7 @@ export const AuthProvider = ({ children }) => {
 
 
       await fetchUserProfile();
-      apiUtil.get('/system-config/public').then((res) => {
-        if (res.data?.data) {
-          setDynamicDefaultAssets(res.data.data);
-        }
-      }).catch(() => {});
+      refreshSystemConfig();
       const socket = await initSocket();
       attachSocketListeners(socket, setHosts);
     } catch (error) {
@@ -318,6 +334,7 @@ export const AuthProvider = ({ children }) => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       const socket = getSocket();
       if (nextState === 'active') {
+        refreshSystemConfig();
         if (userRef.current) {
           fetchUserProfile();
         }
@@ -410,6 +427,8 @@ export const AuthProvider = ({ children }) => {
       setEquippedEntry,
       equippedChatBubble,
       setEquippedChatBubble,
+      maintenanceConfig,
+      refreshSystemConfig,
     }),
     [
       user,
@@ -432,6 +451,8 @@ export const AuthProvider = ({ children }) => {
       setEquippedEntry,
       equippedChatBubble,
       setEquippedChatBubble,
+      maintenanceConfig,
+      refreshSystemConfig,
     ]
   );
 

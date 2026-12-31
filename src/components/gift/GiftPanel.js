@@ -260,6 +260,12 @@ export default function GiftPanel({
     return item?._id ? String(item._id) : (item?.id ? String(item.id) : `gift-${index}`);
   }, []);
 
+  const giftItemLayout = useCallback((_, index) => ({
+    length: 121,
+    offset: 121 * Math.floor(index / 4),
+    index,
+  }), []);
+
   const handlePressSend = () => {
     if (!selectedGift) {
       AlertService.show('Select Gift', 'Pehle gift catalog se gift select karein.', 'info');
@@ -387,6 +393,7 @@ export default function GiftPanel({
                 extraData={selectedGift?._id || selectedGift?.id || ''}
                 keyExtractor={giftKeyExtractor}
                 renderItem={renderGiftItem}
+                getItemLayout={giftItemLayout}
                 numColumns={4}
                 columnWrapperStyle={styles.gridColumnWrapper}
                 contentContainerStyle={styles.gridFlatListContent}

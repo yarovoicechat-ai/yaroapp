@@ -168,6 +168,7 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     implementation("com.facebook.react:react-android")
+    implementation project(':astitva_react-native-rtc')
     // Full Agora Video RTC SDK & Iris wrapper
     implementation('io.agora.rtc:agora-special-full:4.6.2.70')
     implementation('io.agora.rtc:iris-rtc:4.6.2-build.1')

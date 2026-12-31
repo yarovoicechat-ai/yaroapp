@@ -64,6 +64,9 @@ import { resolveGiftVisual } from '../../components/gift/giftMediaUtils';
 import RoomEntryEffectEngine from '../../components/room/RoomEntryEffectEngine';
 import { getEffect } from '../../features/YaroAR/effects/registry/effectRegistry';
 import AgoraVideoView from '../../components/live/AgoraVideoView';
+import { RTCView } from 'react-native-webrtc';
+import { AstitvaRtcService } from '../../services/astitvaRtcService';
+import { resolveRtcProvider, RTC_PROVIDERS } from '../../services/rtcProvider';
 
 const { width, height } = Dimensions.get('window');
 const guestUserId = guest => String(
@@ -77,6 +80,10 @@ export default function LiveStreamScreen({ navigation, route }) {
   const [arPanelTab, setArPanelTab] = useState(null);
   const arUnbindRef = useRef(null);
   const arReleaseRef = useRef(Promise.resolve());
+  const astitvaLiveRef = useRef(null);
+  const activeLiveProviderRef = useRef(RTC_PROVIDERS.AGORA);
+  const [astitvaLocalStreamUrl, setAstitvaLocalStreamUrl] = useState(null);
+  const [astitvaRemoteVideoUrl, setAstitvaRemoteVideoUrl] = useState(null);
   const releaseAR = async () => {
     const unbind = arUnbindRef.current;
     arUnbindRef.current = null;
@@ -656,6 +663,13 @@ export default function LiveStreamScreen({ navigation, route }) {
     const closingEngine = engineRef.current;
     await releaseAR();
     if (rtcRef.current?.isCoHost) getSocket()?.emit('live:leave_guest', { roomId });
+    if (astitvaLiveRef.current) {
+      const s = astitvaLiveRef.current;
+      astitvaLiveRef.current = null;
+      try { await s.teardown(); } catch (_) {}
+    }
+    setAstitvaLocalStreamUrl(null);
+    setAstitvaRemoteVideoUrl(null);
     if (rivalConnectionRef.current) {
       try { closingEngine?.leaveChannelEx?.(rivalConnectionRef.current); } catch (_) {}
       rivalConnectionRef.current = null;
@@ -713,6 +727,79 @@ export default function LiveStreamScreen({ navigation, route }) {
           await close();
           return;
         }
+        const selectedLiveProvider = resolveRtcProvider(data.rtc, 'live_stream');
+        if (selectedLiveProvider === RTC_PROVIDERS.ASTITVA) {
+          activeLiveProviderRef.current = RTC_PROVIDERS.ASTITVA;
+          const publishing = Boolean(data.rtc.isHost || data.rtc.isCoHost);
+          const session = await AstitvaRtcService.createAndJoinSession(
+            data.rtc.astitvaRtc,
+            {
+              defaultAudioRoute: 'speaker',
+              publishAudio: publishing,
+              publishVideo: publishing,
+              video: { width: 540, height: 960, frameRate: 24, simulcast: true },
+              onLocalStreamChanged: ({ streamURL }) => {
+                if (!disposed && !closing.current) {
+                  setAstitvaLocalStreamUrl(streamURL || null);
+                  if (streamURL) setPreviewReady(true);
+                }
+              },
+              onRemoteStreamAdded: ({ kind, streamURL }) => {
+                if (!disposed && !closing.current && kind === 'video' && streamURL) {
+                  setAstitvaRemoteVideoUrl(streamURL);
+                  setRemoteReady(true);
+                }
+              },
+              onRemoteStreamRemoved: ({ kind }) => {
+                if (!disposed && !closing.current && kind === 'video') {
+                  setAstitvaRemoteVideoUrl(null);
+                  setRemoteReady(false);
+                }
+              },
+              onConnectionStateChanged: ({ state, reason }) => {
+                if (disposed || closing.current) return;
+                if (state === 'connected') {
+                  clearTimeout(connectionTimer);
+                  setConnected(true);
+                  setEngineReady(true);
+                  setError('');
+                } else if (state === 'disconnected') {
+                  setError(reason || 'Live stream disconnected.');
+                }
+              },
+              onError: ({ message }) => {
+                if (!disposed) console.warn('[LiveStream] Astitva RTC error:', message);
+              },
+            },
+          );
+          if (disposed || closing.current) {
+            await session.teardown();
+            return;
+          }
+          astitvaLiveRef.current = session;
+          setConnected(true);
+          setEngineReady(true);
+          setError('');
+          const heartbeat = async () => {
+            if (closing.current) return;
+            try {
+              const res = await apiUtil.post(`/live/rooms/${roomId}/heartbeat`);
+              if (!disposed && res.data?.data) {
+                const next = res.data.data;
+                if (Array.isArray(next.onlineViewers)) setOnlineViewers(next.onlineViewers);
+                setRoom(prev => ({
+                  ...prev,
+                  ...next,
+                  host: next.host && typeof next.host === 'object' ? next.host : prev.host,
+                }));
+              }
+            } catch (_) {}
+          };
+          heartbeat();
+          timer = setInterval(heartbeat, 15000);
+          return;
+        }
+        activeLiveProviderRef.current = RTC_PROVIDERS.AGORA;
         await ARManager.waitForRelease();
         if (disposed || closing.current) return;
         const engine = createAgoraRtcEngine();
@@ -952,7 +1039,11 @@ export default function LiveStreamScreen({ navigation, route }) {
 
   const handleToggleMute = () => {
     if (!rtcRef.current?.isHost && !rtcRef.current?.isCoHost && !connectionVisible) return;
-    engineRef.current?.muteLocalAudioStream(!muted);
+    if (astitvaLiveRef.current) {
+      Promise.resolve(astitvaLiveRef.current.setMuted(!muted)).catch(() => {});
+    } else {
+      engineRef.current?.muteLocalAudioStream(!muted);
+    }
     guestMuted.current = !muted;
     if (rtcRef.current?.isCoHost) getSocket()?.emit('live:guest_media', { roomId, muted: !muted, camera });
     setMuted(!muted);
@@ -961,6 +1052,13 @@ export default function LiveStreamScreen({ navigation, route }) {
   const handleToggleCamera = async () => {
     if (rtcRef.current?.isHost) return;
     if (!rtcRef.current?.isCoHost && !connectionVisible) return;
+    if (astitvaLiveRef.current) {
+      Promise.resolve(astitvaLiveRef.current.setVideoMuted(camera)).catch(() => {});
+      guestCamera.current = !camera;
+      if (rtcRef.current?.isCoHost) getSocket()?.emit('live:guest_media', { roomId, muted, camera: !camera });
+      setCamera(!camera);
+      return;
+    }
     if (ARManager.getSnapshot().trackId !== null) {
       try {
         if (camera) await ARManager.pause(); else await ARManager.resume();
@@ -980,6 +1078,10 @@ export default function LiveStreamScreen({ navigation, route }) {
   };
 
   const handleSwitchCamera = () => {
+    if (astitvaLiveRef.current) {
+      Promise.resolve(astitvaLiveRef.current.switchCamera()).catch(error => AlertService.show('Camera', error.message, 'error'));
+      return;
+    }
     void ARManager.switchCamera().catch(error => AlertService.show('Camera', error.message, 'error'));
   };
 
@@ -1133,7 +1235,21 @@ export default function LiveStreamScreen({ navigation, route }) {
               </View>
             ) : (
               <View style={StyleSheet.absoluteFill}>
-                {rtc && engineReady && (isHost || connected) ? (
+                {activeLiveProviderRef.current === RTC_PROVIDERS.ASTITVA ? (
+                  (isHost ? astitvaLocalStreamUrl : astitvaRemoteVideoUrl) ? (
+                    <RTCView
+                      streamURL={isHost ? astitvaLocalStreamUrl : astitvaRemoteVideoUrl}
+                      objectFit="cover"
+                      mirror={isHost}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  ) : (
+                    <View style={[styles.avatarFallback, StyleSheet.absoluteFill]}>
+                      <Image source={getUserAvatar(room.host)} style={styles.streamFallbackAvatarLarge} />
+                      <Text style={styles.fallbackTextLarge}>{room.host?.name || 'Broadcaster'}</Text>
+                    </View>
+                  )
+                ) : rtc && engineReady && (isHost || connected) ? (
                   <>
                     <AgoraVideoView
                       key={`host-${isHost ? ar.trackId : rtc.hostUid}`}

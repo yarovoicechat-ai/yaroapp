@@ -7,6 +7,13 @@ import { resolveGiftRecipients } from '../../../utils/giftRecipients';
 export const QUANTITY_OPTIONS = [1, 5, 10, 20, 50, 100];
 export const CONFIRMATION_THRESHOLD_DIAMONDS = 50000;
 
+const CATALOG_CACHE_TTL_MS = 5 * 60 * 1000;
+let _giftCatalogCache = {
+  categories: null,
+  gifts: null,
+  fetchedAt: 0,
+};
+
 export function useGift({
   roomId,
   callId,
@@ -19,12 +26,12 @@ export function useGift({
   const activeBalanceRef = useRef(activeBalance);
   activeBalanceRef.current = activeBalance;
 
-  const [categories, setCategories] = useState(giftCategories([]));
+  const [categories, setCategories] = useState(() => _giftCatalogCache.categories || giftCategories([]));
   const [activeCategory, setActiveCategory] = useState('Popular');
-  const [gifts, setGifts] = useState([]);
+  const [gifts, setGifts] = useState(() => _giftCatalogCache.gifts || []);
   const [loadingGifts, setLoadingGifts] = useState(false);
-  const catalogLoadedRef = useRef(false);
-  const lastCatalogFetchAtRef = useRef(0);
+  const catalogLoadedRef = useRef(Boolean(_giftCatalogCache.gifts?.length));
+  const lastCatalogFetchAtRef = useRef(_giftCatalogCache.fetchedAt || 0);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGift, setSelectedGift] = useState(null);
   const [selectedQuantity, setSelectedQuantity] = useState(1);
@@ -43,8 +50,9 @@ export function useGift({
   const fetchCategories = useCallback(async () => {
     try {
       const response = await apiUtil.get('/gifts/categories');
-      const next = response.data?.data;
-      setCategories(giftCategories(next));
+      const next = giftCategories(response.data?.data);
+      _giftCatalogCache.categories = next;
+      setCategories(next);
     } catch (_) {
       setCategories(current => current.length ? current : giftCategories([]));
     }
@@ -56,6 +64,8 @@ export function useGift({
       const response = await apiUtil.get('/gifts');
       const items = response.data?.data;
       const next = Array.isArray(items) ? items : [];
+      _giftCatalogCache.gifts = next;
+      _giftCatalogCache.fetchedAt = Date.now();
       setGifts(next);
       catalogLoadedRef.current = true;
       setSelectedGift((current) => {
@@ -74,7 +84,7 @@ export function useGift({
 
   const refreshCatalog = useCallback(() => {
     const now = Date.now();
-    if (catalogLoadedRef.current && now - lastCatalogFetchAtRef.current < 60000) {
+    if (catalogLoadedRef.current && now - lastCatalogFetchAtRef.current < CATALOG_CACHE_TTL_MS) {
       return Promise.resolve();
     }
     lastCatalogFetchAtRef.current = now;

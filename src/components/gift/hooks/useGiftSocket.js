@@ -193,7 +193,7 @@ export function useGiftSocket({
       if (socket) attach(socket);
     };
     checkSocket();
-    pollInterval = setInterval(checkSocket, 1000);
+    pollInterval = setInterval(checkSocket, 5000);
 
     return () => {
       isDisposed = true;

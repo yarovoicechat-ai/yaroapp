@@ -55,8 +55,47 @@ export const getRoleAgoraCredentials = (value, isCaller) => {
   };
 };
 
+export const isAstitvaProviderName = value => {
+  const clean = String(value || '').trim().toLowerCase();
+  return clean === 'astitva' || clean === 'yaro_rtc' || clean === 'astitva_rtc';
+};
+
+export const getAstitvaOngoingCredentials = data => {
+  const creds = data?.astitvaRtc && typeof data.astitvaRtc === 'object' ? data.astitvaRtc : null;
+  if (!creds) return null;
+  const appId = typeof creds.appId === 'string' ? creds.appId.trim() : '';
+  const signalingUrl = typeof creds.signalingUrl === 'string' ? creds.signalingUrl.trim() : '';
+  const token = typeof (creds.token ?? creds.sessionToken) === 'string'
+    ? String(creds.token ?? creds.sessionToken).trim()
+    : '';
+  const channelName = String(creds.channelName || data?.channelName || '').trim();
+  const uid = creds.uid !== undefined && creds.uid !== null ? String(creds.uid).trim() : '';
+  if (!appId || !signalingUrl || !token || !channelName || !uid) return null;
+  return {
+    ...creds,
+    appId,
+    signalingUrl,
+    token,
+    channelName,
+    uid,
+  };
+};
+
 export const getValidOngoingCall = (data, isCaller) => {
   if (!hasCallStartIdentity(data)) return null;
+  const requestedProvider = data?.rtcProvider || data?.astitvaRtc?.provider;
+  if (isAstitvaProviderName(requestedProvider)) {
+    const astitvaCreds = getAstitvaOngoingCredentials(data);
+    if (astitvaCreds) {
+      return {
+        transactionId: String(data.transactionId),
+        channelName: String(data.channelName),
+        rtcProvider: 'astitva',
+        astitvaRtc: astitvaCreds,
+        agora: parseAgoraPayload(data.agora),
+      };
+    }
+  }
   const credentials = getRoleAgoraCredentials(data.agora, isCaller);
   if (!credentials) return null;
   return {

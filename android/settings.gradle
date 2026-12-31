@@ -8,4 +8,6 @@ extensions.configure(com.facebook.react.ReactSettingsExtension){ ex ->
 }
 rootProject.name = 'MyNewApp'
 include ':app'
+include ':astitva_react-native-rtc'
+project(':astitva_react-native-rtc').projectDir = new File(rootProject.projectDir, '../node_modules/@astitva/react-native-rtc/android')
 includeBuild('../node_modules/@react-native/gradle-plugin')

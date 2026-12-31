@@ -18,6 +18,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { AuthContext } from '../../context/AuthProvider';
 import { getUserAvatar } from '../../utils/avatarUtil';
 import { getValidOngoingCall } from '../../utils/callValidation';
+import { AstitvaRtcService } from '../../services/astitvaRtcService';
 import { getCallTiming } from '../../utils/callLifecycle';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAppTopSafeInset } from '../../utils/safeAreaUtils';
@@ -153,11 +154,21 @@ const OutGoing = () => {
             InCallManager.stop();
           } catch (_) {}
           setStatus('Accepted ✅');
+          const isVideoCallTarget = isVideoCall || res.data.data?.isVideo === true || res.data.data?.callType === 'video';
+          const resolvedChannel = fetchedChannel || channelName;
+          const astitvaPatch = !isVideoCallTarget
+            ? await AstitvaRtcService.resolveCallSessionIfActive({
+                channelName: resolvedChannel,
+                uid: user?._id || user?.id,
+                existingPayload: res.data.data,
+              })
+            : null;
           const ongoingCall = getValidOngoingCall(
             {
               transactionId,
-              channelName: fetchedChannel || channelName,
+              channelName: resolvedChannel,
               agora: fetchedAgora || agora,
+              ...(astitvaPatch || {}),
             },
             true
           );
@@ -166,7 +177,6 @@ const OutGoing = () => {
             handleEndCall();
             return;
           }
-          const isVideoCallTarget = isVideoCall || res.data.data?.isVideo === true || res.data.data?.callType === 'video';
           if (isVideoCallTarget) {
             navigation.replace('VideoCall', {
               ...ongoingCall,
@@ -230,7 +240,7 @@ const OutGoing = () => {
       verifyCallStatus();
     };
 
-    const onCallAccepted = (payload) => {
+    const onCallAccepted = async (payload) => {
       if (!payload || payload.transactionId !== transactionId) return;
       if (noAnswerTimerRef.current) clearTimeout(noAnswerTimerRef.current);
 
@@ -239,11 +249,20 @@ const OutGoing = () => {
       } catch (_) {}
       setStatus('Accepted ✅');
 
+      const isVideoCallTarget = isVideoCall || payload?.isVideo === true || payload?.callType === 'video';
+      const astitvaPatch = !isVideoCallTarget
+        ? await AstitvaRtcService.resolveCallSessionIfActive({
+            channelName: payload.channelName || channelName,
+            uid: user?._id || user?.id,
+            existingPayload: payload,
+          })
+        : null;
       const ongoingCall = getValidOngoingCall(
         {
           transactionId: payload.transactionId,
           channelName: payload.channelName,
           agora: payload.agora,
+          ...(astitvaPatch || {}),
         },
         true
       );
@@ -252,7 +271,6 @@ const OutGoing = () => {
         handleEndCall();
         return;
       }
-      const isVideoCallTarget = isVideoCall || payload?.isVideo === true || payload?.callType === 'video';
       if (isVideoCallTarget) {
         navigation.replace('VideoCall', {
           ...ongoingCall,

@@ -306,10 +306,14 @@ export const AuthProvider = ({ children }) => {
       }
 
 
-      await fetchUserProfile();
-      refreshSystemConfig();
-      const socket = await initSocket();
-      attachSocketListeners(socket, setHosts);
+      const [, , socketResult] = await Promise.allSettled([
+        fetchUserProfile(),
+        refreshSystemConfig(),
+        initSocket(),
+      ]);
+      if (socketResult.status === 'fulfilled' && socketResult.value) {
+        attachSocketListeners(socketResult.value, setHosts);
+      }
     } catch (error) {
       console.warn('[AUTH] Session restore failed:', error?.message);
     } finally {

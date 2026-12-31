@@ -51,6 +51,8 @@ import InCallManager from 'react-native-incall-manager';
 import { FloatingCallBridge } from '../../services/FloatingCallBridge';
 import { getRoleAgoraCredentials } from '../../utils/callValidation';
 import { AgoraClientService } from '../../services/agoraService';
+import { AstitvaRtcService } from '../../services/astitvaRtcService';
+import { RTC_PROVIDERS, resolveRtcProvider } from '../../services/rtcProvider';
 import { requestMicrophonePermission } from '../../utils/permissions';
 
 const { width, height } = Dimensions.get('window');
@@ -64,7 +66,8 @@ const HP = (percent) => (height * percent) / 100;
 const OnGoing = ({ route, navigation }) => {
   const insets = useSafeAreaInsets();
   const topSafeInset = getAppTopSafeInset(insets.top);
-  const { channelName = '', transactionId = '', name = '', agora = {}, isCaller = false, image = '', maxMinutes = 0, gender = '' } = route.params || {};
+  const { channelName = '', transactionId = '', name = '', agora = {}, astitvaRtc = null, rtcProvider = null, isCaller = false, image = '', maxMinutes = 0, gender = '' } = route.params || {};
+  const astitvaSessionRef = useRef(null);
   const { user, setUser, updateDiamonds, updateCoins, fetchUserProfile } = useContext(AuthContext);
   const { activeCall, setActiveCall, clearCall, globalAgoraEngineRef } = useCall();
   const { activeRoom, leaveRoom } = useVoiceRoom();
@@ -273,6 +276,9 @@ const OnGoing = ({ route, navigation }) => {
       onToggleMute: (newMuteState) => {
         const targetMute = newMuteState !== undefined ? newMuteState : !isMuted;
         setIsMuted(targetMute);
+        if (astitvaSessionRef.current) {
+          Promise.resolve(astitvaSessionRef.current.setMuted(targetMute)).catch(() => {});
+        }
         if (agoraEngineRef.current) {
           agoraEngineRef.current.muteLocalAudioStream(targetMute);
         }
@@ -280,6 +286,9 @@ const OnGoing = ({ route, navigation }) => {
       onToggleSpeaker: (newSpeakerState) => {
         const targetSpeaker = newSpeakerState !== undefined ? newSpeakerState : !isSpeakerOn;
         setIsSpeakerOn(targetSpeaker);
+        if (astitvaSessionRef.current) {
+          Promise.resolve(astitvaSessionRef.current.setSpeaker(targetSpeaker)).catch(() => {});
+        }
         if (agoraEngineRef.current) {
           agoraEngineRef.current.setEnableSpeakerphone(targetSpeaker);
         }
@@ -491,6 +500,11 @@ const OnGoing = ({ route, navigation }) => {
     }
 
     try {
+      if (astitvaSessionRef.current) {
+        const session = astitvaSessionRef.current;
+        astitvaSessionRef.current = null;
+        Promise.resolve(session.teardown()).catch(() => {});
+      }
       if (agoraEngineRef.current) {
         console.log('[CALL] AGORA TEARDOWN & AUDIO MUTE');
         const eng = agoraEngineRef.current;
@@ -525,8 +539,71 @@ const OnGoing = ({ route, navigation }) => {
     }, 1500);
   };
 
-  // Initialize Agora Engine
+  // Initialize RTC Engine (Astitva RTC when enabled with valid backend credentials, else Agora)
   const initAgora = async () => {
+    const selectedProvider = resolveRtcProvider({ rtcProvider, astitvaRtc }, 'audio_call');
+    if (selectedProvider === RTC_PROVIDERS.ASTITVA) {
+      if (activeRoom) leaveRoom(user, { navigateBack: false });
+      if (astitvaSessionRef.current || isAgoraInitializingRef.current || callEndedRef.current) {
+        return;
+      }
+      isAgoraInitializingRef.current = true;
+      try {
+        const granted = await requestMicrophonePermission();
+        if (!granted) {
+          endCall('Microphone permission denied');
+          return;
+        }
+        const session = await AstitvaRtcService.createAndJoinSession(
+          {
+            ...astitvaRtc,
+            channelName: astitvaRtc?.channelName || channelName,
+          },
+          {
+            defaultAudioRoute: isSpeakerOn ? 'speaker' : 'earpiece',
+            publishAudio: !isMuted,
+            onConnectionStateChanged: ({ state, reason }) => {
+              if (state === 'connected') {
+                hasJoinedChannelRef.current = true;
+                setIsChannelJoined(true);
+              } else if (state === 'disconnected' && !callEndedRef.current && !isLeavingRef.current) {
+                endCall(reason || 'Call connection failed');
+              }
+            },
+            onParticipantLeft: () => {
+              if (!callEndedRef.current && !isLeavingRef.current) {
+                setTimeout(() => endCall('Other user disconnected'), 0);
+              }
+            },
+            onMuteChanged: ({ paused }) => {
+              if (!callEndedRef.current && !isLeavingRef.current) {
+                setIsRemoteMuted(Boolean(paused));
+              }
+            },
+            onError: ({ message }) => {
+              if (!callEndedRef.current && !isLeavingRef.current) {
+                console.warn('[CALL] Astitva RTC error:', message);
+              }
+            },
+          },
+        );
+        if (callEndedRef.current || isLeavingRef.current) {
+          await session.teardown();
+          return;
+        }
+        astitvaSessionRef.current = session;
+        hasJoinedChannelRef.current = true;
+        setIsChannelJoined(true);
+        return;
+      } catch (astitvaErr) {
+        console.error('[CALL] Astitva RTC initialization failed:', astitvaErr?.message || astitvaErr);
+        endCall('Call connection failed');
+        return;
+      } finally {
+        isAgoraInitializingRef.current = false;
+      }
+    }
+
     // A room engine retains room event handlers; never reuse it for a private call.
     if (activeRoom) leaveRoom(user, { navigateBack: false });
     if (agoraEngineRef.current || globalAgoraEngineRef?.current || isAgoraInitializingRef.current || callEndedRef.current) {
@@ -869,6 +946,11 @@ const OnGoing = ({ route, navigation }) => {
         if (timerRef.current) clearInterval(timerRef.current);
         if (navigationTimerRef.current) clearTimeout(navigationTimerRef.current);
         if (giftTimerRef.current) clearTimeout(giftTimerRef.current);
+        if (astitvaSessionRef.current) {
+          const session = astitvaSessionRef.current;
+          astitvaSessionRef.current = null;
+          Promise.resolve(session.teardown()).catch(() => {});
+        }
         if (agoraEngineRef.current) {
           console.log('[CALL] AGORA LEAVE & RELEASE ON UNMOUNT');
           const eng = agoraEngineRef.current;
@@ -904,6 +986,11 @@ const OnGoing = ({ route, navigation }) => {
   const toggleMute = () => {
     const nextMuted = !isMuted;
     setIsMuted(nextMuted);
+    if (astitvaSessionRef.current) {
+      astitvaSessionRef.current.setMuted(nextMuted).catch((e) => {
+        console.warn('[CALL] Astitva toggle mute notice:', e);
+      });
+    }
     if (agoraEngineRef.current) {
       try {
         agoraEngineRef.current.muteLocalAudioStream(nextMuted);
@@ -920,6 +1007,11 @@ const OnGoing = ({ route, navigation }) => {
   const toggleSpeaker = () => {
     const nextSpeaker = !isSpeakerOn;
     setIsSpeakerOn(nextSpeaker);
+    if (astitvaSessionRef.current) {
+      astitvaSessionRef.current.setSpeaker(nextSpeaker).catch((e) => {
+        console.warn('[CALL] Astitva toggle speaker notice:', e);
+      });
+    }
     if (agoraEngineRef.current) {
       try {
         agoraEngineRef.current.setEnableSpeakerphone(nextSpeaker);

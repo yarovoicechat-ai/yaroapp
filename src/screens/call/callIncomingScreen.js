@@ -22,6 +22,7 @@ import { cancelIncomingCallNotification } from '../../utils/CallNotificationServ
 import { AlertService } from '../../utils/AlertService';
 import { getUserAvatar } from '../../utils/avatarUtil';
 import { getValidOngoingCall } from '../../utils/callValidation';
+import { AstitvaRtcService } from '../../services/astitvaRtcService';
 import { getCallTiming, markCallLifecycle } from '../../utils/callLifecycle';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getAppTopSafeInset } from '../../utils/safeAreaUtils';
@@ -167,11 +168,22 @@ const Incoming = ({ route }) => {
       }
     }
 
+    const resolvedChannel = acceptedCallData?.channelName || channelName || '';
+    const isVideoCallTarget = isVideoCall || acceptedCallData?.isVideo === true || acceptedCallData?.callType === 'video';
+    const astitvaPatch = !isVideoCallTarget
+      ? await AstitvaRtcService.resolveCallSessionIfActive({
+          channelName: resolvedChannel,
+          uid: user?._id || user?.id,
+          existingPayload: acceptedCallData,
+        })
+      : null;
+
     const ongoingCall = getValidOngoingCall(
       {
         transactionId: acceptedCallData?.transactionId || transactionId || '',
-        channelName: acceptedCallData?.channelName || channelName || '',
+        channelName: resolvedChannel,
         agora: finalAgora,
+        ...(astitvaPatch || {}),
       },
       false
     );
@@ -181,8 +193,6 @@ const Incoming = ({ route }) => {
       acceptInFlightRef.current = false;
       return;
     }
-
-    const isVideoCallTarget = isVideoCall || acceptedCallData?.isVideo === true || acceptedCallData?.callType === 'video';
     if (isVideoCallTarget) {
       navigation.replace('VideoCall', {
         ...ongoingCall,

@@ -21,6 +21,7 @@ import {
 } from 'react-native-agora';
 import InCallManager from 'react-native-incall-manager';
 import { AgoraClientService } from '../services/agoraService';
+import { AstitvaRtcService, resolveRoomRtcExecutionPlan } from '../services/astitvaRtcService';
 import InAppReviewService from '../services/InAppReviewService';
 
 const normalizeRoomId = (id) => {
@@ -218,6 +219,7 @@ export const VoiceRoomProvider = ({ children }) => {
   const currentSeatIndexRef = useRef(null);
   const currentUserRef = useRef(null);
   const agoraEngineRef = useRef(null);
+  const astitvaRoomSessionRef = useRef(null);
   const agoraInitSessionRef = useRef(null);
   const roomSessionRef = useRef(0);
   const agoraRetryTimerRef = useRef(null);
@@ -425,15 +427,17 @@ export const VoiceRoomProvider = ({ children }) => {
   };
 
   const fetchRoomAgoraToken = async (roomId) => {
-    const endpoints = [
-      `/voiceclub/rooms/${encodeURIComponent(roomId)}/agora-token`,
-      `/voice-club/rooms/${encodeURIComponent(roomId)}/agora-token`,
-      `/rooms/${encodeURIComponent(roomId)}/agora-token`,
+    const encodedId = encodeURIComponent(roomId);
+    const attempts = [
+      () => apiUtil.post(`/voice-club/rooms/${encodedId}/rtc-token`, {}),
+      () => apiUtil.get(`/voiceclub/rooms/${encodedId}/agora-token`),
+      () => apiUtil.get(`/voice-club/rooms/${encodedId}/agora-token`),
+      () => apiUtil.get(`/rooms/${encodedId}/agora-token`),
     ];
     let lastErr = null;
-    for (const ep of endpoints) {
+    for (const run of attempts) {
       try {
-        const res = await apiUtil.get(ep);
+        const res = await run();
         if (res.data?.success && res.data?.data) {
           return res.data.data;
         }
@@ -465,6 +469,16 @@ export const VoiceRoomProvider = ({ children }) => {
     try { engine.disableAudio(); } catch (_) {}
     try { engine.leaveChannel(); } catch (_) {}
     try { AgoraClientService.releaseEngine(engine); } catch (_) {}
+  };
+
+  const teardownAstitvaRoom = async () => {
+    const sess = astitvaRoomSessionRef.current;
+    astitvaRoomSessionRef.current = null;
+    if (sess) {
+      try {
+        await sess.teardown();
+      } catch (_) {}
+    }
   };
 
   const syncLocalMicState = (isOnSeat, shouldMute) => {
@@ -511,6 +525,9 @@ export const VoiceRoomProvider = ({ children }) => {
       } catch (agoraErr) {
         console.warn('Agora microphone sync notice:', agoraErr?.message || agoraErr);
       }
+    }
+    if (astitvaRoomSessionRef.current) {
+      Promise.resolve(astitvaRoomSessionRef.current.setMuted(!plan.canPublishMic)).catch(() => {});
     }
   };
   syncLocalMicStateRef.current = syncLocalMicState;
@@ -604,24 +621,75 @@ export const VoiceRoomProvider = ({ children }) => {
       try {
         creds = await fetchRoomAgoraToken(roomId);
       } catch (err) {
-        console.warn('Agora token fetch notice:', err?.message);
+        console.warn('Room RTC token fetch notice:', err?.message);
         throw new Error(err?.response?.data?.message || 'Could not authorize room voice. Check your connection and rejoin the room.');
       }
       if (!isCurrentSession()) return;
 
-      if (!creds?.token || !creds?.appId || !creds?.channelName || !Number.isInteger(Number(creds?.agoraUid))) {
-        throw new Error('The server did not provide valid room voice credentials. Please leave and rejoin the room.');
-      }
-      const appId = String(creds.appId);
-      const channelName = String(creds.channelName);
-      const uid = Number(creds.agoraUid);
-      if (uid <= 0) throw new Error('The server returned an invalid voice identity. Please leave and rejoin the room.');
-      const isPublisherAuthorized = creds.isPublisher !== false;
+      const plan = resolveRoomRtcExecutionPlan(creds);
+      const isPublisherAuthorized = plan.isPublisher;
       agoraPublisherAuthorizedRef.current = isPublisherAuthorized;
-      agoraCredentialsRef.current = { appId, channelName, uid, token: creds.token, roomId, roomSessionId };
+
+      if (plan.provider === 'astitva') {
+        if (agoraEngineRef.current) {
+          const oldAgora = agoraEngineRef.current;
+          agoraEngineRef.current = null;
+          teardownAgoraEngine(oldAgora);
+        }
+        await teardownAstitvaRoom();
+        if (!isCurrentSession()) return;
+
+        const astitvaCreds = plan.credentials;
+        agoraCredentialsRef.current = {
+          provider: 'astitva',
+          appId: astitvaCreds.appId,
+          channelName: astitvaCreds.channelName,
+          uid: astitvaCreds.uid,
+          token: astitvaCreds.token,
+          roomId,
+          roomSessionId,
+        };
+        currentLocalUidRef.current = astitvaCreds.uid;
+
+        const session = await AstitvaRtcService.createAndJoinSession(astitvaCreds, {
+          defaultAudioRoute: speakerphoneEnabledRef.current ? 'speaker' : 'earpiece',
+          publishAudio: desiredLocalAudioRef.current.isOnSeat && !desiredLocalAudioRef.current.isMuted,
+          onConnectionStateChanged: ({ state, reason }) => {
+            if (!isCurrentSession()) return;
+            if (state === 'connected') {
+              setAgoraStatus('connected');
+              setAgoraErrorMessage(null);
+            } else if (state === 'reconnecting') {
+              setAgoraStatus('connecting');
+            } else if (state === 'disconnected') {
+              setAgoraStatus('error');
+              setAgoraErrorMessage(reason || 'Voice connection lost');
+            }
+          },
+          onError: ({ message }) => {
+            if (isCurrentSession()) {
+              console.warn('[VoiceRoom] Astitva RTC error:', message);
+            }
+          },
+        });
+        if (!isCurrentSession()) {
+          await session.teardown();
+          return;
+        }
+        astitvaRoomSessionRef.current = session;
+        setAgoraStatus('connected');
+        setAgoraErrorMessage(null);
+        const desiredNow = desiredLocalAudioRef.current;
+        syncLocalMicState(desiredNow.isOnSeat, desiredNow.isMuted);
+        return;
+      }
+
+      await teardownAstitvaRoom();
+      if (!isCurrentSession()) return;
+
+      const { appId, channelName, uid, token } = plan.credentials;
+      agoraCredentialsRef.current = { appId, channelName, uid, token, roomId, roomSessionId };
       currentLocalUidRef.current = uid;
-      
-      const token = creds.token;
 
       const { engine } = AgoraClientService.prepareEngineForAppId(appId, createAgoraRtcEngine);
       agoraEngineRef.current = engine;
@@ -1198,6 +1266,9 @@ export const VoiceRoomProvider = ({ children }) => {
     const next = Boolean(enabled);
     speakerphoneEnabledRef.current = next;
     setSpeakerphoneEnabledState(next);
+    if (astitvaRoomSessionRef.current) {
+      Promise.resolve(astitvaRoomSessionRef.current.setSpeaker(next)).catch(() => {});
+    }
     try {
       agoraEngineRef.current?.setDefaultAudioRouteToSpeakerphone(next);
       agoraEngineRef.current?.setEnableSpeakerphone(next);
@@ -2765,6 +2836,7 @@ export const VoiceRoomProvider = ({ children }) => {
     if (engine) {
       teardownAgoraEngine(engine);
     }
+    void teardownAstitvaRoom();
     hasSeatSnapshotRef.current = false;
     ghostSpeakerFirstSeenRef.current.clear();
     suppressedRemoteUidsRef.current.clear();

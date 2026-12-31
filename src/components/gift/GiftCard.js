@@ -99,6 +99,10 @@ function GiftCard({ gift, isSelected = false, onSelect }) {
   const safeEmoji = giftVisual.giftIcon || '🎁';
   const safeName = sanitizeGiftLabel(gift.name, 'Gift');
 
+  const handlePress = React.useCallback(() => {
+    onSelect(gift);
+  }, [onSelect, gift]);
+
   return (
     <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
       <TouchableOpacity
@@ -106,7 +110,7 @@ function GiftCard({ gift, isSelected = false, onSelect }) {
           styles.container,
           isSelectedBool && styles.containerSelected,
         ]}
-        onPress={() => onSelect(gift)}
+        onPress={handlePress}
         activeOpacity={0.85}
       >
         {/* Animated Neon Aurora Border when selected */}
@@ -196,6 +200,7 @@ function GiftCard({ gift, isSelected = false, onSelect }) {
                   source={{ uri: staticCandidate }}
                   style={styles.media}
                   resizeMode="contain"
+                  fadeDuration={0}
                 />
               ) : (
                 <Text style={styles.emojiIcon}>{safeEmoji}</Text>

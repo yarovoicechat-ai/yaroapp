@@ -24,6 +24,7 @@ class MainApplication : Application(), ReactApplication {
               add(SystemBarsPackage())
               add(InAppReviewPackage())
               add(yaro.vc.app.ar.YaroARPackage())
+              add(com.astitva.rtc.AstitvaRtcPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"

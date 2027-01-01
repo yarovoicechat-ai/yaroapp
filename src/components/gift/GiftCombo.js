@@ -1,79 +1,116 @@
-import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, Image } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
-import { resolveGiftVisual, sanitizeGiftLabel } from './giftMediaUtils';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Animated,
+  TouchableOpacity,
+  Image,
+  Dimensions,
+} from 'react-native';
+import { resolveGiftVisual } from './giftMediaUtils';
 
-export default function GiftCombo({
-  comboCount = 1,
-  quantity = 1,
-  giftName = 'Gift',
-  giftIcon = '🌹',
-  giftImage = '',
-  gift = null,
-}) {
-  const scaleAnim = useRef(new Animated.Value(0.6)).current;
-  const rotateAnim = useRef(new Animated.Value(0)).current;
-  const numPopAnim = useRef(new Animated.Value(1)).current;
-  const glowAnim = useRef(new Animated.Value(0.5)).current;
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
+const COMBO_WINDOW_MS = 3800;
+
+/**
+ * Compute approximate receiver seat position on screen so flying gifts
+ * arc naturally from the bottom-right Combo button into the receiver's avatar.
+ */
+function getSeatTargetCoords(seatIndex = 0) {
+  const safeIdx = Number.isFinite(Number(seatIndex)) ? Number(seatIndex) : 0;
+  if (safeIdx <= 0) {
+    // Host seat centered near top of stage
+    return { x: SCREEN_W * 0.5, y: SCREEN_H * 0.25 };
+  }
+  const cols = 4;
+  const zero = safeIdx - 1;
+  const col = zero % cols;
+  const row = Math.floor(zero / cols);
+  const colWidth = (SCREEN_W - 32) / cols;
+  return {
+    x: 16 + colWidth * col + colWidth * 0.5,
+    y: SCREEN_H * 0.34 + row * 82,
+  };
+}
+
+function FlyingGiftParticle({ visual, targetX, targetY, startX, startY, onDone }) {
+  const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (comboCount > 1) {
-      // 1. Master Badge Spring Scale & Tilt
-      scaleAnim.setValue(1.35);
-      rotateAnim.setValue(-1);
+    Animated.timing(progress, {
+      toValue: 1,
+      duration: 520,
+      useNativeDriver: true,
+    }).start(() => onDone?.());
+  }, [progress, onDone]);
 
-      Animated.parallel([
-        Animated.spring(scaleAnim, {
-          toValue: 1,
-          friction: 3.5,
-          tension: 90,
-          useNativeDriver: true,
-        }),
-        Animated.spring(rotateAnim, {
-          toValue: 0,
-          friction: 4,
-          tension: 70,
-          useNativeDriver: true,
-        }),
-      ]).start();
-
-      // 2. Number Pop Burst
-      Animated.sequence([
-        Animated.timing(numPopAnim, {
-          toValue: 1.5,
-          duration: 90,
-          useNativeDriver: true,
-        }),
-        Animated.spring(numPopAnim, {
-          toValue: 1,
-          friction: 3,
-          tension: 80,
-          useNativeDriver: true,
-        }),
-      ]).start();
-
-      // 3. Glow Flash
-      Animated.sequence([
-        Animated.timing(glowAnim, {
-          toValue: 1,
-          duration: 100,
-          useNativeDriver: true,
-        }),
-        Animated.timing(glowAnim, {
-          toValue: 0.5,
-          duration: 300,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    }
-  }, [comboCount]);
-
-  if (comboCount <= 1) return null;
-
-  const spin = rotateAnim.interpolate({
-    inputRange: [-1, 0, 1],
-    outputRange: ['-10deg', '0deg', '10deg'],
+  const translateX = progress.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [startX, (startX + targetX) * 0.5 + 18, targetX],
   });
+  const translateY = progress.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [startY, Math.min(startY, targetY) - 40, targetY],
+  });
+  const scale = progress.interpolate({
+    inputRange: [0, 0.25, 0.85, 1],
+    outputRange: [0.6, 1.2, 0.9, 0.25],
+  });
+  const opacity = progress.interpolate({
+    inputRange: [0, 0.1, 0.85, 1],
+    outputRange: [0.2, 1, 1, 0],
+  });
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        styles.flyingParticle,
+        {
+          opacity,
+          transform: [
+            { translateX },
+            { translateY },
+            { scale },
+          ],
+        },
+      ]}
+    >
+      {visual.staticImage ? (
+        <Image source={{ uri: visual.staticImage }} style={styles.flyingImage} resizeMode="contain" fadeDuration={0} />
+      ) : (
+        <Text style={styles.flyingEmoji}>{visual.giftIcon || '🎁'}</Text>
+      )}
+    </Animated.View>
+  );
+}
+
+/**
+ * Clean video-matched 3-stage Combo system:
+ * 1. Gift icon flies from Combo button straight into receiver's avatar.
+ * 2. Circular orange/gold "xN Combo" button stays tappable during combo window.
+ * 3. When combo timer expires, onComboFinish() fires to play the final full animation ONCE.
+ */
+export default function GiftCombo({
+  comboCount = 0,
+  gift = null,
+  giftName = 'Gift',
+  giftIcon = '🎁',
+  giftImage = '',
+  targetSeatIndex = 0,
+  bottomInset = 82,
+  onComboTap,
+  onComboFinish,
+}) {
+  const [visible, setVisible] = useState(false);
+  const [flights, setFlights] = useState([]);
+  const btnScale = useRef(new Animated.Value(1)).current;
+  const timerBar = useRef(new Animated.Value(1)).current;
+  const finishTimerRef = useRef(null);
+  const lastCountRef = useRef(0);
+  const onFinishRef = useRef(onComboFinish);
+  onFinishRef.current = onComboFinish;
 
   const visual = resolveGiftVisual({
     ...(gift && typeof gift === 'object' ? gift : {}),
@@ -81,116 +118,189 @@ export default function GiftCombo({
     image: giftImage || gift?.image,
     giftImage: giftImage || gift?.giftImage,
   });
-  const displayName = sanitizeGiftLabel(giftName || gift?.name, 'Gift');
-  const displayIcon = visual.giftIcon || (!visual.staticImage ? '🎁' : '');
+
+  const spawnFlight = useCallback(() => {
+    const id = `fly_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const target = getSeatTargetCoords(targetSeatIndex);
+    setFlights((prev) => [
+      ...prev.slice(-5), // keep max 6 particles alive for 60fps smoothness
+      { id, targetX: target.x - 20, targetY: target.y - 20 },
+    ]);
+  }, [targetSeatIndex]);
+
+  const removeFlight = useCallback((id) => {
+    setFlights((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const resetComboTimer = useCallback(() => {
+    if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
+    timerBar.setValue(1);
+    Animated.timing(timerBar, {
+      toValue: 0,
+      duration: COMBO_WINDOW_MS,
+      useNativeDriver: true,
+    }).start();
+
+    finishTimerRef.current = setTimeout(() => {
+      setVisible(false);
+      lastCountRef.current = 0;
+      onFinishRef.current?.();
+    }, COMBO_WINDOW_MS);
+  }, [timerBar]);
+
+  useEffect(() => {
+    const count = Number(comboCount || 0);
+    if (count >= 1 && gift) {
+      setVisible(true);
+      if (count !== lastCountRef.current) {
+        lastCountRef.current = count;
+        spawnFlight();
+        btnScale.setValue(1.22);
+        Animated.spring(btnScale, {
+          toValue: 1,
+          friction: 4,
+          tension: 120,
+          useNativeDriver: true,
+        }).start();
+        resetComboTimer();
+      }
+    }
+  }, [comboCount, gift, spawnFlight, btnScale, resetComboTimer]);
+
+  useEffect(() => () => {
+    if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
+  }, []);
+
+  const handlePress = useCallback(() => {
+    if (!onComboTap) return;
+    btnScale.setValue(0.86);
+    Animated.spring(btnScale, {
+      toValue: 1,
+      friction: 3.5,
+      tension: 130,
+      useNativeDriver: true,
+    }).start();
+    onComboTap();
+  }, [onComboTap, btnScale]);
+
+  const startX = SCREEN_W - 68;
+  const startY = SCREEN_H - bottomInset - 60;
 
   return (
-    <Animated.View
-      style={[
-        styles.container,
-        {
-          transform: [{ scale: scaleAnim }, { rotate: spin }],
-        },
-      ]}
-      pointerEvents="none"
-    >
-      <LinearGradient
-        colors={['#FF007A', '#F59E0B', '#EF4444']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.gradient}
-      >
-        {visual.staticImage ? (
-          <Image source={{ uri: visual.staticImage }} style={styles.iconImage} resizeMode="contain" />
-        ) : (
-          <Text style={styles.icon}>{displayIcon || '🎁'}</Text>
-        )}
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      {/* Stage 1: Flying Gift -> Receiver Avatar particles */}
+      {flights.map((f) => (
+        <FlyingGiftParticle
+          key={f.id}
+          visual={visual}
+          startX={startX}
+          startY={startY}
+          targetX={f.targetX}
+          targetY={f.targetY}
+          onDone={() => removeFlight(f.id)}
+        />
+      ))}
 
-        <View style={styles.textCol}>
-          <Text style={styles.qtyMultiplier}>
-            x{quantity > 1 ? quantity : comboCount}
-          </Text>
-          <Text style={styles.giftNameText} numberOfLines={1}>
-            {displayName}
-          </Text>
-          <View style={styles.comboRow}>
-            <Text style={styles.comboLabel}>COMBO</Text>
-            <Animated.Text
-              style={[
-                styles.comboNumber,
-                { transform: [{ scale: numPopAnim }] },
-              ]}
-            >
-              {comboCount < 10 ? `0${comboCount}` : comboCount}
-            </Animated.Text>
-          </View>
-        </View>
-      </LinearGradient>
-    </Animated.View>
+      {/* Stage 2: Clean Circular Orange/Gold xN Combo Button */}
+      {visible && comboCount >= 1 && gift ? (
+        <Animated.View
+          style={[
+            styles.comboWrap,
+            {
+              bottom: bottomInset,
+              transform: [{ scale: btnScale }],
+            },
+          ]}
+        >
+          <TouchableOpacity
+            style={styles.comboCircle}
+            onPress={handlePress}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.comboCountText}>x{comboCount}</Text>
+            <Text style={styles.comboWordText}>Combo</Text>
+            <View style={styles.progressTrack}>
+              <Animated.View
+                style={[
+                  styles.progressFill,
+                  { transform: [{ scaleX: timerBar }] },
+                ]}
+              />
+            </View>
+          </TouchableOpacity>
+        </Animated.View>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  flyingParticle: {
     position: 'absolute',
-    bottom: 125,
-    right: 14,
-    zIndex: 998,
-    shadowColor: '#FF007A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.6,
-    shadowRadius: 10,
-    elevation: 10,
-  },
-  gradient: {
-    flexDirection: 'row',
+    top: 0,
+    left: 0,
+    width: 44,
+    height: 44,
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 22,
-    gap: 8,
-    borderWidth: 2,
+    justifyContent: 'center',
+    zIndex: 10300,
+  },
+  flyingImage: {
+    width: 40,
+    height: 40,
+  },
+  flyingEmoji: {
+    fontSize: 30,
+  },
+  comboWrap: {
+    position: 'absolute',
+    right: 16,
+    zIndex: 10250,
+    elevation: 12,
+  },
+  comboCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#F59E0B',
+    borderWidth: 3,
     borderColor: '#FEF08A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#D97706',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.45,
+    shadowRadius: 8,
+    elevation: 10,
+    overflow: 'hidden',
   },
-  icon: {
-    fontSize: 28,
-  },
-  iconImage: {
-    width: 32,
-    height: 32,
-    borderRadius: 6,
-  },
-  textCol: {
-    flexDirection: 'column',
-  },
-  qtyMultiplier: {
+  comboCountText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 18,
     fontWeight: '900',
-    fontStyle: 'italic',
+    lineHeight: 20,
+    textShadowColor: 'rgba(0,0,0,0.28)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
-  giftNameText: {
-    color: '#FEF08A',
-    fontSize: 10,
+  comboWordText: {
+    color: '#FFFBEB',
+    fontSize: 11,
     fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
+    marginTop: 1,
   },
-  comboRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 4,
+  progressTrack: {
+    width: 42,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: 'rgba(0,0,0,0.22)',
+    marginTop: 4,
+    overflow: 'hidden',
   },
-  comboLabel: {
-    color: '#FFFFFF',
-    fontSize: 11.5,
-    fontWeight: '900',
-    letterSpacing: 1.2,
-  },
-  comboNumber: {
-    color: '#FEF08A',
-    fontSize: 19,
-    fontWeight: '900',
-    fontStyle: 'italic',
+  progressFill: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#FFFFFF',
   },
 });

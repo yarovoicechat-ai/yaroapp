@@ -1081,6 +1081,7 @@ export default function VoiceRoomScreen() {
   // New Enterprise Gift Flow Hooks
   const { diamondBalance, setDiamondBalance, deductLocalBalance } = useGiftBalance();
   const { activeAnimation, completeAnimation, enqueue: enqueueGiftAnimation, clearQueue: clearGiftQueue } = useGiftQueue();
+  const pendingComboAnimRef = useRef(null);
   const [roomGiftNotifications, setRoomGiftNotifications] = useState([]);
 
   useEffect(() => {
@@ -1224,7 +1225,8 @@ export default function VoiceRoomScreen() {
         duration: data.gift?.duration,
       };
       if (hasPlayableGiftVisual(localAnimation)) {
-        enqueueGiftAnimation(localAnimation);
+        // Defer full-screen gift animation until combo finishes (Stage 1: fly to avatar -> Stage 2: Combo -> Stage 3: final animation)
+        pendingComboAnimRef.current = localAnimation;
       }
     },
   });
@@ -4109,13 +4111,31 @@ export default function VoiceRoomScreen() {
         onComplete={handleEntryEffectComplete}
       />
 
-      {/* GIFT COMBO POPUP BADGE */}
+      {/* NEW 3-STAGE GIFT COMBO (FLY TO AVATAR -> xN COMBO -> FINAL ANIMATION LAST) */}
       <GiftCombo
         comboCount={giftHook.comboCount}
         gift={giftHook.lastSentGift?.gift}
         giftName={sanitizeGiftName(giftHook.lastSentGift?.gift?.name)}
         giftIcon={resolveGiftVisual(giftHook.lastSentGift?.gift || {}).giftIcon || '🎁'}
         giftImage={resolveGiftVisual(giftHook.lastSentGift?.gift || {}).staticImage}
+        targetSeatIndex={giftHook.lastSentGift?.receivers?.[0]?.seatIndex ?? 0}
+        bottomInset={bottomSafePadding + 78}
+        onComboTap={() => {
+          const last = giftHook.lastSentGift;
+          if (!last?.gift) return;
+          giftHook.executeSend(
+            last.gift,
+            1,
+            last.receivers?.length ? last.receivers : null
+          );
+        }}
+        onComboFinish={() => {
+          const finalAnim = pendingComboAnimRef.current;
+          pendingComboAnimRef.current = null;
+          if (finalAnim && hasPlayableGiftVisual(finalAnim)) {
+            enqueueGiftAnimation(finalAnim);
+          }
+        }}
       />
 
       {/* ROOM GIFT NOTIFICATION BANNER */}
@@ -4267,23 +4287,7 @@ export default function VoiceRoomScreen() {
         bottomSafePadding={bottomSafePadding}
       />
 
-      <GiftQuickSend
-        visible={giftHook.quickSendVisible}
-        gift={giftHook.lastSentGift?.gift}
-        receiver={giftHook.lastSentGift?.receivers?.[0] || giftHook.selectedReceivers[0]}
-        comboCount={giftHook.comboCount}
-        onQuickSend={(gift, qty, receiver) =>
-          giftHook.executeSend(
-            gift,
-            qty,
-            giftHook.lastSentGift?.receivers?.length
-              ? giftHook.lastSentGift.receivers
-              : (receiver ? [receiver] : null)
-          )
-        }
-        onClose={() => giftHook.setQuickSendVisible(false)}
-        bottomInset={bottomSafePadding + 62}
-      />
+      {/* Old GiftQuickSend replaced by unified video-style GiftCombo button */}
 
       {/* ENTERPRISE GIFT ANIMATION ENGINE (ABOVE GIFT PANEL & QUICK SEND) */}
       <GiftAnimationEngine

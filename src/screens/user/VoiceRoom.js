@@ -4131,6 +4131,18 @@ export default function VoiceRoomScreen() {
         giftIcon={resolveGiftVisual(giftHook.lastSentGift?.gift || {}).giftIcon || '🎁'}
         giftImage={resolveGiftVisual(giftHook.lastSentGift?.gift || {}).staticImage}
         targetSeatIndex={giftHook.lastSentGift?.receivers?.[0]?.seatIndex ?? 0}
+        targetSeatIndices={
+          Array.isArray(giftHook.lastSentGift?.receivers) && giftHook.lastSentGift.receivers.length > 0
+            ? giftHook.lastSentGift.receivers.map((r) => {
+                if (Number.isFinite(Number(r?.seatIndex))) return Number(r.seatIndex);
+                const rId = String(r?.userId || r?.id || r?._id || '');
+                const matchedSeat = seats.find(
+                  (s) => s?.user && String(s.user.userId || s.user.id || s.user._id || '') === rId
+                );
+                return matchedSeat ? matchedSeat.seatIndex : 0;
+              })
+            : [0]
+        }
         bottomInset={bottomSafePadding + 78}
         onComboTap={() => {
           const last = giftHook.lastSentGift;

@@ -11,7 +11,7 @@ import {
 import { resolveGiftVisual } from './giftMediaUtils';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
-const COMBO_WINDOW_MS = 3800;
+const COMBO_WINDOW_MS = 1800;
 
 /**
  * Compute approximate receiver seat position on screen so flying gifts
@@ -99,6 +99,7 @@ export default function GiftCombo({
   giftIcon = '🎁',
   giftImage = '',
   targetSeatIndex = 0,
+  targetSeatIndices = null,
   bottomInset = 82,
   onComboTap,
   onComboFinish,
@@ -120,13 +121,23 @@ export default function GiftCombo({
   });
 
   const spawnFlight = useCallback(() => {
-    const id = `fly_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const target = getSeatTargetCoords(targetSeatIndex);
+    const seatsToHit = Array.isArray(targetSeatIndices) && targetSeatIndices.length > 0
+      ? targetSeatIndices
+      : [targetSeatIndex];
+    const now = Date.now();
+    const newFlights = seatsToHit.map((idx, i) => {
+      const target = getSeatTargetCoords(idx);
+      return {
+        id: `fly_${now}_${i}_${Math.random().toString(36).slice(2, 5)}`,
+        targetX: target.x - 20,
+        targetY: target.y - 20,
+      };
+    });
     setFlights((prev) => [
-      ...prev.slice(-5), // keep max 6 particles alive for 60fps smoothness
-      { id, targetX: target.x - 20, targetY: target.y - 20 },
+      ...prev.slice(-10), // cap active particles for smooth 60fps
+      ...newFlights,
     ]);
-  }, [targetSeatIndex]);
+  }, [targetSeatIndex, targetSeatIndices]);
 
   const removeFlight = useCallback((id) => {
     setFlights((prev) => prev.filter((item) => item.id !== id));

@@ -410,65 +410,7 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
           </View>
         </LinearGradient>
       </Animated.View>
-      {/* Post-animation lightweight glowing gift icon that flies clearly onto recipient's avatar & vanishes */}
-      <Animated.View
-        style={[
-          styles.flightVisual,
-          styles.avatarFlightHalo,
-          {
-            opacity: flightOpacity,
-            transform: [{ translateX: flightX }, { translateY: flightY }, { scale: flightScale }],
-          },
-        ]}
-      >
-        {(giftVisual.staticImage || (giftVisual.giftImage && !/\.svga(?:[?#]|$)/i.test(giftVisual.giftImage))) ? (
-          <Image
-            source={{ uri: giftVisual.staticImage || giftVisual.giftImage }}
-            style={styles.avatarFlightImage}
-            resizeMode="contain"
-          />
-        ) : (
-          <Text style={styles.flightEmoji}>{giftVisual.giftIcon || '🎁'}</Text>
-        )}
-      </Animated.View>
-      {extraTargets.map((et) => (
-        <React.Fragment key={`post_${et.key}`}>
-          <Animated.View
-            style={[
-              styles.flightVisual,
-              styles.avatarFlightHalo,
-              {
-                opacity: flightOpacity,
-                transform: [
-                  {
-                    translateX: extraProgress.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [width / 2 - 32, et.tx - 6],
-                    }),
-                  },
-                  {
-                    translateY: extraProgress.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [height * 0.44 - 32, et.ty - 6],
-                    }),
-                  },
-                  { scale: flightScale },
-                ],
-              },
-            ]}
-          >
-            {(giftVisual.staticImage || (giftVisual.giftImage && !/\.svga(?:[?#]|$)/i.test(giftVisual.giftImage))) ? (
-              <Image
-                source={{ uri: giftVisual.staticImage || giftVisual.giftImage }}
-                style={styles.avatarFlightImage}
-                resizeMode="contain"
-              />
-            ) : (
-              <Text style={styles.flightEmoji}>{giftVisual.giftIcon || '🎁'}</Text>
-            )}
-          </Animated.View>
-        </React.Fragment>
-      ))}
+      {/* Post-animation duplicate flight removed: GiftCombo already flies PNG to all selected avatars BEFORE the final animation */}
     </View>
   );
 }

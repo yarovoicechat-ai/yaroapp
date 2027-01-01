@@ -4,20 +4,37 @@ import { useFocusEffect } from '@react-navigation/native';
 import { apiUtil } from '../utils/apiUtil';
 import { getSocket } from '../sockets';
 
+let inboxInFlight = null;
+let inboxLastFetchAt = 0;
+let inboxCachedList = null;
+
 export default function useInboxMessages(enabled = true) {
-  const [conversations, setConversations] = useState([]);
+  const [conversations, setConversations] = useState(() => inboxCachedList || []);
   const [loading, setLoading] = useState(false);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (force = false) => {
     if (!enabled) return;
-    setLoading(true);
-    try {
-      const response = await apiUtil.get('/chat/conversations');
-      const list = response.data?.data?.conversations || response.data?.data || [];
-      setConversations(Array.isArray(list) ? list : []);
-    } catch (_) {} finally {
-      setLoading(false);
+    const now = Date.now();
+    if (!force && inboxInFlight) return inboxInFlight;
+    if (!force && inboxCachedList && now - inboxLastFetchAt < 5000) {
+      setConversations(inboxCachedList);
+      return;
     }
+    if (!inboxCachedList) setLoading(true);
+    inboxInFlight = (async () => {
+      try {
+        const response = await apiUtil.get('/chat/conversations');
+        const list = response.data?.data?.conversations || response.data?.data || [];
+        const normalized = Array.isArray(list) ? list : [];
+        inboxCachedList = normalized;
+        inboxLastFetchAt = Date.now();
+        setConversations(normalized);
+      } catch (_) {} finally {
+        inboxInFlight = null;
+        setLoading(false);
+      }
+    })();
+    return inboxInFlight;
   }, [enabled]);
 
   useFocusEffect(

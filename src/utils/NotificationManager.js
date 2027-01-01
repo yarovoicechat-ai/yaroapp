@@ -1,4 +1,4 @@
-﻿import messaging from '@react-native-firebase/messaging';
+import messaging from '@react-native-firebase/messaging';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import notifee, { EventType } from '@notifee/react-native';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
@@ -45,16 +45,33 @@ export const ensureAllNotificationChannels = async () => {
     'acceptingCall',
   ]);
 };
-export const syncFCMToken = async () => {
-  try {
-    const fcmToken = await messaging().getToken();
-    if (!fcmToken) return;
-    await AsyncStorage.setItem('fcmToken', fcmToken);
-    if (await AsyncStorage.getItem('accessToken'))
-      await apiUtil.post('/user/save-fcm', { fcmToken });
-  } catch (e) {
-    console.log('FCM sync deferred:', e.message);
-  }
+let lastSyncedFcmToken = '';
+let lastSyncedFcmAt = 0;
+let fcmSyncInFlight = null;
+
+export const syncFCMToken = async (force = false) => {
+  if (fcmSyncInFlight) return fcmSyncInFlight;
+  fcmSyncInFlight = (async () => {
+    try {
+      const fcmToken = await messaging().getToken();
+      if (!fcmToken) return;
+      const now = Date.now();
+      if (!force && fcmToken === lastSyncedFcmToken && now - lastSyncedFcmAt < 60000) {
+        return;
+      }
+      await AsyncStorage.setItem('fcmToken', fcmToken);
+      if (await AsyncStorage.getItem('accessToken')) {
+        await apiUtil.post('/user/save-fcm', { fcmToken });
+        lastSyncedFcmToken = fcmToken;
+        lastSyncedFcmAt = Date.now();
+      }
+    } catch (e) {
+      console.log('FCM sync deferred:', e.message);
+    } finally {
+      fcmSyncInFlight = null;
+    }
+  })();
+  return fcmSyncInFlight;
 };
 export const requestUserPermission = async () => {
   try {

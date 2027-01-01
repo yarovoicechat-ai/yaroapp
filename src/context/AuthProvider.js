@@ -49,19 +49,36 @@ export const AuthProvider = ({ children }) => {
     maintenanceResumeAt: null,
   });
 
+  const sysConfigInFlightRef = useRef(null);
+  const sysConfigLastFetchRef = useRef(0);
+  const profileInFlightRef = useRef(null);
+  const profileLastFetchRef = useRef(0);
+
   const refreshSystemConfig = useCallback(async () => {
-    try {
-      const res = await apiUtil.get('/system-config/public');
-      const d = res.data?.data;
-      if (d) {
-        setDynamicDefaultAssets(d);
-        setMaintenanceConfig({
-          maintenanceMode: Boolean(d.maintenanceMode),
-          maintenanceMessage: d.maintenanceMessage || '',
-          maintenanceResumeAt: d.maintenanceResumeAt || null,
-        });
+    const now = Date.now();
+    if (now - sysConfigLastFetchRef.current < 30000 && !sysConfigInFlightRef.current) {
+      return;
+    }
+    if (sysConfigInFlightRef.current) return sysConfigInFlightRef.current;
+    sysConfigInFlightRef.current = (async () => {
+      try {
+        const res = await apiUtil.get('/system-config/public');
+        const d = res.data?.data;
+        if (d) {
+          sysConfigLastFetchRef.current = Date.now();
+          setDynamicDefaultAssets(d);
+          setMaintenanceConfig({
+            maintenanceMode: Boolean(d.maintenanceMode),
+            maintenanceMessage: d.maintenanceMessage || '',
+            maintenanceResumeAt: d.maintenanceResumeAt || null,
+          });
+        }
+      } catch (_) {}
+      finally {
+        sysConfigInFlightRef.current = null;
       }
-    } catch (_) {}
+    })();
+    return sysConfigInFlightRef.current;
   }, []);
   const [hosts, setHosts] = useState([]);
   const [equippedFrame, setEquippedFrameState] = useState(null);
@@ -252,25 +269,36 @@ export const AuthProvider = ({ children }) => {
     [equipCosmetic],
   );
 
-  const fetchUserProfile = useCallback(async () => {
-    try {
-      const response = await apiUtil.get('/user/profile', { params: { _t: Date.now() } });
-      if (!response?.data?.success) return null;
-      const profile = response.data.data?.user || response.data.data;
-      if (
-        profile &&
-        typeof profile.diamonds === 'number' &&
-        userRef.current &&
-        typeof userRef.current.diamonds === 'number' &&
-        !gameSessionManager.shouldApplyExternalBalanceUpdate(profile.diamonds)
-      ) {
-        profile.diamonds = userRef.current.diamonds;
-      }
-      return await commitCanonicalUser(profile);
-    } catch (error) {
-      console.warn('[AUTH] Profile refresh failed:', error?.message);
-      return null;
+  const fetchUserProfile = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && profileInFlightRef.current) return profileInFlightRef.current;
+    if (!force && now - profileLastFetchRef.current < 5000 && userRef.current) {
+      return userRef.current;
     }
+    profileInFlightRef.current = (async () => {
+      try {
+        const response = await apiUtil.get('/user/profile', { params: { _t: Date.now() } });
+        if (!response?.data?.success) return null;
+        profileLastFetchRef.current = Date.now();
+        const profile = response.data.data?.user || response.data.data;
+        if (
+          profile &&
+          typeof profile.diamonds === 'number' &&
+          userRef.current &&
+          typeof userRef.current.diamonds === 'number' &&
+          !gameSessionManager.shouldApplyExternalBalanceUpdate(profile.diamonds)
+        ) {
+          profile.diamonds = userRef.current.diamonds;
+        }
+        return await commitCanonicalUser(profile);
+      } catch (error) {
+        console.warn('[AUTH] Profile refresh failed:', error?.message);
+        return null;
+      } finally {
+        profileInFlightRef.current = null;
+      }
+    })();
+    return profileInFlightRef.current;
   }, [commitCanonicalUser]);
 
   const loadAuthState = useCallback(async () => {

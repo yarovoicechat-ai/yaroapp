@@ -102,7 +102,7 @@ function ReceiverSelector({
                   ) : null}
                 </View>
                 <Text style={[styles.nameText, active && styles.nameTextSelected]} numberOfLines={1}>
-                  {receiverObj.name}
+                  {receiverObj.isSelf ? `${receiverObj.name} (You)` : receiverObj.name}
                 </Text>
               </TouchableOpacity>
             );

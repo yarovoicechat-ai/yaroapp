@@ -14,12 +14,20 @@ export const roomGiftRecipients = (room = {}, seats = [], sender = {}) => {
   }
   return users.filter(user => {
     const ids = identities(user);
-    if (!ids.length || ids.some(id => senderIds.has(id) || seen.has(id))) return false;
+    if (!ids.length || ids.some(id => seen.has(id))) return false;
     ids.forEach(id => seen.add(id));
     return true;
-  }).map(user => ({ ...user, id: String(user._id || user.id || user.userId),
-    avatar: user.avatar || user.image || 'https://api.yaroapp.in/uploads/avatars/female_default.webp',
-    isHost: user.seatIndex === 0 }));
+  }).map(user => {
+    const ids = identities(user);
+    const isSelf = ids.some(id => senderIds.has(id));
+    return {
+      ...user,
+      id: String(user._id || user.id || user.userId),
+      avatar: user.avatar || user.image || 'https://api.yaroapp.in/uploads/avatars/female_default.webp',
+      isHost: user.seatIndex === 0,
+      isSelf,
+    };
+  });
 };
 
 export const resolveGiftRecipients = (selection = [], available = []) => {

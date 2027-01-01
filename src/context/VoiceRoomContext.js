@@ -33,6 +33,9 @@ const normalizeRoomId = (id) => {
   return clean;
 };
 
+// Persists each user's explicit mic mute preference per room across background/exit/re-entry
+const explicitMicMuteByRoom = new Map();
+
 export const isSameRoom = (a, b) => {
   if (!a || !b) return false;
   const idsA = [
@@ -1566,14 +1569,17 @@ export const VoiceRoomProvider = ({ children }) => {
         }
       : null;
 
-    desiredLocalAudioRef.current = { isOnSeat: shouldAutoSeatOwner, isMuted: !shouldAutoSeatOwner };
-    isMutedRef.current = !shouldAutoSeatOwner;
+    const joinRoomKey = normalizeRoomId(activeRoomIdRef.current || roomData?.channelName || roomData?.roomId || roomData?.id || '');
+    const savedExplicitMute = joinRoomKey ? explicitMicMuteByRoom.get(joinRoomKey) : undefined;
+    const shouldStartMuted = !shouldAutoSeatOwner || savedExplicitMute === true;
+    desiredLocalAudioRef.current = { isOnSeat: shouldAutoSeatOwner, isMuted: shouldStartMuted };
+    isMutedRef.current = shouldStartMuted;
     const initialSeats = buildInitialSeats(customSeats, hostObj);
     setSeats(initialSeats);
 
     if (shouldAutoSeatOwner) {
       setCurrentSeatIndex(0);
-      setIsMuted(false);
+      setIsMuted(shouldStartMuted);
     } else {
       setCurrentSeatIndex(null);
       setIsMuted(true);
@@ -1697,7 +1703,11 @@ export const VoiceRoomProvider = ({ children }) => {
         ));
         const shouldMute = preserveLocalMicOnSeat
           ? resolveRoomMicMute(desiredLocalAudioRef.current, mySeat.isMuted, isServerMuted)
-          : Boolean(mySeat.isMuted || isServerMuted);
+          : Boolean(
+              mySeat.isMuted ||
+              isServerMuted ||
+              explicitMicMuteByRoom.get(normalizeRoomId(activeRoomIdRef.current)) === true
+            );
         mySeat.isMuted = shouldMute;
         setIsMuted(shouldMute);
         syncLocalMicState(true, shouldMute);
@@ -2960,6 +2970,9 @@ export const VoiceRoomProvider = ({ children }) => {
     }
 
     const next = !isMutedRef.current;
+    if (roomId) {
+      explicitMicMuteByRoom.set(normalizeRoomId(roomId), next);
+    }
     setIsMuted(next);
     syncLocalMicState(true, next);
     setSeats((seatList) => seatList.map((s) =>

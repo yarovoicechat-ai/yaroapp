@@ -2976,17 +2976,29 @@ export default function VoiceRoomScreen() {
 
       {/* Live Chat Stream with Floating Right Widgets (Image 1 & 2 Model) */}
       <View style={styles.chatAreaContainer}>
-        {isCurrentUserAdmin && (
-          <TouchableOpacity
-            style={styles.clearRoomChatButton}
-            onPress={clearChat}
-            activeOpacity={0.8}
-            accessibilityLabel="Clear room chat"
-          >
-            <MaterialCommunityIcons name="delete-sweep-outline" size={16} color="#FFF" />
-            <Text style={styles.clearRoomChatText}>Clear</Text>
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity
+          style={styles.clearRoomChatButton}
+          onPress={() => {
+            if (isCurrentUserAdmin) {
+              clearChat();
+              return;
+            }
+            AlertService.show(
+              'Clear chat screen?',
+              'This clears messages only on your screen. Other users and saved history are not affected.',
+              'warning',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Clear', style: 'destructive', onPress: () => setChatMessages([]) },
+              ],
+            );
+          }}
+          activeOpacity={0.8}
+          accessibilityLabel="Clear room chat"
+        >
+          <MaterialCommunityIcons name="delete-sweep-outline" size={16} color="#FFF" />
+          <Text style={styles.clearRoomChatText}>Clear</Text>
+        </TouchableOpacity>
         <FlatList
           ref={chatListRef}
           data={chatMessages}

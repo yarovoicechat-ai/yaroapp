@@ -36,6 +36,27 @@ const normalizeRoomId = (id) => {
 // Persists each user's explicit mic mute preference per room across background/exit/re-entry
 const explicitMicMuteByRoom = new Map();
 
+// Lightweight react-native-sound player for YARO_RTC rooms (where Agora startAudioMixing is null)
+let SoundModule = null;
+try {
+  // eslint-disable-next-line global-require
+  SoundModule = require('react-native-sound');
+  SoundModule?.setCategory?.('PlayAndRecord', true);
+} catch (_) {}
+let activeLocalMusicSound = null;
+const releaseLocalMusicSound = () => {
+  if (activeLocalMusicSound) {
+    try {
+      activeLocalMusicSound.stop(() => {
+        try { activeLocalMusicSound?.release?.(); } catch (_) {}
+      });
+    } catch (_) {
+      try { activeLocalMusicSound.release(); } catch (__) {}
+    }
+    activeLocalMusicSound = null;
+  }
+};
+
 export const isSameRoom = (a, b) => {
   if (!a || !b) return false;
   const idsA = [
@@ -1042,8 +1063,58 @@ export const VoiceRoomProvider = ({ children }) => {
 
   const startMusicMixing = (audioUri, trackName, fallbackUri = null, startPosition = 0, intent = 'playing') => {
     if (!canControlRoomMusic()) return;
-    if (!audioUri || !agoraEngineRef.current) {
-      AlertService.show('Music unavailable', 'Please select an audio file while room audio is connected.', 'warning');
+    if (!audioUri) {
+      AlertService.show('Music unavailable', 'Please select a valid audio file.', 'warning');
+      return;
+    }
+    // YARO_RTC fallback: play audio via react-native-sound when Agora engine is inactive
+    if (!agoraEngineRef.current) {
+      if (!SoundModule) {
+        AlertService.show('Music unavailable', 'Audio player module is not available in this build.', 'warning');
+        return;
+      }
+      releaseLocalMusicSound();
+      const requestId = ++musicSwitchRequestRef.current;
+      musicIntentRef.current = intent;
+      setIsMusicLoading(true);
+      setIsMusicPlaying(false);
+      setCurrentTrack(trackName || 'Audio Track');
+      setMusicEnhancementStatus(null);
+      const tryUri = String(audioUri).trim();
+      const sound = new SoundModule(tryUri, '', (err) => {
+        if (requestId !== musicSwitchRequestRef.current || musicIntentRef.current === 'stopped') {
+          try { sound.release(); } catch (_) {}
+          return;
+        }
+        if (err) {
+          if (fallbackUri && fallbackUri !== tryUri) {
+            startMusicMixing(fallbackUri, trackName, null, startPosition, intent);
+            return;
+          }
+          setIsMusicLoading(false);
+          setIsMusicPlaying(false);
+          AlertService.show('Music unavailable', 'Could not load this audio track. Please try another song.', 'warning');
+          return;
+        }
+        activeLocalMusicSound = sound;
+        const vol = Math.max(0, Math.min(1, (Number(musicVolumeRef.current) || 80) / 100));
+        try { sound.setVolume(vol); } catch (_) {}
+        if (startPosition > 0) {
+          try { sound.setCurrentTime(startPosition / 1000); } catch (_) {}
+        }
+        setIsMusicLoading(false);
+        if (intent === 'paused') {
+          setIsMusicPlaying(false);
+          return;
+        }
+        setIsMusicPlaying(true);
+        sound.play(() => {
+          if (activeLocalMusicSound === sound) {
+            setIsMusicPlaying(false);
+            releaseLocalMusicSound();
+          }
+        });
+      });
       return;
     }
     const engine = agoraEngineRef.current;
@@ -1189,6 +1260,8 @@ export const VoiceRoomProvider = ({ children }) => {
       } catch (err) {
         console.warn('pauseAudioMixing notice:', err?.message || err);
       }
+    } else if (activeLocalMusicSound) {
+      try { activeLocalMusicSound.pause(); } catch (_) {}
     }
   };
 
@@ -1228,6 +1301,16 @@ export const VoiceRoomProvider = ({ children }) => {
         if (selection) startMusicMixing(selection.audioUri, selection.trackName, selection.fallbackUri);
         else stopMusicMixing();
       }
+    } else if (activeLocalMusicSound) {
+      try {
+        setIsMusicPlaying(true);
+        activeLocalMusicSound.play(() => {
+          setIsMusicPlaying(false);
+          releaseLocalMusicSound();
+        });
+      } catch (_) {
+        stopMusicMixing();
+      }
     } else {
       stopMusicMixing();
     }
@@ -1253,6 +1336,7 @@ export const VoiceRoomProvider = ({ children }) => {
       clearTimeout(musicSwitchTimerRef.current);
       musicSwitchTimerRef.current = null;
     }
+    releaseLocalMusicSound();
     if (agoraEngineRef.current) {
       try {
         agoraEngineRef.current.stopAudioMixing();
@@ -1268,6 +1352,9 @@ export const VoiceRoomProvider = ({ children }) => {
     const safeVol = Math.max(0, Math.min(500, Math.round(vol)));
     musicVolumeRef.current = safeVol;
     setMusicVolumeState(safeVol);
+    if (!agoraEngineRef.current && activeLocalMusicSound) {
+      try { activeLocalMusicSound.setVolume(Math.max(0, Math.min(1, safeVol / 100))); } catch (_) {}
+    }
     if (agoraEngineRef.current) {
       if (volumeThrottleTimerRef.current) clearTimeout(volumeThrottleTimerRef.current);
       volumeThrottleTimerRef.current = setTimeout(() => {

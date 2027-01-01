@@ -309,9 +309,182 @@ export const AstitvaRtcService = {
         throw joinError;
       }
 
+      // ===== Real-Time Audio Health Watchdog (Fixes silent UDP/ICE/NAT stalls) =====
+      // Root cause in @astitva/react-native-rtc:
+      // 1) transport connectionstatechange 'disconnected' sets state='reconnecting'
+      //    without calling restartIce() or scheduleAutoReconnect().
+      // 2) ws.onclose skips scheduleAutoReconnect() when state is already 'reconnecting'.
+      // 3) No getStats() RTP watchdog exists to detect silent media death while TCP socket stays open.
+      const WATCHDOG_INTERVAL_MS = 4000;
+      const RECOVERY_COOLDOWN_MS = 12000;
+      let watchdogTimer = null;
+      let watchdogDestroyed = false;
+      let lastStats = null;
+      let lastRecoveryAt = 0;
+      let recoveryCount = 0;
+      let transportDegradedTicks = 0;
+      let reconnectingStuckTicks = 0;
+      let outboundStalledTicks = 0;
+      let inboundStalledTicks = 0;
+      let recoveryInFlight = false;
+      let lastRecoveryAction = 'none';
+
+      const emitHealth = (health) => {
+        if (typeof callbacks.onAudioHealth === 'function') {
+          try { callbacks.onAudioHealth(health); } catch (_) {}
+        }
+      };
+
+      const triggerBoundedRecovery = async (reason, preferFullReconnect = false) => {
+        if (watchdogDestroyed || recoveryInFlight) return;
+        const now = Date.now();
+        const minCooldown = recoveryCount >= 6 ? 30000 : RECOVERY_COOLDOWN_MS;
+        if (now - lastRecoveryAt < minCooldown) return;
+
+        recoveryInFlight = true;
+        lastRecoveryAt = now;
+        recoveryCount += 1;
+
+        try {
+          if (!preferFullReconnect && typeof client.restartIce === 'function') {
+            lastRecoveryAction = `restartIce:${reason}`;
+            console.warn(`[YARO_RTC Watchdog] #${recoveryCount} restartIce (${reason})`);
+            await client.restartIce();
+          } else if (typeof client.reconnect === 'function') {
+            lastRecoveryAction = `reconnect:${reason}`;
+            console.warn(`[YARO_RTC Watchdog] #${recoveryCount} reconnect (${reason})`);
+            await client.reconnect();
+          }
+        } catch (err) {
+          console.warn(`[YARO_RTC Watchdog] restartIce failed (${err?.message || err}); escalating to reconnect`);
+          try {
+            if (!watchdogDestroyed && typeof client.reconnect === 'function') {
+              lastRecoveryAction = `reconnect_fallback:${reason}`;
+              await client.reconnect();
+            }
+          } catch (recErr) {
+            console.warn(`[YARO_RTC Watchdog] reconnect failed:`, recErr?.message || recErr);
+          }
+        } finally {
+          recoveryInFlight = false;
+        }
+      };
+
+      const runWatchdogTick = async () => {
+        if (watchdogDestroyed || recoveryInFlight) return;
+        if (typeof client.getStats !== 'function') return;
+
+        try {
+          const snap = await client.getStats();
+          if (watchdogDestroyed || !snap) return;
+
+          const prev = lastStats;
+          lastStats = snap;
+
+          const deltaInPkts = prev ? Math.max(0, (snap.inboundPacketsReceived || 0) - (prev.inboundPacketsReceived || 0)) : 0;
+          const deltaOutPkts = prev ? Math.max(0, (snap.outboundPacketsSent || 0) - (prev.outboundPacketsSent || 0)) : 0;
+
+          if (deltaInPkts > 0 || deltaOutPkts > 0) {
+            // Fresh RTP flowing — reset escalation counters
+            recoveryCount = 0;
+          }
+
+          const sendBad = ['disconnected', 'failed', 'closed'].includes(String(snap.sendTransportState || '')) ||
+            ['disconnected', 'failed', 'closed'].includes(String(snap.sendIceState || ''));
+          const recvBad = ['disconnected', 'failed', 'closed'].includes(String(snap.recvTransportState || '')) ||
+            ['disconnected', 'failed', 'closed'].includes(String(snap.recvIceState || ''));
+
+          const connState = String(snap.connectionState || '');
+
+          if (sendBad || recvBad) {
+            transportDegradedTicks += 1;
+          } else {
+            transportDegradedTicks = 0;
+          }
+
+          if (connState === 'reconnecting') {
+            reconnectingStuckTicks += 1;
+          } else {
+            reconnectingStuckTicks = 0;
+          }
+
+          const trackEnded = snap.audioTrackState === 'ended';
+          const shouldBeSending = callbacks.publishAudio !== false && !snap.muted && creds.role !== 'subscriber' && creds.role !== 'audience';
+          if (shouldBeSending && (trackEnded || (prev && deltaOutPkts === 0 && connState === 'connected'))) {
+            outboundStalledTicks += 1;
+          } else {
+            outboundStalledTicks = 0;
+          }
+
+          const remoteCount = typeof client.getRemoteStreams === 'function' ? (client.getRemoteStreams()?.length || 0) : 0;
+          if (remoteCount > 0 && connState === 'connected' && prev && deltaInPkts === 0) {
+            inboundStalledTicks += 1;
+          } else {
+            inboundStalledTicks = 0;
+          }
+
+          emitHealth({
+            ...snap,
+            deltaInPkts,
+            deltaOutPkts,
+            remoteCount,
+            recoveryCount,
+            lastRecoveryAction,
+          });
+
+          // 1. Transport / ICE stuck in disconnected/failed for >= 8s (fixes client.js silent drop)
+          if (transportDegradedTicks >= 2) {
+            const escalate = transportDegradedTicks >= 4 || snap.sendIceState === 'failed' || snap.recvIceState === 'failed';
+            transportDegradedTicks = 0;
+            void triggerBoundedRecovery(
+              `transport_${snap.sendTransportState}_${snap.recvTransportState}_ice_${snap.sendIceState}_${snap.recvIceState}`,
+              escalate
+            );
+            return;
+          }
+
+          // 2. Stuck in 'reconnecting' state for >= 12s (fixes client.js ws.onclose bug)
+          if (reconnectingStuckTicks >= 3) {
+            reconnectingStuckTicks = 0;
+            void triggerBoundedRecovery('stuck_reconnecting', true);
+            return;
+          }
+
+          // 3. Local outbound mic track died or stopped sending while unmuted for >= 12s
+          if (trackEnded || outboundStalledTicks >= 3) {
+            outboundStalledTicks = 0;
+            void triggerBoundedRecovery(trackEnded ? 'local_track_ended' : 'outbound_rtp_stall', trackEnded);
+            return;
+          }
+
+          // 4. Both inbound & outbound completely stalled while connected for >= 16s (silent NAT drop)
+          if (inboundStalledTicks >= 4 && (!shouldBeSending || (prev && deltaOutPkts === 0))) {
+            inboundStalledTicks = 0;
+            void triggerBoundedRecovery('silent_rtp_nat_stall', false);
+          }
+        } catch (statsErr) {
+          console.warn('[YARO_RTC Watchdog] stats poll error:', statsErr?.message || statsErr);
+        }
+      };
+
+      watchdogTimer = setInterval(() => {
+        void runWatchdogTick();
+      }, WATCHDOG_INTERVAL_MS);
+
       return {
         provider: 'astitva',
         client,
+        getAudioHealth() {
+          return {
+            lastStats,
+            recoveryCount,
+            lastRecoveryAction,
+            transportDegradedTicks,
+            reconnectingStuckTicks,
+            outboundStalledTicks,
+            inboundStalledTicks,
+          };
+        },
         async setMuted(muted) {
           if (muted) {
             await client.muteAudio();
@@ -360,6 +533,11 @@ export const AstitvaRtcService = {
           return client.reconnect();
         },
         async teardown() {
+          watchdogDestroyed = true;
+          if (watchdogTimer) {
+            clearInterval(watchdogTimer);
+            watchdogTimer = null;
+          }
           for (const off of unsubs) {
             try { if (typeof off === 'function') off(); } catch (_) {}
           }

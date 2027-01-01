@@ -287,6 +287,44 @@ export default function RoomSettingsModal({
 
               <View style={styles.innerDivider} />
 
+              {/* Seat Apply Mode (Free Mode vs Request Mode) */}
+              <TouchableOpacity
+                style={styles.menuItemRow}
+                onPress={() => {
+                  const currentMode = String(room?.seatApplyMode || 'free').toLowerCase();
+                  const nextMode = currentMode === 'request' ? 'free' : 'request';
+                  if (onSave) {
+                    onSave({ seatApplyMode: nextMode });
+                  }
+                }}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.menuItemLabel}>Seat Apply Mode</Text>
+                <View style={styles.menuItemRight}>
+                  <View
+                    style={{
+                      backgroundColor: String(room?.seatApplyMode || 'free').toLowerCase() === 'request' ? '#FEF3C7' : '#ECFDF5',
+                      paddingHorizontal: 8,
+                      paddingVertical: 3,
+                      borderRadius: 8,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: '700',
+                        color: String(room?.seatApplyMode || 'free').toLowerCase() === 'request' ? '#B45309' : '#047857',
+                      }}
+                    >
+                      {String(room?.seatApplyMode || 'free').toLowerCase() === 'request' ? 'Request Mode' : 'Free Mode'}
+                    </Text>
+                  </View>
+                  <Icon name="swap-horizontal" size={17} color="#94A3B8" style={{ marginLeft: 6 }} />
+                </View>
+              </TouchableOpacity>
+
+              <View style={styles.innerDivider} />
+
               {/* Medal Center Option */}
               <TouchableOpacity
                 style={styles.menuItemRow}

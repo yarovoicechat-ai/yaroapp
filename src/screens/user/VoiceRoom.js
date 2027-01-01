@@ -1751,6 +1751,40 @@ export default function VoiceRoomScreen() {
   }, [currentRoomLocked, room.isLocked, room.mode, canBypassLockForThisRoom, isRoomOwner, isPinVerified]);
 
   const [roomDetailsModalVisible, setRoomDetailsModalVisible] = useState(false);
+  const [seatApplyMode, setSeatApplyMode] = useState(String(room?.seatApplyMode || 'free').toLowerCase() === 'request' ? 'request' : 'free');
+  const [pendingSeatRequests, setPendingSeatRequests] = useState([]);
+
+  useEffect(() => {
+    const sock = getSocket();
+    if (!sock || !activeRoomId) return undefined;
+    const handleModeUpdate = (payload) => {
+      if (!payload) return;
+      const mode = String(payload.seatApplyMode || 'free').toLowerCase() === 'request' ? 'request' : 'free';
+      setSeatApplyMode(mode);
+      if (mode === 'free') setPendingSeatRequests([]);
+    };
+    const handleRequestsUpdate = (payload) => {
+      if (Array.isArray(payload?.pendingSeatRequests)) {
+        setPendingSeatRequests(payload.pendingSeatRequests);
+      }
+    };
+    sock.on('voice_room:seat_apply_mode_updated', handleModeUpdate);
+    sock.on('voice_room:seat_requests_updated', handleRequestsUpdate);
+    return () => {
+      sock.off('voice_room:seat_apply_mode_updated', handleModeUpdate);
+      sock.off('voice_room:seat_requests_updated', handleRequestsUpdate);
+    };
+  }, [activeRoomId]);
+
+  const handleRespondSeatRequest = useCallback((targetUserId, action) => {
+    const sock = getSocket();
+    if (!sock || !activeRoomId || !targetUserId) return;
+    sock.emit('voice_room:respond_seat_request', {
+      roomId: activeRoomId,
+      targetUserId: String(targetUserId),
+      action,
+    });
+  }, [activeRoomId]);
   const [groupModalVisible, setGroupModalVisible] = useState(false);
   const [roomSettingsModalVisible, setRoomSettingsModalVisible] = useState(false);
   const [isSavingRoomSettings, setIsSavingRoomSettings] = useState(false);
@@ -1992,6 +2026,23 @@ export default function VoiceRoomScreen() {
 
   const handleSaveRoomSettings = async (updates) => {
     if (isSavingRoomSettings) return;
+    if (updates?.seatApplyMode !== undefined) {
+      const nextMode = updates.seatApplyMode === 'request' ? 'request' : 'free';
+      const sock = getSocket();
+      if (sock && activeRoomId) {
+        sock.emit('voice_room:set_seat_apply_mode', { roomId: activeRoomId, seatApplyMode: nextMode });
+      }
+      setSeatApplyMode(nextMode);
+      AlertService.show(
+        'Seat Apply Mode Updated',
+        nextMode === 'request'
+          ? 'Request Mode ON: Users must request approval before sitting on a seat.'
+          : 'Free Mode ON: Users can sit directly on any available seat.',
+        'success'
+      );
+      return;
+    }
+
     const titleToSave = (updates?.title !== undefined ? updates.title : editRoomName).trim();
     if (!titleToSave) {
       AlertService.show('Required', 'Please enter a valid room title', 'error');
@@ -2177,8 +2228,7 @@ export default function VoiceRoomScreen() {
       setSelectedSeatForAction(seat);
       setSeatActionModalVisible(true);
     } else {
-      // Respect Room Seat Apply Mode: 'request' sends a request for Owner/Admin approval; 'free' sits directly
-      const seatApplyMode = String(room?.seatApplyMode || 'free').toLowerCase();
+      // Respect live Room Seat Apply Mode: 'request' sends a request for Owner/Admin approval; 'free' sits directly
       if (seatApplyMode === 'request') {
         const sock = getSocket();
         if (sock && activeRoomId) {
@@ -2778,6 +2828,40 @@ export default function VoiceRoomScreen() {
             </Text>
           </LinearGradient>
         </Animated.View>
+      )}
+
+      {/* Request Mode Seat Application Banner (Host & Admins Only) */}
+      {(isRoomOwner || isContextOwnerMatch || isCurrentUserAdmin) && pendingSeatRequests.length > 0 && (
+        <View style={styles.liveRequestBannerContainer}>
+          {pendingSeatRequests.map((req) => (
+            <View key={`sreq-${req.userId}`} style={styles.liveRequestCard}>
+              <Image
+                source={{ uri: req.avatar || 'https://api.yaroapp.in/uploads/avatars/female_default.webp' }}
+                style={styles.liveRequestAvatar}
+              />
+              <View style={styles.liveRequestInfo}>
+                <Text style={styles.liveRequestName} numberOfLines={1}>{req.name || 'Guest'}</Text>
+                <Text style={styles.liveRequestSub}>Requested Seat #{Number(req.seatIndex) + 1}</Text>
+              </View>
+              <View style={styles.liveRequestActions}>
+                <TouchableOpacity
+                  style={styles.liveRequestDeclineBtn}
+                  onPress={() => handleRespondSeatRequest(req.userId, 'reject')}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.liveRequestDeclineText}>Reject</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.liveRequestAcceptBtn}
+                  onPress={() => handleRespondSeatRequest(req.userId, 'approve')}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.liveRequestAcceptText}>Approve</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+        </View>
       )}
 
       {/* Live Seat Application Requests Banner (Host & Admins Only) */}
@@ -4241,6 +4325,7 @@ export default function VoiceRoomScreen() {
           coverImage: currentRoomCover || room.coverImage,
           tag: room.tag || '',
           about: currentRoomAbout || room.about || '',
+          seatApplyMode,
         }}
         owner={{
           name: actualHostName,
@@ -4270,6 +4355,7 @@ export default function VoiceRoomScreen() {
           coverImage: currentRoomCover || room.coverImage,
           tag: room.tag || '',
           about: currentRoomAbout || room.about || '',
+          seatApplyMode,
         }}
         badgeUrl={roomBadgeUrl}
         user={user}

@@ -251,7 +251,7 @@ export const AstitvaRtcService = {
         signalingUrl: creds.signalingUrl,
         apiBaseUrl: creds.apiBaseUrl,
         autoReconnect: true,
-        maxReconnectAttempts: 5,
+        maxReconnectAttempts: 15,
         defaultAudioRoute: callbacks.defaultAudioRoute || 'speaker',
       });
       initializedSdkSignature = signature;

@@ -764,7 +764,13 @@ export default function LiveStreamScreen({ navigation, route }) {
                   setEngineReady(true);
                   setError('');
                 } else if (state === 'disconnected') {
-                  setError(reason || 'Live stream disconnected.');
+                  if (typeof session?.reconnect === 'function') {
+                    session.reconnect().catch(() => {
+                      setError(reason || 'Live stream disconnected.');
+                    });
+                  } else {
+                    setError(reason || 'Live stream disconnected.');
+                  }
                 }
               },
               onError: ({ message }) => {

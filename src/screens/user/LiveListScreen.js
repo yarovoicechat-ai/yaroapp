@@ -27,6 +27,7 @@ import CountryPickerModal from '../../components/party/CountryPickerModal';
 import { countries } from '../../constants/countries';
 import { AuthContext } from '../../context/AuthProvider';
 import RoomLockModal from '../../components/room/RoomLockModal';
+import FirstTimeRechargeBanner from '../../components/FirstTimeRechargeBanner';
 
 const POPULAR_COUNTRY_CHIPS = [
   { id: 'all', name: '', label: 'All', flag: '🔥' },
@@ -275,11 +276,14 @@ export default function LiveListScreen({ navigation }) {
             />
           }
           ListHeaderComponent={
-            error ? (
-              <Text accessibilityRole="alert" style={styles.error}>
-                {error}
-              </Text>
-            ) : null
+            <>
+              <FirstTimeRechargeBanner user={user} />
+              {error ? (
+                <Text accessibilityRole="alert" style={styles.error}>
+                  {error}
+                </Text>
+              ) : null}
+            </>
           }
           ListEmptyComponent={
             <View style={styles.empty}>

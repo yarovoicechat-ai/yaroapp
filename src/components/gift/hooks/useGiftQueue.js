@@ -49,10 +49,11 @@ export function useGiftQueue() {
       clearTimeout(currentTimeoutRef.current);
     }
 
-    // The player allows up to 12 seconds to load remote media before playback.
+    // Match GiftAnimationEngine loading timeout (6s SVGA / 4s normal) + 500ms buffer
+    // so a stalled remote asset never locks the queue for 17-25 seconds.
     currentTimeoutRef.current = setTimeout(() => {
       processNext();
-    }, duration + 13000);
+    }, duration + (isSvga ? 6500 : 4500));
   }, []);
 
   const enqueue = useCallback(

@@ -419,16 +419,19 @@ export const VoiceRoomProvider = ({ children }) => {
     return () => subscription.remove();
   }, [isOwner, seatCount]);
 
-  const scheduleAgoraAuthorizationRefresh = (delayMs = 350) => {
+  const scheduleAgoraAuthorizationRefresh = (delayMs = 350, forceRejoin = false) => {
     if (!activeRoomIdRef.current || (!agoraEngineRef.current && !astitvaRoomSessionRef.current)) return;
+    if (forceRejoin) {
+      agoraAuthForceRejoinQueuedRef.current = true;
+    }
     if (agoraAuthRefreshTimerRef.current) clearTimeout(agoraAuthRefreshTimerRef.current);
     agoraAuthRefreshTimerRef.current = setTimeout(() => {
       agoraAuthRefreshTimerRef.current = null;
       const credentials = agoraCredentialsRef.current;
       if (credentials?.roomId && credentials?.roomSessionId) {
-        const forceRejoin = agoraAuthForceRejoinQueuedRef.current;
+        const shouldForceRejoin = agoraAuthForceRejoinQueuedRef.current;
         agoraAuthForceRejoinQueuedRef.current = false;
-        refreshAgoraAuthorization(credentials.roomId, credentials.roomSessionId, forceRejoin).catch(() => {});
+        refreshAgoraAuthorization(credentials.roomId, credentials.roomSessionId, shouldForceRejoin).catch(() => {});
       }
     }, delayMs);
   };
@@ -566,7 +569,7 @@ export const VoiceRoomProvider = ({ children }) => {
         const plan = resolveRoomRtcExecutionPlan(refreshed);
         const wasPublisher = agoraPublisherAuthorizedRef.current;
         agoraPublisherAuthorizedRef.current = Boolean(plan.isPublisher);
-        if (plan.provider === 'astitva' && plan.isPublisher && !wasPublisher) {
+        if (plan.provider === 'astitva' && ((plan.isPublisher && !wasPublisher) || forceRejoin)) {
           const desired = desiredLocalAudioRef.current;
           await teardownAstitvaRoom();
           if (!isCurrentSession()) return;
@@ -586,13 +589,22 @@ export const VoiceRoomProvider = ({ children }) => {
             onConnectionStateChanged: ({ state, reason }) => {
               if (!isCurrentSession()) return;
               if (state === 'connected') {
+                agoraAuthRefreshAttemptsRef.current = 0;
                 setAgoraStatus('connected');
                 setAgoraErrorMessage(null);
               } else if (state === 'reconnecting') {
                 setAgoraStatus('connecting');
               } else if (state === 'disconnected') {
-                setAgoraStatus('error');
-                setAgoraErrorMessage(reason || 'Voice connection lost');
+                if (agoraAuthRefreshAttemptsRef.current < 8) {
+                  agoraAuthRefreshAttemptsRef.current += 1;
+                  setAgoraStatus('connecting');
+                  setAgoraErrorMessage(null);
+                  const backoff = Math.min(8000, 1200 * agoraAuthRefreshAttemptsRef.current);
+                  scheduleAgoraAuthorizationRefresh(backoff, true);
+                } else {
+                  setAgoraStatus('error');
+                  setAgoraErrorMessage(reason || 'Voice connection lost');
+                }
               }
             },
           });
@@ -723,13 +735,22 @@ export const VoiceRoomProvider = ({ children }) => {
           onConnectionStateChanged: ({ state, reason }) => {
             if (!isCurrentSession()) return;
             if (state === 'connected') {
+              agoraAuthRefreshAttemptsRef.current = 0;
               setAgoraStatus('connected');
               setAgoraErrorMessage(null);
             } else if (state === 'reconnecting') {
               setAgoraStatus('connecting');
             } else if (state === 'disconnected') {
-              setAgoraStatus('error');
-              setAgoraErrorMessage(reason || 'Voice connection lost');
+              if (agoraAuthRefreshAttemptsRef.current < 8) {
+                agoraAuthRefreshAttemptsRef.current += 1;
+                setAgoraStatus('connecting');
+                setAgoraErrorMessage(null);
+                const backoff = Math.min(8000, 1200 * agoraAuthRefreshAttemptsRef.current);
+                scheduleAgoraAuthorizationRefresh(backoff, true);
+              } else {
+                setAgoraStatus('error');
+                setAgoraErrorMessage(reason || 'Voice connection lost');
+              }
             }
           },
           onError: ({ message }) => {

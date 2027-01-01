@@ -1515,7 +1515,7 @@ export default function VoiceRoomScreen() {
   );
   const hasVideoAccess = Boolean(
     isOfficialVideoOverride ||
-    (isVideoRoomType && (isRoomOwner || isCurrentUserAdmin || dynamicVideoAccess || user?.hasVideoAccess || user?.canWatchTogether))
+    (isVideoRoomType && (isRoomOwner || isCurrentUserAdmin || isContextOwnerMatch || isEffectiveGlobalRoomManager))
   );
 
   useEffect(() => {
@@ -2177,8 +2177,27 @@ export default function VoiceRoomScreen() {
       setSelectedSeatForAction(seat);
       setSeatActionModalVisible(true);
     } else {
-      // Normal guest user -> take seat directly
-      takeSeat(seat.seatIndex, user);
+      // Respect Room Seat Apply Mode: 'request' sends a request for Owner/Admin approval; 'free' sits directly
+      const seatApplyMode = String(room?.seatApplyMode || 'free').toLowerCase();
+      if (seatApplyMode === 'request') {
+        const sock = getSocket();
+        if (sock && activeRoomId) {
+          sock.emit('voice_room:request_seat', {
+            roomId: activeRoomId,
+            seatIndex: seat.seatIndex,
+            user: {
+              userId: user?.userId || currentUserId,
+              id: user?._id || user?.id,
+              name: user?.name || 'User',
+              avatar: user?.avatar || user?.image || '',
+            },
+          });
+        }
+        AlertService.show('Seat Request Sent', `Waiting for the room owner or admin to approve Seat #${seat.seatIndex + 1}.`, 'info');
+      } else {
+        // Free mode: guest user sits directly
+        takeSeat(seat.seatIndex, user);
+      }
     }
   };
 
@@ -3038,7 +3057,7 @@ export default function VoiceRoomScreen() {
           renderItem={renderChatItem}
         />
 
-        {/* Floating reward bag and quick chat controls */}
+        {/* Floating quick inbox control */}
         <View
           style={[
             styles.rightFloatingWidgetsCol,
@@ -3049,15 +3068,6 @@ export default function VoiceRoomScreen() {
           ]}
           pointerEvents="box-none"
         >
-          {/* Rewards Bag Widget */}
-          <TouchableOpacity
-            style={styles.treasureChestWidget}
-            onPress={() => navigation.navigate('GiftsScreen')}
-            activeOpacity={0.85}
-          >
-            <Image source={require('../../assets/icons/coin.png')} style={{ width: 26, height: 26 }} resizeMode="contain" />
-          </TouchableOpacity>
-
           {/* Private inbox shortcut */}
           <TouchableOpacity
             style={styles.floatingChatBubbleBtn}
@@ -3482,16 +3492,30 @@ export default function VoiceRoomScreen() {
         onPress={() => setCalculatorModalVisible(true)}
       />
 
-      {/* Floating Music Widget */}
+      {/* Floating Music Widget (controls restricted to Room Owner / Admin) */}
       <FloatingMusicWidget
         visible={Boolean(isMusicPlaying || currentTrack)}
         isPlaying={Boolean(isMusicPlaying)}
         currentTrack={currentTrack}
-        onNextTrack={handleNextMusicTrack}
+        onNextTrack={() => {
+          if (!isRoomOwner && !isCurrentUserAdmin && !isContextOwnerMatch && !isEffectiveGlobalRoomManager) {
+            AlertService.show('Admin Only', 'Only the room owner or room admin can control music.', 'warning');
+            return;
+          }
+          handleNextMusicTrack();
+        }}
         onStopTrack={() => {
+          if (!isRoomOwner && !isCurrentUserAdmin && !isContextOwnerMatch && !isEffectiveGlobalRoomManager) {
+            AlertService.show('Admin Only', 'Only the room owner or room admin can control music.', 'warning');
+            return;
+          }
           if (stopMusicMixing) stopMusicMixing();
         }}
         onTogglePlay={() => {
+          if (!isRoomOwner && !isCurrentUserAdmin && !isContextOwnerMatch && !isEffectiveGlobalRoomManager) {
+            AlertService.show('Admin Only', 'Only the room owner or room admin can control music.', 'warning');
+            return;
+          }
           if (isMusicPlaying) {
             if (pauseMusicMixing) pauseMusicMixing();
           } else {
@@ -3499,6 +3523,10 @@ export default function VoiceRoomScreen() {
           }
         }}
         onPress={() => {
+          if (!isRoomOwner && !isCurrentUserAdmin && !isContextOwnerMatch && !isEffectiveGlobalRoomManager) {
+            AlertService.show('Admin Only', 'Only the room owner or room admin can manage room music.', 'warning');
+            return;
+          }
           setMusicModalVisible(true);
         }}
       />
@@ -3552,6 +3580,10 @@ export default function VoiceRoomScreen() {
         onLockSeats={toggleLockAllSeats}
         onClearChat={clearChat}
         onOpenMusic={() => {
+          if (!isRoomOwner && !isCurrentUserAdmin && !isContextOwnerMatch && !isEffectiveGlobalRoomManager) {
+            AlertService.show('Admin Only', 'Only the room owner or room admin can play or control music.', 'warning');
+            return;
+          }
           setMusicModalVisible(true);
         }}
         onOpenSeatSettings={() => setSeatLayoutModalVisible(true)}

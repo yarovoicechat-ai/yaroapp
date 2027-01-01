@@ -1,4 +1,5 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useState, useEffect } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   View,
   Text,
@@ -40,6 +41,38 @@ export default function Setting() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteReasonText, setDeleteReasonText] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [messageRingEnabled, setMessageRingEnabled] = useState(true);
+  const [callRingEnabled, setCallRingEnabled] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const [msgVal, callVal] = await Promise.all([
+          AsyncStorage.getItem('pref_message_ring_enabled'),
+          AsyncStorage.getItem('pref_call_ring_enabled'),
+        ]);
+        if (!mounted) return;
+        if (msgVal !== null) setMessageRingEnabled(msgVal !== 'false');
+        if (callVal !== null) setCallRingEnabled(callVal !== 'false');
+      } catch (_) {}
+    })();
+    return () => { mounted = false; };
+  }, []);
+
+  const toggleMessageRing = async () => {
+    const next = !messageRingEnabled;
+    setMessageRingEnabled(next);
+    try { await AsyncStorage.setItem('pref_message_ring_enabled', next ? 'true' : 'false'); } catch (_) {}
+    AlertService.show('Message Ring', next ? 'Message notification sound enabled.' : 'Message notification sound muted.', 'info');
+  };
+
+  const toggleCallRing = async () => {
+    const next = !callRingEnabled;
+    setCallRingEnabled(next);
+    try { await AsyncStorage.setItem('pref_call_ring_enabled', next ? 'true' : 'false'); } catch (_) {}
+    AlertService.show('Call Ring', next ? 'Call ringtone sound enabled.' : 'Call ringtone sound muted.', 'info');
+  };
 
   const handleLogout = () => {
     AlertService.show(
@@ -147,6 +180,24 @@ export default function Setting() {
       iconBg: '#EFF6FF',
       iconColor: '#2563EB',
       onPress: () => navigation.navigate('Notifications'),
+    },
+    {
+      id: 'message_ring',
+      title: `Message Ring: ${messageRingEnabled ? 'ON' : 'OFF'}`,
+      desc: 'Notification sound for incoming chat messages',
+      icon: messageRingEnabled ? 'chatbubble-ellipses-outline' : 'volume-mute-outline',
+      iconBg: messageRingEnabled ? '#ECFDF5' : '#FEF2F2',
+      iconColor: messageRingEnabled ? '#059669' : '#DC2626',
+      onPress: toggleMessageRing,
+    },
+    {
+      id: 'call_ring',
+      title: `Call Ring: ${callRingEnabled ? 'ON' : 'OFF'}`,
+      desc: 'Separate ringtone sound for incoming calls',
+      icon: callRingEnabled ? 'call-outline' : 'volume-off-outline',
+      iconBg: callRingEnabled ? '#F0F9FF' : '#FEF2F2',
+      iconColor: callRingEnabled ? '#0284C7' : '#DC2626',
+      onPress: toggleCallRing,
     },
     {
       id: 'overlay',

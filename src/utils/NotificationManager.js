@@ -24,10 +24,17 @@ export const ensureAllNotificationChannels = async () => {
       sound: 'default',
     },
     {
-      id: 'chat_messages_v2',
+      id: 'chat_messages_v3',
       name: 'Chat messages',
       importance: 4,
       sound: 'default',
+      vibration: true,
+    },
+    {
+      id: 'chat_messages_silent_v1',
+      name: 'Chat messages (Muted)',
+      importance: 3,
+      vibration: true,
     },
     {
       id: 'default',
@@ -36,7 +43,8 @@ export const ensureAllNotificationChannels = async () => {
       sound: 'default',
     },
   ]);
-  // Remove obsolete ringing channels and any persisted incoming notifications.
+  // Remove obsolete silent/ringing channels and any persisted incoming notifications.
+  await notifee.deleteChannel('chat_messages_v2');
   await notifee.deleteChannel('incoming_call_v2');
   await notifee.deleteChannel('call_channel');
   await AsyncStorage.multiRemove([

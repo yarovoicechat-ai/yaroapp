@@ -41,6 +41,12 @@ const MIC_LAYOUTS = [
     count: 26,
     rows: [2, 6, 6, 6, 6],
   },
+  {
+    id: 36,
+    label: '6×6 Video',
+    count: 36,
+    rows: [6, 6, 6, 6, 6, 6],
+  },
 ];
 
 export default function SeatLayoutModal({

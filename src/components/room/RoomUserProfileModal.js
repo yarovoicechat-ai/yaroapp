@@ -629,24 +629,6 @@ export default function RoomUserProfileModal({
                     <Text style={styles.actionColLabel}>Chat</Text>
                   </TouchableOpacity>
 
-                  {/* Mute Mic */}
-                  <TouchableOpacity
-                    style={styles.actionColBtn}
-                    onPress={() => {
-                      onMuteSeat && onMuteSeat(user);
-                    }}
-                    activeOpacity={0.75}
-                  >
-                    <View style={styles.selfIconCircle}>
-                      <MaterialCommunityIcons
-                        name={isTargetMuted ? 'volume-high' : 'volume-mute'}
-                        size={28}
-                        color="#F97316"
-                      />
-                    </View>
-                    <Text style={styles.actionColLabel}>{isTargetMuted ? 'Unmute' : 'Mute Mic'}</Text>
-                  </TouchableOpacity>
-
                   {/* Mention */}
                   <TouchableOpacity
                     style={styles.actionColBtn}

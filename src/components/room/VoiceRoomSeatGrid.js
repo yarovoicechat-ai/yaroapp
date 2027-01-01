@@ -167,7 +167,17 @@ function VoiceRoomSeatGrid({
                         <AvatarWithFrame
                           user={seat.user}
                           size={48}
-                          frame={seat.user?.equippedFrameAsset || seat.user?.equippedFrame || seat.user?.effectiveIdentity?.avatarFrame || seat.user?.avatarFrame || null}
+                          frame={
+                            seat.user?.equippedFrameAsset ||
+                            seat.user?.equippedFrame ||
+                            seat.user?.effectiveIdentity?.avatarFrame ||
+                            seat.user?.avatarFrame ||
+                            seat.user?.frameAsset ||
+                            seat.user?.frame ||
+                            ((seat.user?.isCurrentUser || [user?.userId, user?.id, user?._id].filter(Boolean).map(String).some((myId) => [seat.user?.userId, seat.user?.id, seat.user?._id].filter(Boolean).map(String).includes(myId)))
+                              ? (user?.equippedFrameAsset || user?.equippedFrame || user?.effectiveIdentity?.avatarFrame || user?.avatarFrame)
+                              : null)
+                          }
                           showOnlineDot={false}
                         />
                       ) : seat?.isLocked ? (
@@ -358,7 +368,17 @@ function VoiceRoomSeatGrid({
                       >
                         <AvatarWithFrame
                           user={seat.user}
-                          frame={seat.user?.equippedFrameAsset || seat.user?.equippedFrame || seat.user?.effectiveIdentity?.avatarFrame || seat.user?.avatarFrame || seat.user?.frameAsset || seat.user?.frame || (seat.user?.isCurrentUser ? (user?.equippedFrameAsset || user?.equippedFrame || user?.effectiveIdentity?.avatarFrame || user?.avatarFrame) : null)}
+                          frame={
+                            seat.user?.equippedFrameAsset ||
+                            seat.user?.equippedFrame ||
+                            seat.user?.effectiveIdentity?.avatarFrame ||
+                            seat.user?.avatarFrame ||
+                            seat.user?.frameAsset ||
+                            seat.user?.frame ||
+                            ((seat.user?.isCurrentUser || [user?.userId, user?.id, user?._id].filter(Boolean).map(String).some((myId) => [seat.user?.userId, seat.user?.id, seat.user?._id].filter(Boolean).map(String).includes(myId)))
+                              ? (user?.equippedFrameAsset || user?.equippedFrame || user?.effectiveIdentity?.avatarFrame || user?.avatarFrame)
+                              : null)
+                          }
                           size={54}
                           showOnlineDot={false}
                         />
@@ -532,7 +552,17 @@ function VoiceRoomSeatGrid({
                         >
                           <AvatarWithFrame
                             user={seat.user}
-                            frame={seat.user?.equippedFrameAsset || seat.user?.equippedFrame || seat.user?.effectiveIdentity?.avatarFrame || seat.user?.avatarFrame || seat.user?.frameAsset || seat.user?.frame || (seat.user?.isCurrentUser ? (user?.equippedFrameAsset || user?.equippedFrame || user?.effectiveIdentity?.avatarFrame || user?.avatarFrame) : null)}
+                            frame={
+                              seat.user?.equippedFrameAsset ||
+                              seat.user?.equippedFrame ||
+                              seat.user?.effectiveIdentity?.avatarFrame ||
+                              seat.user?.avatarFrame ||
+                              seat.user?.frameAsset ||
+                              seat.user?.frame ||
+                              ((seat.user?.isCurrentUser || [user?.userId, user?.id, user?._id].filter(Boolean).map(String).some((myId) => [seat.user?.userId, seat.user?.id, seat.user?._id].filter(Boolean).map(String).includes(myId)))
+                                ? (user?.equippedFrameAsset || user?.equippedFrame || user?.effectiveIdentity?.avatarFrame || user?.avatarFrame)
+                                : null)
+                            }
                             size={avatarSize}
                             showOnlineDot={false}
                           />

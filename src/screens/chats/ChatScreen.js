@@ -31,6 +31,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation, useIsFocused } from '@react-navigation/native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiUtil } from '../../utils/apiUtil';
 import { AuthContext } from '../../context/AuthProvider';
 import { getSocket } from '../../sockets';
@@ -306,11 +307,20 @@ const Massage = ({ route }) => {
       receivedTransactions.forEach((transaction) => appendHistoryGift(transaction, 'received'));
 
       console.log('Fetched chat messages and conversation gift history:', messages.length, giftMessages.length);
+      let hiddenSet = new Set();
+      try {
+        const rawHidden = await AsyncStorage.getItem(`hidden_chat_msgs:${conversationId || 'global'}`);
+        const parsedHidden = rawHidden ? JSON.parse(rawHidden) : [];
+        if (Array.isArray(parsedHidden)) {
+          hiddenSet = new Set(parsedHidden.map(String));
+        }
+      } catch (_) {}
       setMessages((previous) => {
         const merged = new Map();
         [...messages, ...giftMessages, ...previous].forEach((message) => {
           const key = getMessageKey(message);
-          if (key) merged.set(key, message);
+          const mId = String(message?._id || message?.id || '');
+          if (key && !hiddenSet.has(mId)) merged.set(key, message);
         });
         return [...merged.values()].sort((a, b) => {
           const aTime = new Date(a.createdAt || a.sentAt || a.timestamp || a.updatedAt || 0).getTime();
@@ -493,6 +503,24 @@ const Massage = ({ route }) => {
   const handleStartReply = (msg) => {
     setSelectedMessageAction(null);
     setReplyingToMessage(msg);
+  };
+
+  const handleDeleteMessageForMe = async (msg) => {
+    const target = msg || selectedMessageAction;
+    setSelectedMessageAction(null);
+    const msgId = String(target?._id || target?.id || '');
+    if (!msgId) return;
+
+    setMessages((prev) => prev.filter((m) => String(m._id || m.id) !== msgId));
+    try {
+      const storageKey = `hidden_chat_msgs:${conversationId || 'global'}`;
+      const raw = await AsyncStorage.getItem(storageKey);
+      const list = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(list) && !list.includes(msgId)) {
+        list.push(msgId);
+        await AsyncStorage.setItem(storageKey, JSON.stringify(list.slice(-500)));
+      }
+    } catch (_) {}
   };
 
   const handleDeleteMessage = async (msg) => {
@@ -1372,7 +1400,20 @@ const Massage = ({ route }) => {
                 </TouchableOpacity>
               )}
 
-              {/* 3. Delete Message (Sender or Admin/Owner) */}
+              {/* 3. Delete for Me (Available for any individual message) */}
+              {selectedMessageAction ? (
+                <TouchableOpacity
+                  style={[styles.actionModalItem, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#F1F5F9' }]}
+                  onPress={() => handleDeleteMessageForMe(selectedMessageAction)}
+                >
+                  <View style={[styles.actionModalIconBox, { backgroundColor: '#FEF3C7' }]}>
+                    <Icon name="eye-off-outline" size={20} color="#D97706" />
+                  </View>
+                  <Text style={[styles.actionModalItemText, { color: '#B45309' }]}>Delete for Me</Text>
+                </TouchableOpacity>
+              ) : null}
+
+              {/* 4. Delete for Everyone (Sender or Admin/Owner) */}
               {(() => {
                 if (!selectedMessageAction) return null;
                 const sId = String(selectedMessageAction.sender?._id || selectedMessageAction.sender?.id || selectedMessageAction.sender || '');
@@ -1388,7 +1429,7 @@ const Massage = ({ route }) => {
                     <View style={[styles.actionModalIconBox, { backgroundColor: '#FEE2E2' }]}>
                       <Icon name="delete-outline" size={20} color="#EF4444" />
                     </View>
-                    <Text style={[styles.actionModalItemText, { color: '#EF4444' }]}>Delete Message</Text>
+                    <Text style={[styles.actionModalItemText, { color: '#EF4444' }]}>Delete for Everyone</Text>
                   </TouchableOpacity>
                 );
               })()}

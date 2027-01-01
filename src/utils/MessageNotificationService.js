@@ -6,16 +6,32 @@ import notifee, {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiUtil } from './apiUtil';
 
-const CHANNEL_ID = 'chat_messages_v2';
+const CHANNEL_ID = 'chat_messages_v3';
+const MESSAGE_SOUND_PREF_KEY = 'pref_message_ring_enabled';
 const notificationId = conversationId => `chat-${conversationId || 'unknown'}`;
 const historyKey = conversationId => `notificationHistory:${conversationId || 'unknown'}`;
 
-const ensureChannel = () => notifee.createChannel({
-  id: CHANNEL_ID,
-  name: 'Chat messages',
-  importance: AndroidImportance.HIGH,
-  vibration: true,
-});
+const isMessageSoundEnabled = async () => {
+  try {
+    const val = await AsyncStorage.getItem(MESSAGE_SOUND_PREF_KEY);
+    return val !== 'false';
+  } catch (_) {
+    return true;
+  }
+};
+
+const ensureChannel = async () => {
+  const soundEnabled = await isMessageSoundEnabled();
+  const id = soundEnabled ? CHANNEL_ID : 'chat_messages_silent_v1';
+  await notifee.createChannel({
+    id,
+    name: soundEnabled ? 'Chat messages' : 'Chat messages (Muted)',
+    importance: AndroidImportance.HIGH,
+    vibration: true,
+    sound: soundEnabled ? 'default' : undefined,
+  });
+  return id;
+};
 
 export const showMessageNotification = async rawData => {
   const data = Object.fromEntries(
@@ -37,6 +53,7 @@ export const showMessageNotification = async rawData => {
     android: {
       channelId: await ensureChannel(),
       importance: AndroidImportance.HIGH,
+      sound: (await isMessageSoundEnabled()) ? 'default' : undefined,
       autoCancel: true,
       groupId: `conversation-${data.conversationId}`,
       pressAction: { id: 'open-message', launchActivity: 'default' },

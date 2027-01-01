@@ -13,8 +13,8 @@ import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityI
 import { useNavigation } from '@react-navigation/native';
 import { usePublishedEvents } from './EventBannerSlider';
 
-const CARD_WIDTH = 90;
-const CARD_HEIGHT = 68;
+const CARD_WIDTH = 68;
+const CARD_HEIGHT = 50;
 
 export default function FloatingEventBannerWidget({
   roomId,
@@ -186,7 +186,7 @@ export default function FloatingEventBannerWidget({
                 onPress={() => handleSlidePress(item)}
               >
                 <LinearGradient colors={['#DC2626', '#EA580C', '#F59E0B']} style={styles.sideEventGradient}>
-                  <MaterialCommunityIcons name="trophy-award" size={19} color="#FEF08A" />
+                  <MaterialCommunityIcons name="trophy-award" size={14} color="#FEF08A" />
                   <Text style={styles.sideEventTitle}>Event</Text>
                   <Text style={styles.sideEventSub} numberOfLines={1}>Volunteer</Text>
                 </LinearGradient>
@@ -202,7 +202,7 @@ export default function FloatingEventBannerWidget({
                 onPress={() => handleSlidePress(item)}
               >
                 <LinearGradient colors={item.colors} style={styles.sideEventGradient}>
-                  <Text style={{ fontSize: 17 }}>{item.icon}</Text>
+                  <Text style={{ fontSize: 13 }}>{item.icon}</Text>
                   <Text style={styles.sideEventTitle}>{item.title}</Text>
                   <Text style={styles.sideEventSub} numberOfLines={1}>{item.sub}</Text>
                 </LinearGradient>
@@ -218,7 +218,7 @@ export default function FloatingEventBannerWidget({
                 onPress={() => handleSlidePress(item)}
               >
                 <LinearGradient colors={['#0F766E', '#2563EB']} style={styles.sideEventGradient}>
-                  <MaterialCommunityIcons name="hand-heart" size={19} color="#CCFBF1" />
+                  <MaterialCommunityIcons name="hand-heart" size={14} color="#CCFBF1" />
                   <Text style={styles.sideEventTitle}>Room</Text>
                   <Text style={styles.sideEventSub} numberOfLines={1}>Support</Text>
                 </LinearGradient>
@@ -313,6 +313,7 @@ const styles = StyleSheet.create({
     width: CARD_WIDTH,
     height: CARD_HEIGHT,
     borderRadius: 10,
+    marginTop: 8,
     overflow: 'hidden',
     borderWidth: 1.2,
     borderColor: '#EC4899',
@@ -326,8 +327,8 @@ const styles = StyleSheet.create({
   sideEventGradient: {
     width: '100%',
     height: '100%',
-    paddingVertical: 6,
-    paddingBottom: 10,
+    paddingVertical: 3,
+    paddingBottom: 7,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -337,11 +338,11 @@ const styles = StyleSheet.create({
   },
   imageTitleOverlay: {
     position: 'absolute',
-    left: 4,
-    right: 4,
-    bottom: 9,
+    left: 2,
+    right: 2,
+    bottom: 6,
     color: '#FFFFFF',
-    fontSize: 9.5,
+    fontSize: 8,
     fontWeight: '800',
     textAlign: 'center',
     textShadowColor: 'rgba(0,0,0,0.85)',
@@ -350,15 +351,15 @@ const styles = StyleSheet.create({
   },
   sideEventTitle: {
     color: '#FFF',
-    fontSize: 11.5,
+    fontSize: 9.5,
     fontWeight: '700',
-    marginTop: 1,
+    marginTop: 0,
   },
   sideEventSub: {
     color: '#E0E7FF',
-    fontSize: 9.5,
+    fontSize: 8,
     fontWeight: '600',
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
   },
   dotsBar: {
     position: 'absolute',

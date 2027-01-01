@@ -91,11 +91,11 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
 
   useEffect(() => {
     if (!animationId || mediaReady) return undefined;
-    // A failed download must release the queue, while slow downloads retain
-    // their full visible playback duration after the media becomes ready.
-    const loadingTimeout = setTimeout(() => onCompleteRef.current?.(animationId), 12000);
+    // Release the queue promptly if a gift asset fails or stalls so UI never freezes.
+    const timeoutMs = isSvga ? 6000 : 4000;
+    const loadingTimeout = setTimeout(() => onCompleteRef.current?.(animationId), timeoutMs);
     return () => clearTimeout(loadingTimeout);
-  }, [animationId, mediaKey, mediaReady]);
+  }, [animationId, mediaKey, mediaReady, isSvga]);
 
   useEffect(() => {
     if (!animation || !animationId) return undefined;

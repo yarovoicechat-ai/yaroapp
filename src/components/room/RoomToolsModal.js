@@ -115,7 +115,8 @@ export default function RoomToolsModal({
               <Text style={styles.toolLabel}>Mute</Text>
             </TouchableOpacity>
 
-            {/* Room music - Accessible to everyone */}
+            {/* Room music - Restricted to Room Owner & Admin */}
+            {Boolean(isHost || isGlobalRoomManager) && (
             <TouchableOpacity
               style={styles.toolCol}
               onPress={() => {
@@ -131,6 +132,7 @@ export default function RoomToolsModal({
               </View>
               <Text style={styles.toolLabel}>Music 🎵</Text>
             </TouchableOpacity>
+            )}
 
             {/* Broadcast */}
             <TouchableOpacity

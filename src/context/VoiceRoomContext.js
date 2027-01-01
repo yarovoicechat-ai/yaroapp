@@ -1039,13 +1039,22 @@ export const VoiceRoomProvider = ({ children }) => {
     }
   };
 
-  // Music Mixing Controls
+  // Music Mixing Controls — restricted strictly to Room Owner / Room Admin / Global Room Manager
   const canControlRoomMusic = () => {
-    return Boolean(activeRoomIdRef.current);
+    if (!activeRoomIdRef.current) return false;
+    const actorIds = [currentUserRef.current?.userId, currentUserRef.current?._id, currentUserRef.current?.id]
+      .filter(Boolean)
+      .map(String);
+    const scoped = roomOfficialPowersRef.current || roomModerationRef.current?.officialPowers || currentUserRef.current?.officialPowers || {};
+    const isAdmin = admins.some((id) => actorIds.includes(String(id)));
+    return Boolean(isOwner || isAdmin || isGlobalRoomManager || scoped?.isFullPower || scoped?.isGlobalRoomManager);
   };
 
   const startMusicMixing = (audioUri, trackName, fallbackUri = null, startPosition = 0, intent = 'playing') => {
-    if (!canControlRoomMusic()) return;
+    if (!canControlRoomMusic()) {
+      AlertService.show('Admin Only', 'Only the room owner or room admin can play or control music.', 'warning');
+      return;
+    }
     if (!audioUri) {
       AlertService.show('Music unavailable', 'Please select a valid audio file.', 'warning');
       return;
@@ -3279,19 +3288,7 @@ export const VoiceRoomProvider = ({ children }) => {
       return;
     }
 
-    const isCurrentlyMuted = locallyMutedUsers.some((id) => String(id) === targetId);
-    const nextMuted = !isCurrentlyMuted;
-    setLocallyMutedUsers((prev) => nextMuted
-      ? [...prev.filter((id) => String(id) !== targetId), targetId]
-      : prev.filter((id) => String(id) !== targetId)
-    );
-    const targetSeat = seats.find((seat) => String(seat.user?.userId || seat.user?.id || seat.user?._id || '') === targetId);
-    const rawUid = targetSeat?.user?.agoraUid || targetSeat?.user?.numericUserId || targetId.replace(/\D/g, '').slice(-8);
-    const remoteUid = Number(rawUid) || 1000;
-    try {
-      agoraEngineRef.current?.muteRemoteAudioStream(remoteUid, nextMuted);
-    } catch (_) {}
-    AlertService.show('Room Audio', `${targetName || 'User'} is ${nextMuted ? 'muted' : 'audible'} for you.`, 'info');
+    AlertService.show('Permission Denied', 'Only the room owner or room admin can mute or unmute other users.', 'warning');
   };
 
   // Remove from seat to audience (stays in room, can take seat again)
@@ -3510,9 +3507,18 @@ export const VoiceRoomProvider = ({ children }) => {
               }
             }}
             onEnd={() => {
+              if (musicIntentRef.current !== 'playing') {
+                setIsMusicPlaying(false);
+                setIsMusicLoading(false);
+                return;
+              }
               setIsMusicPlaying(false);
               setIsMusicLoading(false);
-              setYaroMusicUri(null);
+              if (onSongEndedCallbackRef.current) {
+                onSongEndedCallbackRef.current();
+              } else {
+                setYaroMusicUri(null);
+              }
             }}
             onError={(e) => {
               console.warn('[YARO_RTC Music ExoPlayer]', e?.error || e);

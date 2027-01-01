@@ -324,19 +324,6 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
             </View>
           ) : null}
         </Animated.View>
-        <Animated.View
-          style={[
-            styles.burst,
-            {
-              left: target.x - 30,
-              top: target.y - 30,
-              opacity: burstOpacity,
-              transform: [{ scale: burstScale }],
-            },
-          ]}
-        >
-          <MaterialCommunityIcons name="star-four-points" size={40} color="#FDE68A" />
-        </Animated.View>
         {extraTargets.map((et) => (
           <React.Fragment key={et.key}>
             <Animated.View
@@ -378,19 +365,6 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
                   <Text style={styles.flightQuantityText}>x{quantity}</Text>
                 </View>
               ) : null}
-            </Animated.View>
-            <Animated.View
-              style={[
-                styles.burst,
-                {
-                  left: et.x - 30,
-                  top: et.y - 30,
-                  opacity: burstOpacity,
-                  transform: [{ scale: burstScale }],
-                },
-              ]}
-            >
-              <MaterialCommunityIcons name="star-four-points" size={40} color="#FDE68A" />
             </Animated.View>
           </React.Fragment>
         ))}
@@ -457,20 +431,6 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
           <Text style={styles.flightEmoji}>{giftVisual.giftIcon || '🎁'}</Text>
         )}
       </Animated.View>
-      <Animated.View
-        style={[
-          styles.burst,
-          styles.avatarArrivalRing,
-          {
-            left: target.x - 32,
-            top: target.y - 32,
-            opacity: burstOpacity,
-            transform: [{ scale: burstScale }],
-          },
-        ]}
-      >
-        <MaterialCommunityIcons name="star-four-points" size={38} color="#FEF08A" />
-      </Animated.View>
       {extraTargets.map((et) => (
         <React.Fragment key={`post_${et.key}`}>
           <Animated.View
@@ -506,20 +466,6 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
             ) : (
               <Text style={styles.flightEmoji}>{giftVisual.giftIcon || '🎁'}</Text>
             )}
-          </Animated.View>
-          <Animated.View
-            style={[
-              styles.burst,
-              styles.avatarArrivalRing,
-              {
-                left: et.x - 32,
-                top: et.y - 32,
-                opacity: burstOpacity,
-                transform: [{ scale: burstScale }],
-              },
-            ]}
-          >
-            <MaterialCommunityIcons name="star-four-points" size={38} color="#FEF08A" />
           </Animated.View>
         </React.Fragment>
       ))}

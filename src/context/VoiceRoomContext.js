@@ -5,6 +5,7 @@ import { evaluateRoomInactivity } from '../utils/roomInactivity';
 import { AUTH_SESSION_EXPIRED_EVENT } from '../utils/authSession';
 import React, { createContext, useContext, useState, useRef, useEffect, useMemo } from 'react';
 import { AppState, DeviceEventEmitter, InteractionManager, NativeModules } from 'react-native';
+import Video from 'react-native-video';
 import { navigationRef, navigate, navigateToVoiceRoom } from '../utils/navigationRef';
 import { AlertService } from '../utils/AlertService';
 import { getSocket, initSocket } from '../sockets';
@@ -35,27 +36,6 @@ const normalizeRoomId = (id) => {
 
 // Persists each user's explicit mic mute preference per room across background/exit/re-entry
 const explicitMicMuteByRoom = new Map();
-
-// Lightweight react-native-sound player for YARO_RTC rooms (where Agora startAudioMixing is null)
-let SoundModule = null;
-try {
-  // eslint-disable-next-line global-require
-  SoundModule = require('react-native-sound');
-  SoundModule?.setCategory?.('PlayAndRecord', true);
-} catch (_) {}
-let activeLocalMusicSound = null;
-const releaseLocalMusicSound = () => {
-  if (activeLocalMusicSound) {
-    try {
-      activeLocalMusicSound.stop(() => {
-        try { activeLocalMusicSound?.release?.(); } catch (_) {}
-      });
-    } catch (_) {
-      try { activeLocalMusicSound.release(); } catch (__) {}
-    }
-    activeLocalMusicSound = null;
-  }
-};
 
 export const isSameRoom = (a, b) => {
   if (!a || !b) return false;
@@ -220,6 +200,9 @@ export const VoiceRoomProvider = ({ children }) => {
   const [isMusicPlaying, setIsMusicPlaying] = useState(false);
   const [currentTrack, setCurrentTrack] = useState(null);
   const [isMusicLoading, setIsMusicLoading] = useState(false);
+  const [yaroMusicUri, setYaroMusicUri] = useState(null);
+  const [yaroMusicFallbackUri, setYaroMusicFallbackUri] = useState(null);
+  const yaroMusicRef = useRef(null);
   const [musicEnhancementStatus, setMusicEnhancementStatus] = useState(null);
   const musicIntentRef = useRef("stopped");
   const [musicVolume, setMusicVolumeState] = useState(500);
@@ -1067,68 +1050,19 @@ export const VoiceRoomProvider = ({ children }) => {
       AlertService.show('Music unavailable', 'Please select a valid audio file.', 'warning');
       return;
     }
-    // YARO_RTC fallback: play audio via react-native-sound when Agora engine is inactive
+    // YARO_RTC: play audio via Android ExoPlayer (react-native-video) when Agora engine is inactive
     if (!agoraEngineRef.current) {
-      if (!SoundModule) {
-        AlertService.show('Music unavailable', 'Audio player module is not available in this build.', 'warning');
-        return;
-      }
-      releaseLocalMusicSound();
-      const requestId = ++musicSwitchRequestRef.current;
+      const tryUri = String(audioUri).trim();
+      clearTimeout(musicSwitchTimerRef.current);
+      clearTimeout(musicLoadTimeoutRef.current);
       musicIntentRef.current = intent;
-      setIsMusicLoading(true);
-      setIsMusicPlaying(false);
+      musicSelectionRef.current = { audioUri: tryUri, trackName, fallbackUri, startPosition };
       setCurrentTrack(trackName || 'Audio Track');
       setMusicEnhancementStatus(null);
-      const tryUri = String(audioUri).trim();
-      const basePath = /^(?:https?:\/\/|file:\/\/|content:\/\/|\/)/i.test(tryUri) ? null : (SoundModule.MAIN_BUNDLE || '');
-      let loadSettled = false;
-      const loadTimeout = setTimeout(() => {
-        if (loadSettled || requestId !== musicSwitchRequestRef.current) return;
-        loadSettled = true;
-        try { sound.release(); } catch (_) {}
-        setIsMusicLoading(false);
-        setIsMusicPlaying(false);
-        AlertService.show('Music unavailable', 'Song load timed out. Please try another track.', 'warning');
-      }, 10000);
-
-      const sound = new SoundModule(tryUri, basePath, (err) => {
-        if (loadSettled) return;
-        loadSettled = true;
-        clearTimeout(loadTimeout);
-        if (requestId !== musicSwitchRequestRef.current || musicIntentRef.current === 'stopped') {
-          try { sound.release(); } catch (_) {}
-          return;
-        }
-        if (err) {
-          if (fallbackUri && fallbackUri !== tryUri) {
-            startMusicMixing(fallbackUri, trackName, null, startPosition, intent);
-            return;
-          }
-          setIsMusicLoading(false);
-          setIsMusicPlaying(false);
-          AlertService.show('Music unavailable', 'Could not load this audio track. Please try another song.', 'warning');
-          return;
-        }
-        activeLocalMusicSound = sound;
-        const vol = Math.max(0, Math.min(1, (Number(musicVolumeRef.current) || 80) / 100));
-        try { sound.setVolume(vol); } catch (_) {}
-        if (startPosition > 0) {
-          try { sound.setCurrentTime(startPosition / 1000); } catch (_) {}
-        }
-        setIsMusicLoading(false);
-        if (intent === 'paused') {
-          setIsMusicPlaying(false);
-          return;
-        }
-        setIsMusicPlaying(true);
-        sound.play(() => {
-          if (activeLocalMusicSound === sound) {
-            setIsMusicPlaying(false);
-            releaseLocalMusicSound();
-          }
-        });
-      });
+      setIsMusicLoading(true);
+      setIsMusicPlaying(intent !== 'paused');
+      setYaroMusicFallbackUri(fallbackUri ? String(fallbackUri).trim() : null);
+      setYaroMusicUri(tryUri);
       return;
     }
     const engine = agoraEngineRef.current;
@@ -1274,8 +1208,6 @@ export const VoiceRoomProvider = ({ children }) => {
       } catch (err) {
         console.warn('pauseAudioMixing notice:', err?.message || err);
       }
-    } else if (activeLocalMusicSound) {
-      try { activeLocalMusicSound.pause(); } catch (_) {}
     }
   };
 
@@ -1315,16 +1247,8 @@ export const VoiceRoomProvider = ({ children }) => {
         if (selection) startMusicMixing(selection.audioUri, selection.trackName, selection.fallbackUri);
         else stopMusicMixing();
       }
-    } else if (activeLocalMusicSound) {
-      try {
-        setIsMusicPlaying(true);
-        activeLocalMusicSound.play(() => {
-          setIsMusicPlaying(false);
-          releaseLocalMusicSound();
-        });
-      } catch (_) {
-        stopMusicMixing();
-      }
+    } else if (yaroMusicUri) {
+      setIsMusicPlaying(true);
     } else {
       stopMusicMixing();
     }
@@ -1350,7 +1274,8 @@ export const VoiceRoomProvider = ({ children }) => {
       clearTimeout(musicSwitchTimerRef.current);
       musicSwitchTimerRef.current = null;
     }
-    releaseLocalMusicSound();
+    setYaroMusicUri(null);
+    setYaroMusicFallbackUri(null);
     if (agoraEngineRef.current) {
       try {
         agoraEngineRef.current.stopAudioMixing();
@@ -1366,9 +1291,6 @@ export const VoiceRoomProvider = ({ children }) => {
     const safeVol = Math.max(0, Math.min(500, Math.round(vol)));
     musicVolumeRef.current = safeVol;
     setMusicVolumeState(safeVol);
-    if (!agoraEngineRef.current && activeLocalMusicSound) {
-      try { activeLocalMusicSound.setVolume(Math.max(0, Math.min(1, safeVol / 100))); } catch (_) {}
-    }
     if (agoraEngineRef.current) {
       if (volumeThrottleTimerRef.current) clearTimeout(volumeThrottleTimerRef.current);
       volumeThrottleTimerRef.current = setTimeout(() => {
@@ -3570,6 +3492,43 @@ export const VoiceRoomProvider = ({ children }) => {
     <VoiceRoomContext.Provider value={contextValue}>
       <VoiceRoomSpeakingContext.Provider value={speakingSeatIndices}>
         {children}
+        {yaroMusicUri ? (
+          <Video
+            ref={yaroMusicRef}
+            source={{ uri: yaroMusicUri }}
+            paused={!isMusicPlaying}
+            volume={Math.max(0, Math.min(1, (Number(musicVolume) || 80) / 100))}
+            playInBackground
+            ignoreSilentSwitch="ignore"
+            mixWithOthers="mix"
+            audioOnly
+            style={{ width: 0, height: 0, position: 'absolute' }}
+            onLoad={() => {
+              setIsMusicLoading(false);
+              if (musicIntentRef.current !== 'paused') {
+                setIsMusicPlaying(true);
+              }
+            }}
+            onEnd={() => {
+              setIsMusicPlaying(false);
+              setIsMusicLoading(false);
+              setYaroMusicUri(null);
+            }}
+            onError={(e) => {
+              console.warn('[YARO_RTC Music ExoPlayer]', e?.error || e);
+              if (yaroMusicFallbackUri && yaroMusicFallbackUri !== yaroMusicUri) {
+                const fb = yaroMusicFallbackUri;
+                setYaroMusicFallbackUri(null);
+                setYaroMusicUri(fb);
+                return;
+              }
+              setIsMusicLoading(false);
+              setIsMusicPlaying(false);
+              setYaroMusicUri(null);
+              AlertService.show('Music unavailable', 'Could not play this audio track. Please try another song.', 'warning');
+            }}
+          />
+        ) : null}
       </VoiceRoomSpeakingContext.Provider>
     </VoiceRoomContext.Provider>
   );

@@ -416,7 +416,7 @@ export const VoiceRoomProvider = ({ children }) => {
   }, [isOwner, seatCount]);
 
   const scheduleAgoraAuthorizationRefresh = (delayMs = 350) => {
-    if (!activeRoomIdRef.current || !agoraEngineRef.current) return;
+    if (!activeRoomIdRef.current || (!agoraEngineRef.current && !astitvaRoomSessionRef.current)) return;
     if (agoraAuthRefreshTimerRef.current) clearTimeout(agoraAuthRefreshTimerRef.current);
     agoraAuthRefreshTimerRef.current = setTimeout(() => {
       agoraAuthRefreshTimerRef.current = null;
@@ -530,6 +530,9 @@ export const VoiceRoomProvider = ({ children }) => {
       }
     }
     if (astitvaRoomSessionRef.current) {
+      if (plan.canPublishMic && !agoraPublisherAuthorizedRef.current) {
+        scheduleAgoraAuthorizationRefresh(80);
+      }
       Promise.resolve(astitvaRoomSessionRef.current.setMuted(!plan.canPublishMic)).catch(() => {});
     }
   };
@@ -542,12 +545,68 @@ export const VoiceRoomProvider = ({ children }) => {
       return;
     }
     const engine = agoraEngineRef.current;
+    const astitvaSession = astitvaRoomSessionRef.current;
     const credentials = agoraCredentialsRef.current;
     const isCurrentSession = () => (
       roomSessionRef.current === roomSessionId && activeRoomIdRef.current === roomId &&
-      agoraEngineRef.current === engine
+      (agoraEngineRef.current === engine || astitvaRoomSessionRef.current === astitvaSession)
     );
-    if (!engine || !credentials || !isCurrentSession()) return;
+    if ((!engine && !astitvaSession) || !credentials || !isCurrentSession()) return;
+
+    // YARO_RTC (Astitva) participant role upgrade: subscriber -> publisher when user takes a seat
+    if (!engine && astitvaSession && credentials.provider === 'astitva') {
+      agoraAuthRefreshInFlightRef.current = true;
+      try {
+        const refreshed = await fetchRoomAgoraToken(roomId);
+        if (!isCurrentSession()) return;
+        const plan = resolveRoomRtcExecutionPlan(refreshed);
+        const wasPublisher = agoraPublisherAuthorizedRef.current;
+        agoraPublisherAuthorizedRef.current = Boolean(plan.isPublisher);
+        if (plan.provider === 'astitva' && plan.isPublisher && !wasPublisher) {
+          const desired = desiredLocalAudioRef.current;
+          await teardownAstitvaRoom();
+          if (!isCurrentSession()) return;
+          const astitvaCreds = plan.credentials;
+          agoraCredentialsRef.current = {
+            provider: 'astitva',
+            appId: astitvaCreds.appId,
+            channelName: astitvaCreds.channelName,
+            uid: astitvaCreds.uid,
+            token: astitvaCreds.token,
+            roomId,
+            roomSessionId,
+          };
+          const upgradedSession = await AstitvaRtcService.createAndJoinSession(astitvaCreds, {
+            defaultAudioRoute: speakerphoneEnabledRef.current ? 'speaker' : 'earpiece',
+            publishAudio: Boolean(desired.isOnSeat && !desired.isMuted),
+            onConnectionStateChanged: ({ state, reason }) => {
+              if (!isCurrentSession()) return;
+              if (state === 'connected') {
+                setAgoraStatus('connected');
+                setAgoraErrorMessage(null);
+              } else if (state === 'reconnecting') {
+                setAgoraStatus('connecting');
+              } else if (state === 'disconnected') {
+                setAgoraStatus('error');
+                setAgoraErrorMessage(reason || 'Voice connection lost');
+              }
+            },
+          });
+          if (!isCurrentSession()) {
+            await upgradedSession.teardown?.().catch(() => {});
+            return;
+          }
+          astitvaRoomSessionRef.current = upgradedSession;
+          setAgoraStatus('connected');
+          setAgoraErrorMessage(null);
+        }
+      } catch (astitvaRefreshErr) {
+        console.warn('YARO_RTC participant publisher upgrade notice:', astitvaRefreshErr?.message || astitvaRefreshErr);
+      } finally {
+        agoraAuthRefreshInFlightRef.current = false;
+      }
+      return;
+    }
 
     agoraAuthRefreshInFlightRef.current = true;
     try {

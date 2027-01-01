@@ -261,8 +261,8 @@ export default function GiftPanel({
   }, []);
 
   const giftItemLayout = useCallback((_, index) => ({
-    length: 121,
-    offset: 121 * Math.floor(index / 4),
+    length: 118,
+    offset: 118 * Math.floor(index / 4),
     index,
   }), []);
 
@@ -295,8 +295,9 @@ export default function GiftPanel({
       useNativeDriver: true,
     }).start();
 
-    // Continuous tap sends consecutively without UI freezing
+    // Fire send and immediately close GiftPanel so room, animation & Combo button are visible (matches reference video)
     handleInitiateSend();
+    handleImmediateClose();
   };
 
   if (!mounted) return null;
@@ -334,12 +335,15 @@ export default function GiftPanel({
             },
           ]}
         >
-          {/* 1. Drag Handle */}
+          {/* 1. Drag Handle & Simple "Gifts" Header matching reference video */}
           <View {...panResponder.panHandlers} style={styles.handleContainer}>
             <View style={styles.sheetHandle} />
           </View>
+          <View style={styles.sheetHeaderRow}>
+            <Text style={styles.sheetHeaderTitle}>Gifts</Text>
+          </View>
 
-          {/* 2. Top Row: Receiver Selector (Avatars with seat badges & All button) */}
+          {/* 2. Top Row: Receiver Selector (Avatars + All pill on right) */}
           <ReceiverSelector
             room={room}
             seats={seats}
@@ -354,19 +358,11 @@ export default function GiftPanel({
           {selectedReceivers.length === 0 && (
             <View style={styles.recipientPromptBox}>
               <MaterialCommunityIcons name="account-alert-outline" size={14} color="#FACC15" />
-              <Text style={styles.recipientPromptText}>Select a user to send a gift</Text>
+              <Text style={styles.recipientPromptText}>Please select a user to send the gift to</Text>
             </View>
           )}
 
-          {/* 3. Gold Level Progress Bar */}
-          <GiftLevelBar
-            level={userWealthLevel}
-            currentExp={userCurrentExp}
-            targetExp={userTargetExp}
-            onPress={() => setHistoryModalVisible(true)}
-          />
-
-          {/* 4. Category Tabs: Gifts | Lucky | Event | Surprise | Custom | VIP | Special */}
+          {/* 3. Category Tabs: Gifts | Hot | Luxurious | Country | Custom */}
           <GiftCategoryTabs
             categories={categories}
             activeCategory={activeCategory}
@@ -483,7 +479,7 @@ export default function GiftPanel({
               </TouchableOpacity>
             </View>
 
-            {/* RIGHT: SEND Button (Continuous Tap-Tap Supported) */}
+            {/* RIGHT: Simple Purple Send Pill matching reference video */}
             <Animated.View style={{ transform: [{ scale: sendBtnScale }] }}>
               <TouchableOpacity
                 style={[
@@ -494,26 +490,14 @@ export default function GiftPanel({
                 disabled={!selectedGift || !isAffordable}
                 activeOpacity={0.85}
               >
-                <LinearGradient
-                  colors={
-                    isAffordable
-                      ? (comboCount > 1 ? ['#FF007A', '#F59E0B'] : ['#EC4899', '#A855F7', '#38BDF8'])
-                      : ['#332154', '#1E1438']
-                  }
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.sendButtonGradient}
+                <Text
+                  style={[
+                    styles.sendButtonText,
+                    !isAffordable && { color: '#FFFFFF', opacity: 0.7 },
+                  ]}
                 >
-                  <Text
-                    style={[
-                      styles.sendButtonText,
-                      !isAffordable && { color: '#94A3B8' },
-                      comboCount > 1 && { color: '#FFFFFF', fontWeight: '900' },
-                    ]}
-                  >
-                    {!selectedGift ? 'SELECT GIFT' : comboCount > 1 ? `x${comboCount} SEND` : 'SEND'}
-                  </Text>
-                </LinearGradient>
+                  Send
+                </Text>
               </TouchableOpacity>
             </Animated.View>
           </View>
@@ -557,29 +541,37 @@ const styles = StyleSheet.create({
   },
   sheetContainer: {
     width: '100%',
-    backgroundColor: '#0E0824',
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
+    backgroundColor: '#F3ECF9',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     maxHeight: SHEET_HEIGHT,
-    minHeight: 520,
-    borderWidth: 1.2,
-    borderColor: 'rgba(168, 85, 247, 0.28)',
-    shadowColor: '#8B5CF6',
-    shadowOffset: { width: 0, height: -8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 18,
+    minHeight: 460,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
     elevation: 12,
   },
   handleContainer: {
     width: '100%',
-    paddingVertical: 8,
+    paddingTop: 8,
+    paddingBottom: 2,
     alignItems: 'center',
   },
   sheetHandle: {
-    width: 44,
-    height: 4.5,
-    borderRadius: 3,
-    backgroundColor: 'rgba(168, 85, 247, 0.5)',
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#D1C4E9',
+  },
+  sheetHeaderRow: {
+    paddingHorizontal: 16,
+    paddingBottom: 4,
+  },
+  sheetHeaderTitle: {
+    color: '#111827',
+    fontSize: 16,
+    fontWeight: '800',
   },
   recipientPromptBox: {
     flexDirection: 'row',
@@ -694,43 +686,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 14,
-    paddingTop: 8,
-    paddingBottom: 4,
+    paddingTop: 10,
+    paddingBottom: 8,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(168, 85, 247, 0.18)',
-    backgroundColor: 'rgba(12, 6, 30, 0.98)',
+    borderTopColor: 'rgba(124, 58, 237, 0.1)',
+    backgroundColor: '#FFFFFF',
   },
   balancePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(28, 14, 62, 0.85)',
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(234, 179, 8, 0.35)',
+    backgroundColor: 'transparent',
+    paddingHorizontal: 6,
+    paddingVertical: 4,
     gap: 4,
   },
   diamondEmoji: {
     fontSize: 12,
   },
   balanceNum: {
-    color: '#FDE047',
-    fontSize: 12,
-    fontWeight: '900',
+    color: '#111827',
+    fontSize: 14,
+    fontWeight: '800',
   },
   quantityStepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(28, 14, 62, 0.85)',
+    backgroundColor: '#F3F4F6',
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(168, 85, 247, 0.3)',
+    borderColor: '#E5E7EB',
     overflow: 'hidden',
   },
   stepperBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 7,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -738,29 +727,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 8,
-    paddingVertical: 7,
+    paddingVertical: 6,
     gap: 3,
-    backgroundColor: 'rgba(18, 9, 42, 0.7)',
+    backgroundColor: '#FFFFFF',
   },
   stepperPillText: {
-    color: '#F8FAFC',
-    fontSize: 12,
-    fontWeight: '800',
-    minWidth: 16,
+    color: '#111827',
+    fontSize: 13,
+    fontWeight: '700',
+    minWidth: 18,
     textAlign: 'center',
   },
   sendButton: {
     borderRadius: 20,
-    overflow: 'hidden',
-    shadowColor: '#EC4899',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.6,
-    shadowRadius: 8,
-    elevation: 6,
+    backgroundColor: '#8B5CF6',
+    paddingHorizontal: 24,
+    paddingVertical: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 82,
   },
   sendButtonDisabled: {
-    shadowOpacity: 0,
-    elevation: 0,
+    backgroundColor: '#C4B5FD',
   },
   sendButtonGradient: {
     paddingHorizontal: 22,
@@ -771,8 +759,7 @@ const styles = StyleSheet.create({
   },
   sendButtonText: {
     color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '900',
-    letterSpacing: 0.5,
+    fontSize: 13.5,
+    fontWeight: '800',
   },
 });

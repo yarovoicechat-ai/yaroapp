@@ -6,7 +6,6 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
 
 export default function GiftCategoryTabs({
   categories = [],
@@ -30,32 +29,12 @@ export default function GiftCategoryTabs({
               key={cat.id || cat._id || cat.slug || cat.name}
               style={styles.tabButton}
               onPress={() => onSelectCategory(cat.name)}
-              activeOpacity={0.8}
+              activeOpacity={0.75}
             >
-              {isActive ? (
-                <LinearGradient
-                  colors={['rgba(236, 72, 153, 0.25)', 'rgba(168, 85, 247, 0.3)']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.activeCapsule}
-                >
-                  <Text style={styles.tabTextActive}>
-                    {String(cat.slug || cat.name).toLowerCase() === 'popular' ? 'Popular' : cat.name}
-                  </Text>
-                  <LinearGradient
-                    colors={['#EC4899', '#A855F7', '#38BDF8']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={styles.activeIndicator}
-                  />
-                </LinearGradient>
-              ) : (
-                <View style={styles.inactiveCapsule}>
-                  <Text style={styles.tabText}>
-                    {cat.name}
-                  </Text>
-                </View>
-              )}
+              <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
+                {String(cat.slug || cat.name).toLowerCase() === 'popular' ? 'Popular' : cat.name}
+              </Text>
+              {isActive ? <View style={styles.activeIndicator} /> : null}
             </TouchableOpacity>
           );
         })}
@@ -67,55 +46,36 @@ export default function GiftCategoryTabs({
 const styles = StyleSheet.create({
   wrapper: {
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(168, 85, 247, 0.15)',
-    paddingVertical: 5,
-    backgroundColor: 'rgba(12, 7, 28, 0.6)',
+    borderBottomColor: 'rgba(124, 58, 237, 0.12)',
+    paddingTop: 6,
+    paddingBottom: 2,
+    backgroundColor: '#F3ECF9',
   },
   scrollContent: {
-    paddingHorizontal: 12,
-    gap: 10,
+    paddingHorizontal: 14,
+    gap: 18,
     alignItems: 'center',
   },
   tabButton: {
+    paddingBottom: 8,
+    alignItems: 'center',
     position: 'relative',
-    alignItems: 'center',
-  },
-  activeCapsule: {
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(236, 72, 153, 0.5)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  inactiveCapsule: {
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   tabText: {
-    color: '#94A3B8',
-    fontSize: 12.5,
-    fontWeight: '700',
-    letterSpacing: 0.2,
+    color: '#6B7280',
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   tabTextActive: {
-    color: '#FFFFFF',
-    fontSize: 12.5,
-    fontWeight: '900',
-    letterSpacing: 0.3,
-    textShadowColor: 'rgba(236, 72, 153, 0.6)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 6,
+    color: '#111827',
+    fontWeight: '800',
   },
   activeIndicator: {
     position: 'absolute',
-    bottom: -1,
-    width: 22,
+    bottom: 0,
+    width: 24,
     height: 2.5,
     borderRadius: 2,
+    backgroundColor: '#7C3AED',
   },
 });

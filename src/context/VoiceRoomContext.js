@@ -1081,7 +1081,21 @@ export const VoiceRoomProvider = ({ children }) => {
       setCurrentTrack(trackName || 'Audio Track');
       setMusicEnhancementStatus(null);
       const tryUri = String(audioUri).trim();
-      const sound = new SoundModule(tryUri, '', (err) => {
+      const basePath = /^(?:https?:\/\/|file:\/\/|content:\/\/|\/)/i.test(tryUri) ? null : (SoundModule.MAIN_BUNDLE || '');
+      let loadSettled = false;
+      const loadTimeout = setTimeout(() => {
+        if (loadSettled || requestId !== musicSwitchRequestRef.current) return;
+        loadSettled = true;
+        try { sound.release(); } catch (_) {}
+        setIsMusicLoading(false);
+        setIsMusicPlaying(false);
+        AlertService.show('Music unavailable', 'Song load timed out. Please try another track.', 'warning');
+      }, 10000);
+
+      const sound = new SoundModule(tryUri, basePath, (err) => {
+        if (loadSettled) return;
+        loadSettled = true;
+        clearTimeout(loadTimeout);
         if (requestId !== musicSwitchRequestRef.current || musicIntentRef.current === 'stopped') {
           try { sound.release(); } catch (_) {}
           return;

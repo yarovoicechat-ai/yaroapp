@@ -1,6 +1,8 @@
 package yaro.vc.app
 
 import android.app.Application
+import android.content.ComponentCallbacks2
+import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -53,6 +55,29 @@ class MainApplication : Application(), ReactApplication {
     }
 
     loadReactNative(this)
+  }
+
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    if (
+      level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+      level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+    ) {
+      try {
+        if (Fresco.hasBeenInitialized()) {
+          Fresco.getImagePipeline().clearMemoryCaches()
+        }
+      } catch (_: Exception) {}
+    }
+  }
+
+  override fun onLowMemory() {
+    super.onLowMemory()
+    try {
+      if (Fresco.hasBeenInitialized()) {
+        Fresco.getImagePipeline().clearMemoryCaches()
+      }
+    } catch (_: Exception) {}
   }
 
 }

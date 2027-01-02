@@ -104,7 +104,7 @@ class ResumableSVGAImageView(context: Context) : SVGAImageView(context) {
 
   override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean = false
 
-  override fun onTouchEvent(event: android.view.MotionEvent?): Boolean = false
+  override fun onTouchEvent(event: android.view.MotionEvent): Boolean = false
 
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)

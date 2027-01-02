@@ -366,11 +366,13 @@ const EditProfile = () => {
                 />
               </View>
 
-              {/* Camera Trigger Badge */}
+              {/* Camera Trigger Badge (always above avatar frame) */}
               <TouchableOpacity
                 style={styles.cameraBadgeButton}
                 activeOpacity={0.85}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 onPress={() => setPhotoPickerVisible(true)}
+                accessibilityLabel="Edit profile photo"
               >
                 <LinearGradient
                   colors={['#7C3AED', '#4F46E5']}
@@ -382,6 +384,30 @@ const EditProfile = () => {
                 </LinearGradient>
               </TouchableOpacity>
             </View>
+
+            <TouchableOpacity
+              onPress={() => setPhotoPickerVisible(true)}
+              activeOpacity={0.8}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                paddingHorizontal: 14,
+                paddingVertical: 7,
+                borderRadius: 999,
+                backgroundColor: 'rgba(124, 58, 237, 0.12)',
+                borderWidth: 1,
+                borderColor: 'rgba(124, 58, 237, 0.35)',
+                marginBottom: 8,
+                zIndex: 60,
+                elevation: 14,
+              }}
+            >
+              <Icon name="photo-camera" size={14} color="#7C3AED" />
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#6D28D9' }}>
+                Change Photo / GIF
+              </Text>
+            </TouchableOpacity>
 
             <Text style={styles.avatarHeroTitle}>{name || 'Your Profile'}</Text>
             <Text style={styles.avatarHeroSub}>Tap camera badge to upload photo or GIF (up to 5 MB)</Text>
@@ -771,14 +797,15 @@ const styles = StyleSheet.create({
   },
   cameraBadgeButton: {
     position: 'absolute',
-    bottom: 2,
-    right: 2,
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    bottom: -4,
+    right: -4,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 2.5,
     borderColor: '#FFFFFF',
-    elevation: 5,
+    zIndex: 50,
+    elevation: 14,
     shadowColor: '#7C3AED',
     shadowOpacity: 0.4,
     shadowRadius: 6,

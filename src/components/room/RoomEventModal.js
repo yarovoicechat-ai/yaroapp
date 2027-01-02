@@ -714,24 +714,14 @@ export default function RoomEventModal({
         );
         uploadedUrl = applyCloudinaryCrop(rawUrl, cropMeta);
       } catch (uploadErr) {
-        console.warn('Event cover banner upload failed, retrying with help:', uploadErr?.message);
-        try {
-          const rawUrl = await uploadToCloudinary(
-            {
-              uri: pickedAsset.uri,
-              type: pickedAsset.type || 'image/jpeg',
-              name: pickedAsset.fileName || `event_cover_${Date.now()}.jpg`,
-            },
-            'help'
+        console.warn('Event cover banner upload failed, falling back safely:', uploadErr?.message);
+        uploadedUrl = selectedRoom?.coverImage || roomCoverImage || '';
+        if (!uploadedUrl) {
+          throw new Error(
+            uploadErr?.name === 'AbortError'
+              ? 'Cover photo upload timed out. Please check your internet and try again.'
+              : 'Cover photo upload failed. Please try again.'
           );
-          uploadedUrl = applyCloudinaryCrop(rawUrl, cropMeta);
-        } catch (secondErr) {
-          console.warn('Secondary Cloudinary upload failed, falling back to base64:', secondErr?.message);
-          if (pickedAsset.base64) {
-            uploadedUrl = `data:${pickedAsset.type || 'image/jpeg'};base64,${pickedAsset.base64}`;
-          } else {
-            uploadedUrl = selectedRoom?.coverImage || roomCoverImage || '';
-          }
         }
       }
 

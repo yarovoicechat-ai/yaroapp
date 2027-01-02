@@ -1545,14 +1545,17 @@ export default function VoiceRoomScreen() {
     const targetRoomId = currentRoomId || room?.id || room?.roomId;
     if (!targetRoomId) return;
     let alive = true;
-    apiUtil.get(`/voice-club/rooms/${targetRoomId}/watch`, { suppressGlobalError: true }).then((res) => {
-      if (!alive) return;
-      const data = res?.data?.data || res?.data;
-      if (data && data.videoId && data.isActive !== false) {
-        setActiveWatchSession(data);
-        setWatchTogetherActive(true);
-      }
-    }).catch(() => {});
+    const syncActiveWatch = () => {
+      apiUtil.get(`/voice-club/rooms/${targetRoomId}/watch`, { suppressGlobalError: true }).then((res) => {
+        if (!alive) return;
+        const data = res?.data?.data || res?.data;
+        if (data && data.videoId && data.isActive !== false) {
+          setActiveWatchSession(data);
+          setWatchTogetherActive(true);
+        }
+      }).catch(() => {});
+    };
+    syncActiveWatch();
 
     const sock = getSocket();
     const handleRoomWatchStarted = (data) => {
@@ -1567,14 +1570,26 @@ export default function VoiceRoomScreen() {
       setActiveWatchSession(null);
     };
     if (sock) {
+      sock.on('connect', syncActiveWatch);
       sock.on('roomWatch:videoSelected', handleRoomWatchStarted);
+      sock.on('roomWatch:syncState', handleRoomWatchStarted);
+      sock.on('roomWatch:play', handleRoomWatchStarted);
       sock.on('roomWatch:sessionClosed', handleRoomWatchClosed);
     }
 
+    // Fallback periodic sync in case a socket event was missed during reconnect or ID alias mismatch
+    const pollTimer = setInterval(() => {
+      if (alive) syncActiveWatch();
+    }, 15000);
+
     return () => {
       alive = false;
+      clearInterval(pollTimer);
       if (sock) {
+        sock.off('connect', syncActiveWatch);
         sock.off('roomWatch:videoSelected', handleRoomWatchStarted);
+        sock.off('roomWatch:syncState', handleRoomWatchStarted);
+        sock.off('roomWatch:play', handleRoomWatchStarted);
         sock.off('roomWatch:sessionClosed', handleRoomWatchClosed);
       }
     };

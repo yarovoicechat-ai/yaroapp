@@ -41,15 +41,23 @@ export const uploadToCloudinary = async (file, type = 'help') => {
             }
         });
 
-        // 3. Upload directly to Cloudinary - Using 'auto' to support audio/video/image
-        const uploadRes = await fetch(`https://api.cloudinary.com/v1_1/${cloud_name}/auto/upload`, {
-            method: 'POST',
-            body: formData,
-            headers: {
-                'Accept': 'application/json',
-                // Note: Don't set Content-Type for FormData, fetch does it automatically with boundary
-            },
-        });
+        // 3. Upload directly to Cloudinary with bounded timeout so forms never hang indefinitely
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 15000) : null;
+        let uploadRes;
+        try {
+            uploadRes = await fetch(`https://api.cloudinary.com/v1_1/${cloud_name}/auto/upload`, {
+                method: 'POST',
+                body: formData,
+                headers: {
+                    'Accept': 'application/json',
+                    // Note: Don't set Content-Type for FormData, fetch does it automatically with boundary
+                },
+                ...(controller ? { signal: controller.signal } : {}),
+            });
+        } finally {
+            if (timeoutId) clearTimeout(timeoutId);
+        }
 
         const uploadData = await uploadRes.json();
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Dimensions,
@@ -19,7 +19,7 @@ const PREMIUM_TYPES = new Set(['SPECIAL', 'CENTER_STAGE', 'FULL_SCREEN', 'VIP', 
 
 const firstReceiver = (animation) => animation?.receivers?.[0] || animation?.receiver || null;
 
-export default function GiftAnimationEngine({ animation, onAnimationComplete, fullScreen = true }) {
+function GiftAnimationEngine({ animation, onAnimationComplete, fullScreen = true }) {
   const opacity = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.72)).current;
   const translateY = useRef(new Animated.Value(34)).current;
@@ -67,7 +67,8 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
   };
   const targetX = Math.max(8, Math.min(width - 60, target.x - 26));
   const targetY = Math.max(24, Math.min(height - 72, target.y - 26));
-  const extraTargets = receiversList.slice(1, 13).map((rec, idx) => {
+  const requestedDuration = Number(animation?.duration || gift.duration || 3200);
+  const extraTargets = useMemo(() => receiversList.slice(1, 13).map((rec, idx) => {
     const rid = rec?.id || rec?._id || rec?.userId || rec?.name || `extra_${idx}`;
     const c = receiverPositionRegistry.getTargetCenter(rid) || {
       x: width / 2,
@@ -80,7 +81,7 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
       tx: Math.max(8, Math.min(width - 60, c.x - 26)),
       ty: Math.max(24, Math.min(height - 72, c.y - 26)),
     };
-  });
+  }), [animationId, receiversList.length]);
   const isFlightAnimation = !fullScreen && !PREMIUM_TYPES.has(animationType) && !isSvga;
   const flightSource = isSvga ? animationUrl : (giftVisual.giftImage || animationUrl);
   const hasAnyVisual = Boolean(visualUrl || flightSource || giftVisual.giftIcon);
@@ -189,7 +190,6 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
     burstOpacity.setValue(0);
     burstScale.setValue(0.35);
 
-    const requestedDuration = Number(animation.duration || gift.duration || 3200);
     const duration = isSvga
       ? Math.min(8000, Math.max(3600, requestedDuration))
       : Math.min(6000, Math.max(2000, requestedDuration));
@@ -261,7 +261,6 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
     });
     return () => sequence.stop();
   }, [
-    animation,
     animationId,
     burstOpacity,
     burstScale,
@@ -270,7 +269,7 @@ export default function GiftAnimationEngine({ animation, onAnimationComplete, fu
     flightX,
     flightY,
     extraProgress,
-    gift.duration,
+    requestedDuration,
     hasAnyVisual,
     mediaReady,
     isSvga,
@@ -511,4 +510,20 @@ const styles = StyleSheet.create({
     borderColor: '#FDE047',
     backgroundColor: 'rgba(236, 72, 153, 0.25)',
   },
+});
+
+export default React.memo(GiftAnimationEngine, (prevProps, nextProps) => {
+  const prevAnim = prevProps.animation;
+  const nextAnim = nextProps.animation;
+  if (prevAnim === nextAnim && prevProps.fullScreen === nextProps.fullScreen) return true;
+  if (!prevAnim || !nextAnim) return false;
+  const prevId = prevAnim.id || prevAnim.animationId;
+  const nextId = nextAnim.id || nextAnim.animationId;
+  return (
+    prevId === nextId &&
+    prevProps.fullScreen === nextProps.fullScreen &&
+    Number(prevAnim.quantity || 1) === Number(nextAnim.quantity || 1) &&
+    Number(prevAnim.comboCount || 1) === Number(nextAnim.comboCount || 1) &&
+    (prevAnim.animationUrl || prevAnim.gift?.animationUrl) === (nextAnim.animationUrl || nextAnim.gift?.animationUrl)
+  );
 });

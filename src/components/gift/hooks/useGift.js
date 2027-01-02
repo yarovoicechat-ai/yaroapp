@@ -236,8 +236,8 @@ export function useGift({
         });
         return { success: true, data: payload };
       } catch (error) {
-        // Rollback balance on network/server error
-        activeBalanceRef.current = prevBalance;
+        // Relative rollback so concurrent successful sends are never clobbered
+        activeBalanceRef.current = Math.max(0, Number(activeBalanceRef.current || 0) + totalCost);
         deductLocalBalance?.(-totalCost);
         AlertService.show(
           'Gift Failed',
@@ -255,7 +255,6 @@ export function useGift({
       roomId,
       callId,
       deductLocalBalance,
-      registerCombo,
       triggerQuickSend,
       onGiftSentSuccess,
     ],

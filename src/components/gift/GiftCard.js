@@ -146,6 +146,8 @@ export default React.memo(GiftCard, (prevProps, nextProps) => {
     Boolean(prevProps.isSelected) === Boolean(nextProps.isSelected) &&
     prevProps.gift?.price === nextProps.gift?.price &&
     prevProps.gift?.cost === nextProps.gift?.cost &&
-    prevProps.gift?.name === nextProps.gift?.name
+    prevProps.gift?.name === nextProps.gift?.name &&
+    prevProps.gift?.image === nextProps.gift?.image &&
+    prevProps.gift?.thumbnail === nextProps.gift?.thumbnail
   );
 });

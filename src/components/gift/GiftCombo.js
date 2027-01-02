@@ -34,16 +34,23 @@ function getSeatTargetCoords(seatIndex = 0) {
   };
 }
 
-function FlyingGiftParticle({ visual, targetX, targetY, startX, startY, onDone }) {
+const FlyingGiftParticle = React.memo(function FlyingGiftParticle({ id, visual, targetX, targetY, startX, startY, onDone }) {
   const progress = useRef(new Animated.Value(0)).current;
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
 
   useEffect(() => {
-    Animated.timing(progress, {
+    const anim = Animated.timing(progress, {
       toValue: 1,
-      duration: 520,
+      duration: 500,
       useNativeDriver: true,
-    }).start(() => onDone?.());
-  }, [progress, onDone]);
+    });
+    anim.start(() => onDoneRef.current?.(id));
+    return () => {
+      anim.stop();
+      progress.stopAnimation();
+    };
+  }, [progress, id]);
 
   const translateX = progress.interpolate({
     inputRange: [0, 0.5, 1],
@@ -84,7 +91,7 @@ function FlyingGiftParticle({ visual, targetX, targetY, startX, startY, onDone }
       )}
     </Animated.View>
   );
-}
+});
 
 /**
  * Clean video-matched 3-stage Combo system:
@@ -92,7 +99,7 @@ function FlyingGiftParticle({ visual, targetX, targetY, startX, startY, onDone }
  * 2. Circular orange/gold "xN Combo" button stays tappable during combo window.
  * 3. When combo timer expires, onComboFinish() fires to play the final full animation ONCE.
  */
-export default function GiftCombo({
+function GiftCombo({
   comboCount = 0,
   gift = null,
   giftName = 'Gift',
@@ -134,7 +141,7 @@ export default function GiftCombo({
       };
     });
     setFlights((prev) => [
-      ...prev.slice(-10), // cap active particles for smooth 60fps
+      ...prev.slice(-5), // cap active particles at 6 for smooth 60fps
       ...newFlights,
     ]);
   }, [targetSeatIndex, targetSeatIndices]);
@@ -203,12 +210,13 @@ export default function GiftCombo({
       {flights.map((f) => (
         <FlyingGiftParticle
           key={f.id}
+          id={f.id}
           visual={visual}
           startX={startX}
           startY={startY}
           targetX={f.targetX}
           targetY={f.targetY}
-          onDone={() => removeFlight(f.id)}
+          onDone={removeFlight}
         />
       ))}
 
@@ -244,6 +252,8 @@ export default function GiftCombo({
     </View>
   );
 }
+
+export default React.memo(GiftCombo);
 
 const styles = StyleSheet.create({
   flyingParticle: {

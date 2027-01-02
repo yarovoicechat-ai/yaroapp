@@ -59,10 +59,10 @@ export function mergeGiftNotificationList(prevList = [], incoming) {
       next.push({ ...item, quantity: initialQty, comboTick: Number(item.comboTick || 0) });
     }
   });
-  return next.slice(-15);
+  return next.slice(-4);
 }
 
-function NotificationItem({ item, index, onDismiss }) {
+const NotificationItem = React.memo(function NotificationItem({ item, index, onDismiss }) {
   const slideAnim = useRef(new Animated.Value(-width * 0.9)).current;
   const opacityAnim = useRef(new Animated.Value(0)).current;
   const qtyScaleAnim = useRef(new Animated.Value(1)).current;
@@ -105,25 +105,31 @@ function NotificationItem({ item, index, onDismiss }) {
       Animated.parallel([
         Animated.timing(slideAnim, {
           toValue: -width * 0.75,
-          duration: 260,
+          duration: 240,
           useNativeDriver: true,
         }),
         Animated.timing(opacityAnim, {
           toValue: 0,
-          duration: 230,
+          duration: 210,
           useNativeDriver: true,
         }),
-      ]).start(() => onDismissRef.current?.(item.id));
-    }, 4200 + delay);
+      ]).start(({ finished }) => {
+        if (finished) onDismissRef.current?.(item.id);
+      });
+    }, 3600 + delay);
 
     return () => {
       if (startTimer) clearTimeout(startTimer);
       clearTimeout(timer);
+      slideAnim.stopAnimation();
+      opacityAnim.stopAnimation();
+      qtyScaleAnim.stopAnimation();
     };
   }, [item.id, item.quantity, item.comboTick, index, opacityAnim, slideAnim, qtyScaleAnim]);
 
   const giftVisual = resolveGiftVisual(item);
-  const giftImage = giftVisual.giftImage;
+  // Use static thumbnail inside <Image> so Fresco never tries to decode .svga binaries
+  const giftImage = giftVisual.staticImage || (!/\.svga(?:[?#]|$)/i.test(String(giftVisual.giftImage || '')) ? giftVisual.giftImage : '');
   const receiverAvatar = item.receiverAvatar || item.receivers?.[0]?.avatar || DEFAULT_AVATAR;
   const receiverName = item.receiverText || item.receiverName || item.receivers?.[0]?.name || 'Recipient';
   const colors = Array.isArray(item.colors) && item.colors.length >= 2
@@ -181,14 +187,14 @@ function NotificationItem({ item, index, onDismiss }) {
       </LinearGradient>
     </Animated.View>
   );
-}
+});
 
-export default function GiftRoomNotification({ notifications = [], onDismiss }) {
+function GiftRoomNotification({ notifications = [], onDismiss }) {
   if (!notifications?.length) return null;
 
   return (
     <View style={styles.container} pointerEvents="none">
-      {notifications.slice(-15).map((item, index) => (
+      {notifications.slice(-4).map((item, index) => (
         <NotificationItem
           key={item.id}
           item={item}
@@ -199,6 +205,8 @@ export default function GiftRoomNotification({ notifications = [], onDismiss }) 
     </View>
   );
 }
+
+export default React.memo(GiftRoomNotification);
 
 const styles = StyleSheet.create({
   container: {

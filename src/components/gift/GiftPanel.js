@@ -33,7 +33,7 @@ const SHEET_HEIGHT = Math.min(height * 0.84, 660);
 
 const PRESET_QUANTITIES = [1, 5, 10, 20, 50, 100];
 
-export default function GiftPanel({
+function GiftPanel({
   visible,
   onClose,
   room = {},
@@ -97,11 +97,10 @@ export default function GiftPanel({
   }, [onClose]);
 
   // Smooth Bottom Sheet Animation (snappy 150-200ms)
+  // Avoid resetting selectedGift/selectedQuantity synchronously on open frame to prevent double render jank.
   useEffect(() => {
     if (visible) {
       setMounted(true);
-      setSelectedGift?.(null);
-      setSelectedQuantity?.(1);
       Animated.spring(giftPanelProgress, {
         toValue: 1,
         friction: 8,
@@ -116,6 +115,8 @@ export default function GiftPanel({
       }).start(() => {
         setMounted(false);
         setQuantityPickerOpen(false);
+        setSelectedGift?.(null);
+        setSelectedQuantity?.(1);
       });
     }
   }, [visible, giftPanelProgress, setSelectedGift, setSelectedQuantity]);
@@ -527,6 +528,8 @@ export default function GiftPanel({
     </View>
   );
 }
+
+export default React.memo(GiftPanel);
 
 const styles = StyleSheet.create({
   modalBackdrop: {

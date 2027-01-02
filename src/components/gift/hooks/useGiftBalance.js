@@ -31,8 +31,8 @@ export function useGiftBalance() {
   }, [fetchBalance]);
 
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return;
+    let attachedSocket = null;
+    let pollTimer = null;
 
     const handleBalanceUpdated = (data) => {
       if (data && (data.coins !== undefined || data.diamonds !== undefined || data.totalBalance !== undefined)) {
@@ -41,9 +41,31 @@ export function useGiftBalance() {
       }
     };
 
-    socket.on('balanceUpdated', handleBalanceUpdated);
+    const tryAttach = () => {
+      const socket = getSocket();
+      if (!socket || socket === attachedSocket) return false;
+      if (attachedSocket) {
+        attachedSocket.off('balanceUpdated', handleBalanceUpdated);
+      }
+      attachedSocket = socket;
+      socket.on('balanceUpdated', handleBalanceUpdated);
+      return true;
+    };
+
+    if (!tryAttach()) {
+      pollTimer = setInterval(() => {
+        if (tryAttach() && pollTimer) {
+          clearInterval(pollTimer);
+          pollTimer = null;
+        }
+      }, 2500);
+    }
+
     return () => {
-      socket.off('balanceUpdated', handleBalanceUpdated);
+      if (pollTimer) clearInterval(pollTimer);
+      if (attachedSocket) {
+        attachedSocket.off('balanceUpdated', handleBalanceUpdated);
+      }
     };
   }, []);
 

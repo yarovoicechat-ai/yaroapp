@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Modal,
   ScrollView,
@@ -55,9 +55,13 @@ export default function RoomSettingsModal({
 
   // Local blocked users list for immediate feedback
   const [localBlocked, setLocalBlocked] = useState([]);
+  const wasVisibleRef = useRef(false);
 
   useEffect(() => {
-    if (visible) {
+    // Only reset modal inputs on closed -> open transition so live room updates
+    // (online count, speaking ticks, inline blockedUsers arrays) never wipe typing
+    // or blink the dialog back to the old room name.
+    if (visible && !wasVisibleRef.current) {
       setSubScreen('main');
       setRoomNameInput(room?.title || room?.roomName || '');
       setAnnouncementInput(room?.about || room?.description || 'Welcome to my room, let\'s chat together!');
@@ -74,6 +78,7 @@ export default function RoomSettingsModal({
             ]
       );
     }
+    wasVisibleRef.current = Boolean(visible);
   }, [visible, room, blockedUsers]);
 
   if (!visible) return null;

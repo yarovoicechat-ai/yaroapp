@@ -229,6 +229,17 @@ export default function PartyScreen() {
   const [hasProfileVideoAccess, setHasProfileVideoAccess] = useState(false);
 
   useEffect(() => {
+    // Avoid redundant /user/profile call when AuthContext already provides video/official power flags.
+    const roleStr = String(user?.role || '').toLowerCase();
+    const hasExplicitAccessInContext = Boolean(
+      user?.hasVideoAccess !== undefined ||
+      user?.canWatchTogether !== undefined ||
+      user?.officialPowers ||
+      user?.isGlobalRoomManager ||
+      ['owner', 'admin', 'superadmin', 'super_admin', 'operator', 'official'].includes(roleStr)
+    );
+    if (!user || hasExplicitAccessInContext) return undefined;
+
     let alive = true;
     apiUtil.get('/user/profile').then((res) => {
       if (!alive) return;
@@ -238,7 +249,7 @@ export default function PartyScreen() {
       }
     }).catch(() => {});
     return () => { alive = false; };
-  }, []);
+  }, [user]);
 
   const canCreateVideoRoom = useMemo(() => {
     const roleStr = String(user?.role || '').toLowerCase();

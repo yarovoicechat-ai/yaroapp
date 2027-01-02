@@ -708,6 +708,9 @@ export const VoiceRoomProvider = ({ children }) => {
       console.log(`[RTC-TIMING] perm_and_token_done room=${roomId} elapsed_ms=${Date.now() - joinT0}`);
 
       const plan = resolveRoomRtcExecutionPlan(creds);
+      if (plan.provider !== 'astitva') {
+        throw new Error('Voice rooms require Astitva RTC credentials; Agora fallback is disabled.');
+      }
       const isPublisherAuthorized = plan.isPublisher;
       agoraPublisherAuthorizedRef.current = isPublisherAuthorized;
 
@@ -1710,11 +1713,9 @@ export const VoiceRoomProvider = ({ children }) => {
     }
 
     const scheduleDeferredAgoraInit = () => {
-      InteractionManager.runAfterInteractions(() => {
-        if (roomSessionRef.current === roomSessionId && activeRoomIdRef.current === roomId) {
-          initAgoraVoice(roomId, roomSessionId);
-        }
-      });
+      if (roomSessionRef.current === roomSessionId && activeRoomIdRef.current === roomId) {
+        initAgoraVoice(roomId, roomSessionId);
+      }
     };
 
     setChatMessages([]);
@@ -2611,8 +2612,8 @@ export const VoiceRoomProvider = ({ children }) => {
           hideEntryAndFrame: Boolean(currentUser?.officialPowers?.ghostSettings?.hideEntryAndFrame || currentUser?.officialPowers?.ghostSettings?.stealthEnabled),
         });
 
-        sock.emit('voice_room:subscribe_gifts', { roomId });
         scheduleDeferredAgoraInit();
+        sock.emit('voice_room:subscribe_gifts', { roomId });
         InAppReviewService.recordRoomJoined(roomId, currentUserId);
       } else {
         scheduleDeferredAgoraInit();

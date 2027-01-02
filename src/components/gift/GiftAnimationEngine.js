@@ -379,7 +379,7 @@ function GiftAnimationEngine({ animation, onAnimationComplete, fullScreen = true
 
   return (
     <View style={styles.overlay} pointerEvents="none">
-      <Animated.View style={[styles.mediaStage, { opacity, transform: [{ translateY }, { scale }] }]}>
+      <Animated.View pointerEvents="none" style={[styles.mediaStage, { opacity, transform: [{ translateY }, { scale }] }]}>
         {stageSource ? <GiftMedia
           key={mediaKey}
           source={stageSource}
@@ -392,7 +392,7 @@ function GiftAnimationEngine({ animation, onAnimationComplete, fullScreen = true
           onLoad={markMediaReady}
         /> : <Text style={{ fontSize: Math.round(width * 0.5) }}>{giftVisual.giftIcon || '🎁'}</Text>}
       </Animated.View>
-      <Animated.View style={[styles.ribbonWrap, { opacity: ribbonOpacity }]}>
+      <Animated.View pointerEvents="none" style={[styles.ribbonWrap, { opacity: ribbonOpacity }]}>
         <LinearGradient
           colors={['rgba(49,17,82,0.94)', 'rgba(190,24,93,0.96)', 'rgba(79,70,229,0.94)']}
           start={{ x: 0, y: 0 }}
@@ -418,7 +418,6 @@ const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 10400,
-    elevation: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },

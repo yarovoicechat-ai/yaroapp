@@ -102,6 +102,10 @@ class ResumableSVGAImageView(context: Context) : SVGAImageView(context) {
     super.onDetachedFromWindow()
   }
 
+  override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean = false
+
+  override fun onTouchEvent(event: android.view.MotionEvent?): Boolean = false
+
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
     if (w > 0 && h > 0 && (!isAnimating || drawable == null)) {
@@ -128,6 +132,7 @@ class SvgaPlayerViewManager : SimpleViewManager<SVGAImageView>() {
   private val sources = WeakHashMap<SVGAImageView, String>()
   private val loadingSources = WeakHashMap<SVGAImageView, String>()
   private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+  private val decodeExecutor = java.util.concurrent.Executors.newFixedThreadPool(2)
 
   private fun emit(view: SVGAImageView, event: String) {
     var ctx: Context? = view.context
@@ -169,7 +174,11 @@ class SvgaPlayerViewManager : SimpleViewManager<SVGAImageView>() {
       savedCallback = cb
       loops = 0
       clearsAfterStop = false
-      clearsAfterDetached = false
+      clearsAfterDetached = true
+      isClickable = false
+      isFocusable = false
+      isFocusableInTouchMode = false
+      isLongClickable = false
       scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
     }
 
@@ -302,66 +311,82 @@ class SvgaPlayerViewManager : SimpleViewManager<SVGAImageView>() {
           }
 
           override fun onError() {
-            val filename = finalUrl.substringAfterLast("/")
-            val assetCandidates = listOf(
-              "animations/$filename",
-              "vip/frame/$filename",
-              filename,
-              finalUrl.substringAfter("api.yaroapp.in/").removePrefix("/")
-            )
-            for (p in assetCandidates) {
-              try {
-                val stream = view.context.assets.open(p)
-                SVGAParser.shareParser().decodeFromInputStream(stream, "file:///assets/$p", callback, true)
-                return
-              } catch (_: Exception) {}
+            decodeExecutor.execute {
+              val filename = finalUrl.substringAfterLast("/")
+              val assetCandidates = listOf(
+                "animations/$filename",
+                "vip/frame/$filename",
+                filename,
+                finalUrl.substringAfter("api.yaroapp.in/").removePrefix("/")
+              )
+              for (p in assetCandidates) {
+                try {
+                  val stream = view.context.assets.open(p)
+                  SVGAParser.shareParser().decodeFromInputStream(stream, "file:///assets/$p", callback, true)
+                  return@execute
+                } catch (_: Exception) {}
+              }
+              callback.onError()
             }
+          }
+        }
+        decodeExecutor.execute {
+          try {
+            SVGAParser.shareParser().decodeFromURL(URL(finalUrl), urlCallback)
+          } catch (e: Exception) {
             callback.onError()
           }
         }
-        SVGAParser.shareParser().decodeFromURL(URL(finalUrl), urlCallback)
       } else if (finalUrl.startsWith("file://", ignoreCase = true) || (finalUrl.startsWith("/") && !finalUrl.startsWith("/assets/"))) {
         val filePath = if (finalUrl.startsWith("file://")) finalUrl.substring(7) else finalUrl
-        val file = java.io.File(filePath)
-        if (file.exists()) {
-          SVGAParser.shareParser().decodeFromInputStream(java.io.FileInputStream(file), file.name, callback, true)
-        } else {
-          android.util.Log.e("SvgaPlayerViewManager", "File not found: $filePath")
-          emit(view, "topPlaybackError")
+        decodeExecutor.execute {
+          val file = java.io.File(filePath)
+          if (file.exists()) {
+            try {
+              SVGAParser.shareParser().decodeFromInputStream(java.io.FileInputStream(file), file.name, callback, true)
+            } catch (_: Exception) {
+              callback.onError()
+            }
+          } else {
+            android.util.Log.e("SvgaPlayerViewManager", "File not found: $filePath")
+            mainHandler.post { emit(view, "topPlaybackError") }
+          }
         }
       } else {
-        var assetPath = finalUrl
-        while (assetPath.startsWith("asset:/", ignoreCase = true)) {
-          assetPath = assetPath.substring("asset:/".length)
-        }
-        while (assetPath.startsWith("assets/", ignoreCase = true)) {
-          assetPath = assetPath.substring("assets/".length)
-        }
-        while (assetPath.startsWith("/")) {
-          assetPath = assetPath.substring(1)
-        }
-        val filename = assetPath.substringAfterLast("/")
-        val candidates = listOf(
-          assetPath,
-          "animations/$filename",
-          "vip/frame/$filename",
-          filename
-        ).distinct()
-        var found = false
-        for (c in candidates) {
-          try {
-            val stream = view.context.assets.open(c)
-            SVGAParser.shareParser().decodeFromInputStream(stream, "file:///assets/$c", callback, true)
-            found = true
-            break
-          } catch (_: Exception) {}
-        }
-        if (!found) {
-          try {
-            val stream = view.context.assets.open(assetPath)
-            SVGAParser.shareParser().decodeFromInputStream(stream, "file:///assets/$assetPath", callback, true)
-          } catch (e: Exception) {
-            callback.onError()
+        decodeExecutor.execute {
+          var assetPath = finalUrl
+          while (assetPath.startsWith("asset:/", ignoreCase = true)) {
+            assetPath = assetPath.substring("asset:/".length)
+          }
+          while (assetPath.startsWith("assets/", ignoreCase = true)) {
+            assetPath = assetPath.substring("assets/".length)
+          }
+          while (assetPath.startsWith("/")) {
+            assetPath = assetPath.substring(1)
+          }
+          val filename = assetPath.substringAfterLast("/")
+          val candidates = listOf(
+            assetPath,
+            "animations/$filename",
+            "vip/frame/$filename",
+            filename
+          ).distinct()
+          var found = false
+          for (c in candidates) {
+            try {
+              val stream = view.context.assets.open(c)
+              SVGAParser.shareParser().decodeFromInputStream(stream, "file:///assets/$c", callback, true)
+              found = true
+              break
+            } catch (_: Exception) {}
+          }
+          if (!found) {
+            try {
+              val stream = view.context.assets.open(assetPath)
+              SVGAParser.shareParser().decodeFromInputStream(stream, "file:///assets/$assetPath", callback, true)
+            } catch (e: Exception) {
+              callback.onError()
+            }
           }
         }
       }
@@ -376,7 +401,8 @@ class SvgaPlayerViewManager : SimpleViewManager<SVGAImageView>() {
     sources.remove(view)
     loadingSources.remove(view)
     (view as? ResumableSVGAImageView)?.lastVideoItem = null
-    view.stopAnimation(false)
+    view.stopAnimation(true)
+    view.clear()
     view.setImageDrawable(null)
     super.onDropViewInstance(view)
   }

@@ -24,6 +24,12 @@ jest.mock('../services/BillingService', () => ({ __esModule: true, default: { qu
 jest.mock('../context/VoiceRoomContext', () => ({ useVoiceRoom: () => ({ activeRoom: null, leaveRoom: jest.fn() }) }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 jest.mock('react-native-vector-icons/Ionicons', () => 'Icon');
+jest.mock('react-native-webrtc', () => ({
+  RTCView: 'RTCView',
+  mediaDevices: {},
+  MediaStream: class {},
+  RTCPeerConnection: class {},
+}));
 jest.mock('react-native-agora', () => ({
   createAgoraRtcEngine: jest.fn(),
   ChannelProfileType: { ChannelProfileLiveBroadcasting: 1 },

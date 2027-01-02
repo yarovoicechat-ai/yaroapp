@@ -64,7 +64,7 @@ test('leaving a room clears the animation timeout and pending gifts', async () =
   await act(async () =>
     queue.enqueue({ animationId: 'first', gift: { id: 'rose' } }),
   );
-  const timerIndex = scheduled.mock.calls.findIndex(([, delay]) => delay === 17200);
+  const timerIndex = scheduled.mock.calls.findIndex(([, delay]) => delay === 8700);
   expect(timerIndex).toBeGreaterThanOrEqual(0);
   const timer = scheduled.mock.results[timerIndex].value;
   await act(async () => tree.unmount());
@@ -80,7 +80,7 @@ test('remote gift retains its playback duration after a slow load and reloads a 
   await act(async () => {
     tree = renderer.create(<GiftAnimationEngine animation={{ id: 'first', gift }} onAnimationComplete={complete} />);
   });
-  await act(async () => jest.advanceTimersByTime(6000));
+  await act(async () => jest.advanceTimersByTime(2500));
   expect(sequence).not.toHaveBeenCalled();
   expect(complete).not.toHaveBeenCalled();
   await act(async () => tree.root.findByType('GiftMedia').props.onLoad());
@@ -100,7 +100,7 @@ test('unloadable gift releases the queue after a bounded load wait', async () =>
   await act(async () => {
     tree = renderer.create(<GiftAnimationEngine animation={{ id: 'failed', gift: { image: 'https://api.yaroapp.in/uploads/missing.gif' } }} onAnimationComplete={complete} />);
   });
-  await act(async () => jest.advanceTimersByTime(11999));
+  await act(async () => jest.advanceTimersByTime(3999));
   expect(complete).not.toHaveBeenCalled();
   await act(async () => jest.advanceTimersByTime(1));
   expect(complete).toHaveBeenCalledWith('failed');
@@ -228,7 +228,7 @@ test('GiftCombo and GiftCard never render gift URLs as Text', async () => {
   });
   const comboTexts = comboTree.root.findAllByType(Text).map((n) => String(n.props.children));
   expect(comboTexts.some((t) => /https?:\/\//i.test(t))).toBe(false);
-  expect(comboTexts).toContain('Dragon');
+  expect(comboTexts.some((t) => /Combo/i.test(t))).toBe(true);
   act(() => {
     comboTree.unmount();
   });

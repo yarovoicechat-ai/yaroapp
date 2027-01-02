@@ -23,7 +23,7 @@ import SvgaView from '../SvgaView';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
-export default function RoomSettingsModal({
+function RoomSettingsModal({
   visible,
   onClose,
   room,
@@ -158,6 +158,14 @@ export default function RoomSettingsModal({
 
   // Header back action
   const handleBack = () => {
+    if (editNameModalVisible) {
+      setEditNameModalVisible(false);
+      return;
+    }
+    if (editAnnouncementModalVisible) {
+      setEditAnnouncementModalVisible(false);
+      return;
+    }
     if (subScreen === 'main') {
       onClose();
     } else {
@@ -614,106 +622,98 @@ export default function RoomSettingsModal({
           </View>
         )}
 
-        {/* ─── DIALOG: EDIT ROOM NAME (Screenshot 2) ─── */}
-        <Modal
-          visible={editNameModalVisible}
-          transparent
-          animationType="fade"
-          statusBarTranslucent
-          onRequestClose={() => setEditNameModalVisible(false)}
-        >
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={styles.centerModalBackdrop}
-          >
-            <View style={styles.dialogCard}>
-              <Text style={styles.dialogTitle}>Edit Room Name</Text>
-              <View style={styles.dialogInputContainer}>
-                <TextInput
-                  style={styles.dialogTextInput}
-                  value={roomNameInput}
-                  onChangeText={(text) => setRoomNameInput(text.slice(0, 30))}
-                  placeholder="Room Name"
-                  placeholderTextColor="#94A3B8"
-                  maxLength={30}
-                  autoFocus
-                />
-                <Text style={styles.dialogCharCount}>{roomNameInput.length}/30</Text>
+        {/* ─── DIALOG: EDIT ROOM NAME (inline overlay — avoids Android nested Modal + adjustResize flicker) ─── */}
+        {editNameModalVisible && (
+          <View style={styles.inlineDialogOverlay}>
+            <KeyboardAvoidingView
+              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              style={styles.centerModalBackdrop}
+            >
+              <View style={styles.dialogCard}>
+                <Text style={styles.dialogTitle}>Edit Room Name</Text>
+                <View style={styles.dialogInputContainer}>
+                  <TextInput
+                    style={styles.dialogTextInput}
+                    value={roomNameInput}
+                    onChangeText={(text) => setRoomNameInput(text.slice(0, 30))}
+                    placeholder="Room Name"
+                    placeholderTextColor="#94A3B8"
+                    maxLength={30}
+                    autoFocus
+                  />
+                  <Text style={styles.dialogCharCount}>{roomNameInput.length}/30</Text>
+                </View>
+                <View style={styles.dialogBtnDivider} />
+                <View style={styles.dialogBtnRow}>
+                  <TouchableOpacity
+                    style={styles.dialogBtn}
+                    onPress={() => setEditNameModalVisible(false)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.dialogCancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <View style={styles.dialogBtnVerticalDivider} />
+                  <TouchableOpacity
+                    style={styles.dialogBtn}
+                    onPress={handleSaveName}
+                    activeOpacity={0.7}
+                    disabled={isSaving}
+                  >
+                    <Text style={styles.dialogSubmitText}>{isSaving ? 'Submitting...' : 'Submit'}</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-              <View style={styles.dialogBtnDivider} />
-              <View style={styles.dialogBtnRow}>
-                <TouchableOpacity
-                  style={styles.dialogBtn}
-                  onPress={() => setEditNameModalVisible(false)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.dialogCancelText}>Cancel</Text>
-                </TouchableOpacity>
-                <View style={styles.dialogBtnVerticalDivider} />
-                <TouchableOpacity
-                  style={styles.dialogBtn}
-                  onPress={handleSaveName}
-                  activeOpacity={0.7}
-                  disabled={isSaving}
-                >
-                  <Text style={styles.dialogSubmitText}>{isSaving ? 'Submitting...' : 'Submit'}</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </KeyboardAvoidingView>
-        </Modal>
+            </KeyboardAvoidingView>
+          </View>
+        )}
 
-        {/* ─── DIALOG: EDIT ANNOUNCEMENT (Screenshot 3) ─── */}
-        <Modal
-          visible={editAnnouncementModalVisible}
-          transparent
-          animationType="fade"
-          statusBarTranslucent
-          onRequestClose={() => setEditAnnouncementModalVisible(false)}
-        >
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            style={styles.centerModalBackdrop}
-          >
-            <View style={styles.dialogCard}>
-              <Text style={styles.dialogTitle}>Edit Announcement</Text>
-              <View style={[styles.dialogInputContainer, { height: 110, alignItems: 'flex-start' }]}>
-                <TextInput
-                  style={[styles.dialogTextInput, { height: 75, textAlignVertical: 'top' }]}
-                  value={announcementInput}
-                  onChangeText={(text) => setAnnouncementInput(text.slice(0, 150))}
-                  placeholder="Welcome to my room, let's chat together!"
-                  placeholderTextColor="#94A3B8"
-                  maxLength={150}
-                  multiline
-                  autoFocus
-                />
-                <Text style={[styles.dialogCharCount, { position: 'absolute', bottom: 8, right: 10 }]}>
-                  {announcementInput.length}/150
-                </Text>
+        {/* ─── DIALOG: EDIT ANNOUNCEMENT (inline overlay — avoids Android nested Modal + adjustResize flicker) ─── */}
+        {editAnnouncementModalVisible && (
+          <View style={styles.inlineDialogOverlay}>
+            <KeyboardAvoidingView
+              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              style={styles.centerModalBackdrop}
+            >
+              <View style={styles.dialogCard}>
+                <Text style={styles.dialogTitle}>Edit Announcement</Text>
+                <View style={[styles.dialogInputContainer, { height: 110, alignItems: 'flex-start' }]}>
+                  <TextInput
+                    style={[styles.dialogTextInput, { height: 75, textAlignVertical: 'top' }]}
+                    value={announcementInput}
+                    onChangeText={(text) => setAnnouncementInput(text.slice(0, 150))}
+                    placeholder="Welcome to my room, let's chat together!"
+                    placeholderTextColor="#94A3B8"
+                    maxLength={150}
+                    multiline
+                    autoFocus
+                  />
+                  <Text style={[styles.dialogCharCount, { position: 'absolute', bottom: 8, right: 10 }]}>
+                    {announcementInput.length}/150
+                  </Text>
+                </View>
+                <View style={styles.dialogBtnDivider} />
+                <View style={styles.dialogBtnRow}>
+                  <TouchableOpacity
+                    style={styles.dialogBtn}
+                    onPress={() => setEditAnnouncementModalVisible(false)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.dialogCancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <View style={styles.dialogBtnVerticalDivider} />
+                  <TouchableOpacity
+                    style={styles.dialogBtn}
+                    onPress={handleSaveAnnouncement}
+                    activeOpacity={0.7}
+                    disabled={isSaving}
+                  >
+                    <Text style={styles.dialogSubmitText}>{isSaving ? 'Submitting...' : 'Submit'}</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-              <View style={styles.dialogBtnDivider} />
-              <View style={styles.dialogBtnRow}>
-                <TouchableOpacity
-                  style={styles.dialogBtn}
-                  onPress={() => setEditAnnouncementModalVisible(false)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={styles.dialogCancelText}>Cancel</Text>
-                </TouchableOpacity>
-                <View style={styles.dialogBtnVerticalDivider} />
-                <TouchableOpacity
-                  style={styles.dialogBtn}
-                  onPress={handleSaveAnnouncement}
-                  activeOpacity={0.7}
-                  disabled={isSaving}
-                >
-                  <Text style={styles.dialogSubmitText}>{isSaving ? 'Submitting...' : 'Submit'}</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </KeyboardAvoidingView>
-        </Modal>
+            </KeyboardAvoidingView>
+          </View>
+        )}
 
         {/* ─── BOTTOM SHEET: HONORARY TITLE (Screenshot 4) ─── */}
         <Modal
@@ -1054,6 +1054,11 @@ const styles = StyleSheet.create({
     color: '#334155',
     lineHeight: 22,
   },
+  inlineDialogOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 999,
+    elevation: 24,
+  },
   centerModalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
@@ -1208,3 +1213,15 @@ const styles = StyleSheet.create({
     marginRight: 2,
   },
 });
+
+export default React.memo(RoomSettingsModal, (prevProps, nextProps) => (
+  prevProps.visible === nextProps.visible &&
+  prevProps.isSaving === nextProps.isSaving &&
+  prevProps.bottomSafePadding === nextProps.bottomSafePadding &&
+  prevProps.badgeUrl === nextProps.badgeUrl &&
+  prevProps.room?.id === nextProps.room?.id &&
+  prevProps.room?.title === nextProps.room?.title &&
+  prevProps.room?.coverImage === nextProps.room?.coverImage &&
+  prevProps.room?.about === nextProps.room?.about &&
+  prevProps.room?.seatApplyMode === nextProps.room?.seatApplyMode
+));

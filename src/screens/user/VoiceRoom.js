@@ -2688,23 +2688,6 @@ export default function VoiceRoomScreen() {
               >
                 <Text style={styles.headerRoomMembersText}>👤 {onlineCount ?? 0}</Text>
               </TouchableOpacity>
-              {agoraStatus === 'connected' ? (
-                <View style={styles.voiceLiveBadge}>
-                  <View style={styles.voiceGreenDot} />
-                  <Text style={styles.voiceLiveText}>Live</Text>
-                </View>
-              ) : agoraStatus === 'connecting' ? (
-                <View style={[styles.voiceLiveBadge, { backgroundColor: 'rgba(245, 158, 11, 0.25)' }]}>
-                  <Text style={[styles.voiceLiveText, { color: '#FBBF24' }]}>Voice...</Text>
-                </View>
-              ) : (
-                <TouchableOpacity
-                  onPress={() => AlertService.show('Voice Diagnostic', agoraErrorMessage || 'Agora Voice disconnected. Reconnecting...', 'info')}
-                  style={[styles.voiceLiveBadge, { backgroundColor: 'rgba(239, 68, 68, 0.25)' }]}
-                >
-                  <Text style={[styles.voiceLiveText, { color: '#EF4444' }]}>Voice ⚠️</Text>
-                </TouchableOpacity>
-              )}
               <MaterialCommunityIcons name="chevron-right" size={13} color="rgba(255, 255, 255, 0.6)" />
             </View>
           </View>

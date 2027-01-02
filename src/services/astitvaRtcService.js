@@ -291,6 +291,8 @@ export const AstitvaRtcService = {
       }
 
       try {
+        const rtcJoinT0 = Date.now();
+        console.log(`[RTC-TIMING] astitva_join_start channel=${creds.channelName} role=${creds.role}`);
         await client.joinRoom({
           channelName: creds.channelName,
           uid: creds.uid,
@@ -300,6 +302,7 @@ export const AstitvaRtcService = {
           publishVideo: Boolean(callbacks.publishVideo),
           ...(callbacks.video ? { video: callbacks.video } : {}),
         });
+        console.log(`[RTC-TIMING] astitva_join_connected channel=${creds.channelName} elapsed_ms=${Date.now() - rtcJoinT0}`);
       } catch (joinError) {
         for (const off of unsubs) {
           try { if (typeof off === 'function') off(); } catch (_) {}

@@ -691,18 +691,21 @@ export const VoiceRoomProvider = ({ children }) => {
     agoraInitSessionRef.current = roomSessionId;
     setAgoraStatus('connecting');
     setAgoraErrorMessage(null);
+    const joinT0 = Date.now();
+    console.log(`[RTC-TIMING] init_start room=${roomId} t=${joinT0}`);
     try {
-      await requestMicrophonePermission();
-      if (!isCurrentSession()) return;
-
+      // Parallelize microphone permission check and RTC token fetch to eliminate sequential waterfall
       let creds = null;
-      try {
-        creds = await fetchRoomAgoraToken(roomId);
-      } catch (err) {
-        console.warn('Room RTC token fetch notice:', err?.message);
-        throw new Error(err?.response?.data?.message || 'Could not authorize room voice. Check your connection and rejoin the room.');
-      }
+      const [, tokenResult] = await Promise.all([
+        requestMicrophonePermission().catch(() => false),
+        fetchRoomAgoraToken(roomId).catch((err) => {
+          console.warn('Room RTC token fetch notice:', err?.message);
+          throw new Error(err?.response?.data?.message || 'Could not authorize room voice. Check your connection and rejoin the room.');
+        }),
+      ]);
+      creds = tokenResult;
       if (!isCurrentSession()) return;
+      console.log(`[RTC-TIMING] perm_and_token_done room=${roomId} elapsed_ms=${Date.now() - joinT0}`);
 
       const plan = resolveRoomRtcExecutionPlan(creds);
       const isPublisherAuthorized = plan.isPublisher;

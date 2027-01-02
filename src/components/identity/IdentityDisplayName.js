@@ -14,8 +14,8 @@ const IdentityDisplayName = memo(function IdentityDisplayName({
   const rawBase = supplied?.[0] || vipTier?.nameColor || '#FFD700';
   const base = /^#?(000|111|222|000000|111827|0f172a|black)/i.test(String(rawBase).trim()) ? '#FFD700' : rawBase;
   const text = String(name || '').trim();
-  const prefix = config.prefixBadge || (isOfficial ? '\u{1F451}' : '');
-  const fullName = prefix ? prefix + ' ' + text : text;
+  const rawPrefix = String(config.prefixBadge || '').replace(/\u{1F451}/gu, '').trim();
+  const fullName = rawPrefix ? rawPrefix + ' ' + text : text;
 
   useEffect(() => {
     if (!expiresAt || expiresAt <= clock) return undefined;

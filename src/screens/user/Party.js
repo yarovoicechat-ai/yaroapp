@@ -44,6 +44,7 @@ const PARTY_CAT_WEALTH = require('../../assets/icons/party_cat_wealth.png');
 const PARTY_CAT_CHARM = require('../../assets/icons/party_cat_charm.png');
 const PARTY_CAT_ROOM = require('../../assets/icons/party_cat_room.png');
 const RECENT_ROOMS_KEY = '@yaro_recent_party_rooms';
+const PARTY_ROOMS_CACHE_KEY = '@yaro_party_rooms_cache_v1';
 
 const clampVal = (value, min, max) => Math.min(Math.max(value, min), max);
 
@@ -328,7 +329,7 @@ export default function PartyScreen() {
   const [selectedCategory, setSelectedCategory] = useState(ROOM_CATEGORY_TAGS[1]);
   const [roomMode, setRoomMode] = useState('Public');
 
-  // Real rooms state - No dummy data
+  // Real rooms state - instant cached hydrate followed by silent background refresh
   const [rooms, setRooms] = useState([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -337,6 +338,21 @@ export default function PartyScreen() {
   const roomFetchSeq = useRef(0);
   const hasLoadedRoomsRef = useRef(false);
   const lastFocusFetchRef = useRef(0);
+
+  useEffect(() => {
+    let alive = true;
+    AsyncStorage.getItem(PARTY_ROOMS_CACHE_KEY)
+      .then((raw) => {
+        if (!alive || !raw || hasLoadedRoomsRef.current) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          hasLoadedRoomsRef.current = true;
+          setRooms(parsed);
+        }
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   const myCountryName = String(user?.country?.name || user?.country || '').trim().toLowerCase();
   const followingIds = useMemo(() => new Set(
@@ -435,7 +451,11 @@ export default function PartyScreen() {
               return !myBlockedSet.has(ownerObjId) && !myBlockedSet.has(ownerUserId);
             })
           : list;
-        setRooms(dedupeRooms([...visibleRooms]));
+        const nextDeduped = dedupeRooms([...visibleRooms]);
+        setRooms(nextDeduped);
+        if (!selectedCountry && (!tabParam || tabParam === 'Explore')) {
+          AsyncStorage.setItem(PARTY_ROOMS_CACHE_KEY, JSON.stringify(nextDeduped.slice(0, 40))).catch(() => {});
+        }
       } else {
         setRooms([]);
       }
@@ -472,7 +492,9 @@ export default function PartyScreen() {
       fetchRooms({ silent: hasLoadedRoomsRef.current });
     }
     const interval = setInterval(() => {
-      fetchRooms({ silent: true });
+      if (AppState.currentState === 'active') {
+        fetchRooms({ silent: true });
+      }
     }, 30000);
     return () => clearInterval(interval);
   }, [fetchRooms]));
